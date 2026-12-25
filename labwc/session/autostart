@@ -1,1 +1,4 @@
-foot &
+# Started by labwc once the desktop is up. The shell is restarted if it ever crashes.
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP QT_PLUGIN_PATH QT_STYLE_OVERRIDE QT_QPA_PLATFORM XCURSOR_PATH XCURSOR_THEME XCURSOR_SIZE XDG_DATA_DIRS 2>/dev/null
+dbus-update-activation-environment --all 2>/dev/null
+(while labw10-shell; [ $? -ne 0 ]; do sleep 1; done) &

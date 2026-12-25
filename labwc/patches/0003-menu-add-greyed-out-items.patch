@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Fri, 25 Dec 2026 21:57:29 +0700
+Subject: [PATCH] menu: add greyed-out items
+
+---
+ include/menu/menu.h | 10 ++++++
+ include/theme.h     |  1 +
+ src/menu/menu.c     | 75 +++++++++++++++++++++++++++++++++++++++++++--
+ src/theme.c         |  4 +++
+ 4 files changed, 88 insertions(+), 2 deletions(-)
+
+diff --git a/include/menu/menu.h b/include/menu/menu.h
+index ba20e55..8d2e25d 100644
+--- a/include/menu/menu.h
++++ b/include/menu/menu.h
+@@ -18,6 +18,14 @@ enum menuitem_type {
+ 	LAB_MENU_TITLE,
+ };
+ 
++/* When a menu item can be used. See the enabled attribute in menu.xml. */
++enum menuitem_condition {
++	LAB_MENU_ENABLED = 0,
++	LAB_MENU_DISABLED,
++	LAB_MENU_IF_MAXIMIZED,
++	LAB_MENU_IF_NOT_MAXIMIZED,
++};
++
+ struct menuitem {
+ 	struct wl_list actions;
+ 	char *text;
+@@ -27,6 +35,8 @@ struct menuitem {
+ 	struct menu *parent;
+ 	struct menu *submenu;
+ 	bool selectable;
++	bool disabled;
++	enum menuitem_condition condition;
+ 	bool use_markup;
+ 	enum menuitem_type type;
+ 	int native_width;
+diff --git a/include/theme.h b/include/theme.h
+index 785e75b..b5ef6c4 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -152,6 +152,7 @@ struct theme {
+ 	float menu_items_text_color[4];
+ 	float menu_items_active_bg_color[4];
+ 	float menu_items_active_text_color[4];
++	float menu_items_disabled_text_color[4];
+ 
+ 	int menu_separator_line_thickness;
+ 	int menu_separator_padding_width;
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 2d1e0ff..773cbe3 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -297,6 +297,9 @@ item_create_scene_for_state(struct menuitem *item, float *text_color,
+ 		}
+ 		wlr_scene_node_set_position(&icon_buffer->scene_buffer->node,
+ 			theme->menu_items_padding_x, theme->menu_items_padding_y);
++		if (item->disabled) {
++			wlr_scene_buffer_set_opacity(icon_buffer->scene_buffer, 0.5f);
++		}
+ 	}
+ 
+ 	/* Create label */
+@@ -341,7 +344,8 @@ item_create_scene(struct menuitem *menuitem, int *item_y)
+ 
+ 	/* Create scenes for unselected/selected states */
+ 	menuitem->normal_tree = item_create_scene_for_state(menuitem,
+-		theme->menu_items_text_color,
++		menuitem->disabled ? theme->menu_items_disabled_text_color
++			: theme->menu_items_text_color,
+ 		theme->menu_items_bg_color);
+ 	menuitem->selected_tree = item_create_scene_for_state(menuitem,
+ 		theme->menu_items_active_text_color,
+@@ -553,6 +557,58 @@ menu_create_scene(struct menu *menu)
+ 	wlr_scene_node_lower_to_bottom(&bg_rect->tree->node);
+ }
+ 
++/*
++ * <item enabled=""> can be "yes", "no", "maximized" or "!maximized". The last
++ * two depend on the window that the menu was opened for.
++ */
++static enum menuitem_condition
++parse_condition(const char *enabled)
++{
++	if (!enabled || !strcasecmp(enabled, "yes")) {
++		return LAB_MENU_ENABLED;
++	} else if (!strcasecmp(enabled, "no")) {
++		return LAB_MENU_DISABLED;
++	} else if (!strcasecmp(enabled, "maximized")) {
++		return LAB_MENU_IF_MAXIMIZED;
++	} else if (!strcasecmp(enabled, "!maximized")) {
++		return LAB_MENU_IF_NOT_MAXIMIZED;
++	}
++	wlr_log(WLR_ERROR, "invalid value for <item enabled>: %s", enabled);
++	return LAB_MENU_ENABLED;
++}
++
++/* Disable items that do not apply to the window, and redraw if that changed */
++static void
++update_disabled_items(struct menu *menu)
++{
++	bool maximized = menu->triggered_by_view
++		&& menu->triggered_by_view->maximized == VIEW_AXIS_BOTH;
++	bool changed = false;
++	struct menuitem *item;
++	wl_list_for_each(item, &menu->menuitems, link) {
++		if (item->condition != LAB_MENU_IF_MAXIMIZED
++				&& item->condition != LAB_MENU_IF_NOT_MAXIMIZED) {
++			continue;
++		}
++		bool disabled =
++			(item->condition == LAB_MENU_IF_MAXIMIZED) != maximized;
++		changed |= disabled != item->disabled;
++		item->disabled = disabled;
++		item->selectable = !disabled;
++	}
++
++	if (changed && menu->scene_tree) {
++		wlr_scene_node_destroy(&menu->scene_tree->node);
++		menu->scene_tree = NULL;
++		menu->selection.item = NULL;
++		wl_list_for_each(item, &menu->menuitems, link) {
++			item->tree = NULL;
++			item->normal_tree = NULL;
++			item->selected_tree = NULL;
++		}
++	}
++}
++
+ /*
+  * Handle the following:
+  * <item label="">
+@@ -566,18 +622,23 @@ fill_item(struct menu *menu, xmlNode *node)
+ {
+ 	char *label = (char *)xmlGetProp(node, (xmlChar *)"label");
+ 	char *icon_name = (char *)xmlGetProp(node, (xmlChar *)"icon");
++	char *enabled = (char *)xmlGetProp(node, (xmlChar *)"enabled");
+ 	if (!label) {
+ 		wlr_log(WLR_ERROR, "missing label in <item>");
+ 		goto out;
+ 	}
+ 
+ 	struct menuitem *item = item_create(menu, label, icon_name, false);
++	item->condition = parse_condition(enabled);
++	item->disabled = item->condition == LAB_MENU_DISABLED;
++	item->selectable = !item->disabled;
+ 	lab_xml_expand_dotted_attributes(node);
+ 	append_parsed_actions(node, &item->actions);
+ 
+ out:
+ 	xmlFree(label);
+ 	xmlFree(icon_name);
++	xmlFree(enabled);
+ }
+ 
+ static void
+@@ -1260,6 +1321,7 @@ open_menu(struct menu *menu, struct wlr_box anchor_rect)
+ 		update_client_send_to_menu();
+ 	}
+ 
++	update_disabled_items(menu);
+ 	if (!menu->scene_tree) {
+ 		menu_create_scene(menu);
+ 		assert(menu->scene_tree);
+@@ -1452,6 +1514,15 @@ menu_process_item_selection(struct menuitem *item)
+ 	}
+ 	selected_item = item;
+ 
++	if (item->disabled) {
++		/* Nothing is highlighted while the cursor is on a disabled item */
++		menu_set_selection(item->parent, NULL);
++		if (item->parent->selection.menu) {
++			menu_close(item->parent->selection.menu);
++			item->parent->selection.menu = NULL;
++		}
++	}
++
+ 	if (!item->selectable) {
+ 		return;
+ 	}
+@@ -1602,7 +1673,7 @@ menu_process_accelerator(uint32_t accelerator)
+ 			continue;
+ 		}
+ 		item = wl_container_of(current, item, link);
+-		if (item->accelerator == accelerator) {
++		if (item->accelerator == accelerator && !item->disabled) {
+ 			if (!matched) {
+ 				/* Found first match */
+ 				next_selection = item;
+diff --git a/src/theme.c b/src/theme.c
+index 1049161..dd94237 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -632,6 +632,7 @@ theme_builtin(struct theme *theme)
+ 	parse_hexstr("#000000", theme->menu_items_text_color);
+ 	parse_hexstr("#e1dedb", theme->menu_items_active_bg_color);
+ 	parse_hexstr("#000000", theme->menu_items_active_text_color);
++	parse_hexstr("#808080", theme->menu_items_disabled_text_color);
+ 
+ 	theme->menu_separator_line_thickness = 1;
+ 	theme->menu_separator_padding_width = 6;
+@@ -970,6 +971,9 @@ entry(struct theme *theme, const char *key, const char *value)
+ 	if (match_glob(key, "menu.items.active.bg.color")) {
+ 		parse_color(value, theme->menu_items_active_bg_color);
+ 	}
++	if (match_glob(key, "menu.items.disabled.text.color")) {
++		parse_color(value, theme->menu_items_disabled_text_color);
++	}
+ 	if (match_glob(key, "menu.items.active.text.color")) {
+ 		parse_color(value, theme->menu_items_active_text_color);
+ 	}

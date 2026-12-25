@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Fri, 25 Dec 2026 22:03:00 +0700
+Subject: [PATCH] ssd: add window icon size and padding
+
+---
+ include/ssd-internal.h |  1 +
+ include/theme.h        |  6 ++++++
+ src/ssd/ssd-button.c   | 16 ++++++++++++++--
+ src/ssd/ssd-titlebar.c | 30 +++++++++++++++++++++++-------
+ src/theme.c            | 17 +++++++++++++++++
+ 5 files changed, 61 insertions(+), 9 deletions(-)
+
+diff --git a/include/ssd-internal.h b/include/ssd-internal.h
+index 3372026..64d7f50 100644
+--- a/include/ssd-internal.h
++++ b/include/ssd-internal.h
+@@ -169,6 +169,7 @@ struct ssd_button *attach_ssd_button(struct wl_list *button_parts,
+ 	struct view *view);
+ 
+ /* SSD internal */
++int ssd_get_button_width(enum lab_node_type type, struct view *view);
+ void ssd_titlebar_create(struct ssd *ssd);
+ void ssd_titlebar_update(struct ssd *ssd);
+ void ssd_titlebar_rebuild(struct ssd *ssd);
+diff --git a/include/theme.h b/include/theme.h
+index b5ef6c4..8b20953 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -81,6 +81,12 @@ struct theme {
+ 	int window_button_height;
+ 	int window_button_spacing;
+ 
++	/* window icon in the titlebar; size 0 means as large as a button */
++	int window_icon_size;
++	int window_icon_padding_left;
++	int window_icon_padding_left_maximized;
++	int window_icon_padding_right;
++
+ 	/* button hover effect */
+ 	float window_button_hover_bg_color[4];
+ 	int window_button_hover_bg_corner_radius;
+diff --git a/src/ssd/ssd-button.c b/src/ssd/ssd-button.c
+index 6c3b475..4353b7b 100644
+--- a/src/ssd/ssd-button.c
++++ b/src/ssd/ssd-button.c
+@@ -32,7 +32,7 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
+ 
+ 	/* Hitbox */
+ 	float invisible[4] = { 0, 0, 0, 0 };
+-	lab_wlr_scene_rect_create(root, rc.theme->window_button_width,
++	lab_wlr_scene_rect_create(root, ssd_get_button_width(type, view),
+ 		button_height, invisible);
+ 
+ 	/* Icons */
+@@ -47,7 +47,19 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
+ 	 */
+ 	int icon_padding = button_width / 10;
+ 
+-	if (type == LAB_NODE_BUTTON_WINDOW_ICON) {
++	if (type == LAB_NODE_BUTTON_WINDOW_ICON && rc.theme->window_icon_size > 0) {
++		int size = MIN(rc.theme->window_icon_size, button_height);
++		struct scaled_icon_buffer *icon_buffer =
++			scaled_icon_buffer_create(root, size, size);
++		assert(icon_buffer);
++		scaled_icon_buffer_set_view(icon_buffer, view);
++		/* Center vertically, with an odd pixel going below the icon */
++		wlr_scene_node_set_position(&icon_buffer->scene_buffer->node,
++			ssd_get_button_width(type, view) - size
++				- rc.theme->window_icon_padding_right,
++			MAX(button_height - size - 1, 0) / 2);
++		button->window_icon = icon_buffer;
++	} else if (type == LAB_NODE_BUTTON_WINDOW_ICON) {
+ 		struct scaled_icon_buffer *icon_buffer =
+ 			scaled_icon_buffer_create(root, button_width
+ 				- 2 * icon_padding, button_height);
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index 659823e..44c567c 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -23,6 +23,19 @@ static void set_squared_corners(struct ssd *ssd, bool enable);
+ static void set_alt_button_icon(struct ssd *ssd, enum lab_node_type type, bool enable);
+ static void update_visible_buttons(struct ssd *ssd);
+ 
++int
++ssd_get_button_width(enum lab_node_type type, struct view *view)
++{
++	struct theme *theme = rc.theme;
++	if (type != LAB_NODE_BUTTON_WINDOW_ICON || theme->window_icon_size <= 0) {
++		return theme->window_button_width;
++	}
++	return theme->window_icon_size + theme->window_icon_padding_right
++		+ (view->maximized == VIEW_AXIS_BOTH
++			? theme->window_icon_padding_left_maximized
++			: theme->window_icon_padding_left);
++}
++
+ void
+ ssd_titlebar_create(struct ssd *ssd)
+ {
+@@ -97,13 +110,13 @@ ssd_titlebar_create(struct ssd *ssd)
+ 				theme->window[active].button_imgs[type];
+ 			attach_ssd_button(&subtree->buttons_left, type, parent,
+ 				imgs, x, y, button_height, view);
+-			x += theme->window_button_width + theme->window_button_spacing;
++			x += ssd_get_button_width(type, view) + theme->window_button_spacing;
+ 		}
+ 
+ 		x = width - theme->window_titlebar_padding_width + theme->window_button_spacing;
+ 		for (int b = rc.nr_title_buttons_right - 1; b >= 0; b--) {
+-			x -= theme->window_button_width + theme->window_button_spacing;
+ 			enum lab_node_type type = rc.title_buttons_right[b];
++			x -= ssd_get_button_width(type, view) + theme->window_button_spacing;
+ 			struct lab_img **imgs =
+ 				theme->window[active].button_imgs[type];
+ 			attach_ssd_button(&subtree->buttons_right, type, parent,
+@@ -323,7 +336,8 @@ ssd_titlebar_update(struct ssd *ssd)
+ 		struct ssd_button *button;
+ 		wl_list_for_each(button, &subtree->buttons_left, link) {
+ 			wlr_scene_node_set_position(button->node, x, y);
+-			x += theme->window_button_width + theme->window_button_spacing;
++			x += ssd_get_button_width(button->type, view)
++				+ theme->window_button_spacing;
+ 		}
+ 
+ 		x = width - corner_width;
+@@ -332,7 +346,8 @@ ssd_titlebar_update(struct ssd *ssd)
+ 
+ 		x = width - theme->window_titlebar_padding_width + theme->window_button_spacing;
+ 		wl_list_for_each(button, &subtree->buttons_right, link) {
+-			x -= theme->window_button_width + theme->window_button_spacing;
++			x -= ssd_get_button_width(button->type, view)
++				+ theme->window_button_spacing;
+ 			wlr_scene_node_set_position(button->node, x, y);
+ 		}
+ 	}
+@@ -447,7 +462,6 @@ static void
+ get_title_offsets(struct ssd *ssd, int *offset_left, int *offset_right)
+ {
+ 	struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[SSD_ACTIVE];
+-	int button_width = rc.theme->window_button_width;
+ 	int button_spacing = rc.theme->window_button_spacing;
+ 	int padding_width = rc.theme->window_titlebar_padding_width;
+ 	*offset_left = padding_width;
+@@ -456,12 +470,14 @@ get_title_offsets(struct ssd *ssd, int *offset_left, int *offset_right)
+ 	struct ssd_button *button;
+ 	wl_list_for_each(button, &subtree->buttons_left, link) {
+ 		if (button->node->enabled) {
+-			*offset_left += button_width + button_spacing;
++			*offset_left += ssd_get_button_width(button->type, ssd->view)
++				+ button_spacing;
+ 		}
+ 	}
+ 	wl_list_for_each(button, &subtree->buttons_right, link) {
+ 		if (button->node->enabled) {
+-			*offset_right += button_width + button_spacing;
++			*offset_right += ssd_get_button_width(button->type, ssd->view)
++				+ button_spacing;
+ 		}
+ 	}
+ }
+diff --git a/src/theme.c b/src/theme.c
+index dd94237..fb9e961 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -576,6 +576,10 @@ theme_builtin(struct theme *theme)
+ {
+ 	theme->border_width = 1;
+ 	theme->titlebar_height_maximized = 0; /* same as titlebar_height */
++	theme->window_icon_size = 0; /* as large as a button */
++	theme->window_icon_padding_left = 0;
++	theme->window_icon_padding_left_maximized = 0;
++	theme->window_icon_padding_right = 0;
+ 	theme->window_titlebar_padding_height = 0;
+ 	theme->window_titlebar_padding_width = 0;
+ 
+@@ -748,6 +752,19 @@ entry(struct theme *theme, const char *key, const char *value)
+ 		theme->window_titlebar_padding_height = get_int_if_positive(
+ 			value, "window.titlebar.padding.height");
+ 	}
++	if (match_glob(key, "window.icon.size")) {
++		theme->window_icon_size = get_int_if_positive(value, "window.icon.size");
++	}
++	if (match_glob(key, "window.icon.padding.left")) {
++		theme->window_icon_padding_left = get_int_if_positive(value, "window.icon.padding.left");
++	}
++	if (match_glob(key, "window.icon.padding.right")) {
++		theme->window_icon_padding_right = get_int_if_positive(value, "window.icon.padding.right");
++	}
++	if (match_glob(key, "window.icon.maximized.padding.left")) {
++		theme->window_icon_padding_left_maximized = get_int_if_positive(
++			value, "window.icon.maximized.padding.left");
++	}
+ 	if (match_glob(key, "window.titlebar.maximized.height")) {
+ 		theme->titlebar_height_maximized = get_int_if_positive(
+ 			value, "window.titlebar.maximized.height");

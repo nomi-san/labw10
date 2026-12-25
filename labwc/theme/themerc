@@ -1,0 +1,63 @@
+# Windows 10 window frame and menus. Sizes and colours were measured on Windows 10 22H2 at 100% scale.
+
+border.width: 1
+window.active.border.color: #707070
+window.inactive.border.color: #aaaaaa
+window.active.title.bg.color: #ffffff
+window.inactive.title.bg.color: #ffffff
+window.active.label.text.color: #000000
+window.inactive.label.text.color: #999999
+window.label.text.justify: left
+
+window.button.width: 46
+window.button.height: 30
+window.button.spacing: 0
+window.button.hover.bg.color: #0000001a
+# needs patch 0002; ignored by unpatched labwc
+window.titlebar.maximized.height: 23
+# needs patch 0005; ignored by unpatched labwc
+window.icon.size: 16
+window.icon.padding.left: 8
+window.icon.padding.right: 4
+window.icon.maximized.padding.left: 2
+
+window.active.shadow.size: 44
+window.inactive.shadow.size: 30
+window.active.shadow.color: #00000062
+window.inactive.shadow.color: #0000003e
+
+menu.border.width: 1
+menu.border.color: #cccccc
+menu.items.bg.color: #f2f2f2
+menu.items.text.color: #000000
+menu.items.active.bg.color: #91c9f7
+menu.items.active.text.color: #000000
+# needs patch 0003; ignored by unpatched labwc
+menu.items.disabled.text.color: #6d6d6d
+menu.items.padding.x: 9
+menu.items.padding.y: 4
+menu.separator.width: 1
+menu.separator.padding.width: 3
+menu.separator.padding.height: 3
+menu.separator.color: #d7d7d7
+menu.title.bg.color: #f2f2f2
+menu.title.text.color: #6d6d6d
+menu.width.min: 179
+menu.width.max: 420
+menu.overlap.x: 3
+
+osd.bg.color: #1f1f1f
+osd.border.color: #4c4c4c
+osd.border.width: 1
+osd.label.text.color: #ffffff
+osd.window-switcher.style-thumbnail.width.max: 80%
+osd.window-switcher.style-thumbnail.padding: 16
+osd.window-switcher.style-thumbnail.item.width: 260
+osd.window-switcher.style-thumbnail.item.height: 190
+osd.window-switcher.style-thumbnail.item.padding: 6
+osd.window-switcher.style-thumbnail.item.active.border.width: 2
+osd.window-switcher.style-thumbnail.item.active.border.color: #ffffff
+osd.window-switcher.style-thumbnail.item.active.bg.color: #1f1f1f
+osd.window-switcher.style-thumbnail.item.icon.size: 24
+osd.window-switcher.preview.border.width: 1
+osd.window-switcher.preview.border.color: #707070

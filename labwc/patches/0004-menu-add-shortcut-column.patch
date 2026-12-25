@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Fri, 25 Dec 2026 21:57:29 +0700
+Subject: [PATCH] menu: add shortcut column
+
+---
+ include/menu/menu.h |  2 ++
+ src/menu/menu.c     | 34 +++++++++++++++++++++++++++++++++-
+ 2 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/include/menu/menu.h b/include/menu/menu.h
+index 8d2e25d..0d53d1a 100644
+--- a/include/menu/menu.h
++++ b/include/menu/menu.h
+@@ -31,6 +31,7 @@ struct menuitem {
+ 	char *text;
+ 	char *icon_name;
+ 	const char *arrow;
++	char *shortcut; /* text only, for example Alt+F4 */
+ 	uint32_t accelerator;
+ 	struct menu *parent;
+ 	struct menu *submenu;
+@@ -70,6 +71,7 @@ struct menu {
+ 	bool is_pipemenu_child;
+ 	bool align_left;
+ 	bool has_icons;
++	int shortcut_width; /* widest shortcut text, 0 if there is none */
+ 
+ 	/* Used to match a window-menu to the view that triggered it. */
+ 	struct view *triggered_by_view;  /* may be NULL */
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 773cbe3..87624ec 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -39,6 +39,8 @@
+ #define PIPEMENU_TIMEOUT_IN_MS 4000    /* 4 seconds */
+ 
+ #define ICON_SIZE (rc.theme->menu_item_height - 2 * rc.theme->menu_items_padding_y)
++/* Space between the longest label and the shortcut column */
++#define SHORTCUT_GAP (3 * rc.theme->menu_items_padding_x)
+ 
+ static bool waiting_for_pipe_menu;
+ static struct menuitem *selected_item;
+@@ -270,8 +272,10 @@ item_create_scene_for_state(struct menuitem *item, float *text_color,
+ 	int bg_width = menu->size.width - 2 * theme->menu_border_width;
+ 	int arrow_width = item->arrow ?
+ 		font_width(&rc.font_menuitem, item->arrow) + theme->menu_items_padding_x : 0;
++	int shortcut_width = menu->shortcut_width
++		? menu->shortcut_width + SHORTCUT_GAP : 0;
+ 	int label_max_width = bg_width - 2 * theme->menu_items_padding_x
+-		- arrow_width - icon_width;
++		- arrow_width - icon_width - shortcut_width;
+ 
+ 	if (label_max_width <= 0) {
+ 		wlr_log(WLR_ERROR, "not enough space for menu contents");
+@@ -312,6 +316,18 @@ item_create_scene_for_state(struct menuitem *item, float *text_color,
+ 	int y = (theme->menu_item_height - label_buffer->height) / 2;
+ 	wlr_scene_node_set_position(&label_buffer->scene_buffer->node, x, y);
+ 
++	/* Create shortcut text. All of them start at the same position. */
++	if (item->shortcut) {
++		struct scaled_font_buffer *shortcut_buffer =
++			scaled_font_buffer_create(tree);
++		assert(shortcut_buffer);
++		scaled_font_buffer_update(shortcut_buffer, item->shortcut, -1,
++			&rc.font_menuitem, text_color, bg_color);
++		wlr_scene_node_set_position(&shortcut_buffer->scene_buffer->node,
++			bg_width - theme->menu_items_padding_x - menu->shortcut_width,
++			(theme->menu_item_height - shortcut_buffer->height) / 2);
++	}
++
+ 	if (!item->arrow) {
+ 		return tree;
+ 	}
+@@ -524,6 +540,16 @@ menu_create_scene(struct menu *menu)
+ 	if (menu->has_icons) {
+ 		menu->size.width += theme->menu_items_padding_x + ICON_SIZE;
+ 	}
++	menu->shortcut_width = 0;
++	wl_list_for_each(item, &menu->menuitems, link) {
++		if (item->shortcut) {
++			menu->shortcut_width = MAX(menu->shortcut_width,
++				font_width(&rc.font_menuitem, item->shortcut));
++		}
++	}
++	if (menu->shortcut_width) {
++		menu->size.width += SHORTCUT_GAP + menu->shortcut_width;
++	}
+ 	menu->size.width = MAX(menu->size.width, theme->menu_min_width);
+ 	menu->size.width = MIN(menu->size.width, theme->menu_max_width);
+ 
+@@ -623,12 +649,16 @@ fill_item(struct menu *menu, xmlNode *node)
+ 	char *label = (char *)xmlGetProp(node, (xmlChar *)"label");
+ 	char *icon_name = (char *)xmlGetProp(node, (xmlChar *)"icon");
+ 	char *enabled = (char *)xmlGetProp(node, (xmlChar *)"enabled");
++	char *shortcut = (char *)xmlGetProp(node, (xmlChar *)"shortcut");
+ 	if (!label) {
+ 		wlr_log(WLR_ERROR, "missing label in <item>");
+ 		goto out;
+ 	}
+ 
+ 	struct menuitem *item = item_create(menu, label, icon_name, false);
++	if (!string_null_or_empty(shortcut)) {
++		item->shortcut = xstrdup(shortcut);
++	}
+ 	item->condition = parse_condition(enabled);
+ 	item->disabled = item->condition == LAB_MENU_DISABLED;
+ 	item->selectable = !item->disabled;
+@@ -639,6 +669,7 @@ out:
+ 	xmlFree(label);
+ 	xmlFree(icon_name);
+ 	xmlFree(enabled);
++	xmlFree(shortcut);
+ }
+ 
+ static void
+@@ -651,6 +682,7 @@ item_destroy(struct menuitem *item)
+ 	}
+ 	free(item->text);
+ 	free(item->icon_name);
++	free(item->shortcut);
+ 	free(item);
+ }
+ 

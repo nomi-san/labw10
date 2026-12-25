@@ -1,4 +1,57 @@
 <?xml version="1.0"?>
+<!-- labw10 window manager settings. To change them, copy this folder to ~/.config/labw10/labwc and edit it there. -->
 <labwc_config>
-  <core><decoration>server</decoration><gap>0</gap></core>
+  <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+  <theme>
+    <name>labw10</name>
+    <icon>labw10</icon>
+    <fallbackAppIcon>application-x-executable</fallbackAppIcon>
+    <titlebar>
+      <layout>icon:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
+    <cornerRadius>0</cornerRadius>
+    <keepBorder>yes</keepBorder>
+    <maximizedDecoration>titlebar</maximizedDecoration>
+    <dropShadows>yes</dropShadows>
+    <font><name>Selawik</name><size>9</size></font>
+  </theme>
+  <placement><policy>cascade</policy></placement>
+  <focus>
+    <followMouse>no</followMouse>
+    <raiseOnFocus>no</raiseOnFocus>
+  </focus>
+  <snapping>
+    <range inner="10" outer="10"/>
+    <cornerRange>50</cornerRange>
+    <topMaximize>yes</topMaximize>
+  </snapping>
+  <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
+  <menu><showIcons>yes</showIcons></menu>
+  <keyboard>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Space"><action name="ShowMenu" menu="client-menu" atCursor="no"/></keybind>
+    <!-- a plain press of the Windows key opens the start menu; combinations with it do not -->
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="labw10-shell start"/></keybind>
+    <keybind key="C-Escape"><action name="Execute" command="labw10-shell start"/></keybind>
+    <keybind key="W-s"><action name="Execute" command="labw10-shell search"/></keybind>
+    <keybind key="W-a"><action name="Execute" command="labw10-shell notifications"/></keybind>
+    <keybind key="W-l"><action name="Execute" command="labw10-shell lock"/></keybind>
+    <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="pcmanfm-qt"/></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+    <keybind key="W-Down"><action name="Iconify"/></keybind>
+    <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
+    <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
+    <keybind key="Print"><action name="Execute" command="labw10-shell screenshot"/></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="labw10-shell volume-up"/></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="labw10-shell volume-down"/></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="labw10-shell volume-mute"/></keybind>
+  </keyboard>
+  <mouse><default/></mouse>
 </labwc_config>

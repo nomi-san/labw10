@@ -118,7 +118,7 @@ for p in "$HERE"/patches/*.patch; do
 	if git -C "$SRC" apply --3way "$p" 2>/dev/null; then echo "applied $name"; applied="$applied $name"
 	else git -C "$SRC" checkout -q -f HEAD -- . 2>/dev/null || true
 		echo "WARNING: $name does not fit labwc $LABWC and was skipped" >&2
-		for q in $applied; do git -C "$SRC" apply --3way "$HERE/patches/$q.patch"; done
+		for q in $applied; do git -C "$SRC" apply --3way "$HERE/patches/$q.patch" 2>/dev/null; done
 	fi
 done
 REBUILD=1 build labwc $LABWC -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled -Dman-pages=disabled

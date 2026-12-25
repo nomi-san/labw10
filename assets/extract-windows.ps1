@@ -47,7 +47,7 @@ if (Test-Path "$PSScriptRoot\icon-map.tsv") {
 	} finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
 	$sizes = Get-ChildItem "$Out\icons" -Directory | ForEach-Object { [int]($_.Name -split 'x')[0] } | Sort-Object
 	$dirs = foreach ($z in $sizes) { Get-ChildItem "$Out\icons\${z}x$z" -Directory | Where-Object Name -ne 'shell' | ForEach-Object { "${z}x$z/$($_.Name)" } }
-	$ini = "[Icon Theme]`nName=labw10`nComment=Icons from this Windows PC`nInherits=breeze,Adwaita,hicolor`nDirectories=$($dirs -join ',')`n"
+	$ini = "[Icon Theme]`nName=labw10`nComment=Icons from this Windows PC`nInherits=breeze,Adwaita,hicolor`nDirectories=$($dirs -join ','),scalable/labw10`n`n[scalable/labw10]`nSize=16`nMinSize=8`nMaxSize=512`nType=Scalable`nContext=Actions`n"
 	foreach ($d in $dirs) { $z = [int]($d -split 'x')[0]; $ini += "`n[$d]`nSize=$z`nContext=$((Get-Culture).TextInfo.ToTitleCase(($d -split '/')[1]))`nType=Fixed`n" }
 	[IO.File]::WriteAllText("$Out\icons\index.theme", $ini)
 	"mapped icons         $done, missing: $(if ($missing) { $missing -join '; ' } else { 'none' })"

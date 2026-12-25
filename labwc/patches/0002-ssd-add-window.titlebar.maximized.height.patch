@@ -1,0 +1,340 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Fri, 25 Dec 2026 21:57:29 +0700
+Subject: [PATCH] ssd: add window.titlebar.maximized.height
+
+---
+ include/ssd-internal.h |  3 ++-
+ include/ssd.h          |  3 +++
+ include/theme.h        |  1 +
+ src/ssd/ssd-button.c   |  7 +++---
+ src/ssd/ssd-titlebar.c | 54 ++++++++++++++++++++++++++++++++++--------
+ src/ssd/ssd.c          | 24 +++++++++++++++----
+ src/theme.c            |  8 +++++++
+ 7 files changed, 81 insertions(+), 19 deletions(-)
+
+diff --git a/include/ssd-internal.h b/include/ssd-internal.h
+index 600b907..3372026 100644
+--- a/include/ssd-internal.h
++++ b/include/ssd-internal.h
+@@ -165,12 +165,13 @@ struct wlr_scene_tree;
+ /* SSD internal helpers to create various SSD elements */
+ struct ssd_button *attach_ssd_button(struct wl_list *button_parts,
+ 	enum lab_node_type type, struct wlr_scene_tree *parent,
+-	struct lab_img *imgs[LAB_BS_ALL + 1], int x, int y,
++	struct lab_img *imgs[LAB_BS_ALL + 1], int x, int y, int height,
+ 	struct view *view);
+ 
+ /* SSD internal */
+ void ssd_titlebar_create(struct ssd *ssd);
+ void ssd_titlebar_update(struct ssd *ssd);
++void ssd_titlebar_rebuild(struct ssd *ssd);
+ void ssd_titlebar_destroy(struct ssd *ssd);
+ bool ssd_should_be_squared(struct ssd *ssd);
+ 
+diff --git a/include/ssd.h b/include/ssd.h
+index 4b59c5a..a70b732 100644
+--- a/include/ssd.h
++++ b/include/ssd.h
+@@ -52,6 +52,9 @@ void ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable);
+ void ssd_enable_shade(struct ssd *ssd, bool enable);
+ 
+ void ssd_update_hovered_button(struct wlr_scene_node *node);
++
++/* Maximized windows can have a title bar of another height */
++int ssd_get_titlebar_height(struct view *view);
+ void ssd_update_pressed_button(struct wlr_scene_node *node);
+ 
+ void ssd_button_free(struct ssd_button *button);
+diff --git a/include/theme.h b/include/theme.h
+index 163e180..785e75b 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -71,6 +71,7 @@ struct theme {
+ 	int window_titlebar_padding_height;
+ 
+ 	int titlebar_height;
++	int titlebar_height_maximized;
+ 
+ 	float window_toggled_keybinds_color[4];
+ 	enum lab_justification window_label_text_justify;
+diff --git a/src/ssd/ssd-button.c b/src/ssd/ssd-button.c
+index 7342dfa..6c3b475 100644
+--- a/src/ssd/ssd-button.c
++++ b/src/ssd/ssd-button.c
+@@ -18,7 +18,7 @@ struct ssd_button *
+ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
+ 		struct wlr_scene_tree *parent,
+ 		struct lab_img *imgs[LAB_BS_ALL + 1],
+-		int x, int y, struct view *view)
++		int x, int y, int button_height, struct view *view)
+ {
+ 	struct wlr_scene_tree *root = lab_wlr_scene_tree_create(parent);
+ 	wlr_scene_node_set_position(&root->node, x, y);
+@@ -33,11 +33,10 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
+ 	/* Hitbox */
+ 	float invisible[4] = { 0, 0, 0, 0 };
+ 	lab_wlr_scene_rect_create(root, rc.theme->window_button_width,
+-		rc.theme->window_button_height, invisible);
++		button_height, invisible);
+ 
+ 	/* Icons */
+ 	int button_width = rc.theme->window_button_width;
+-	int button_height = rc.theme->window_button_height;
+ 	/*
+ 	 * Ensure a small amount of horizontal padding within the button
+ 	 * area (2px on each side with the default 26px button width).
+@@ -65,7 +64,7 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
+ 			}
+ 			struct scaled_img_buffer *img_buffer = scaled_img_buffer_create(
+ 				root, imgs[state_set], rc.theme->window_button_width,
+-				rc.theme->window_button_height);
++				button_height);
+ 			assert(img_buffer);
+ 			struct wlr_scene_node *icon_node = &img_buffer->scene_buffer->node;
+ 			wlr_scene_node_set_enabled(icon_node, false);
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index 6e868b0..659823e 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -30,6 +30,8 @@ ssd_titlebar_create(struct ssd *ssd)
+ 	struct theme *theme = rc.theme;
+ 	int width = view->current.width;
+ 	int corner_width = ssd_get_corner_width();
++	int titlebar_height = ssd_get_titlebar_height(view);
++	int button_height = MIN(theme->window_button_height, titlebar_height);
+ 
+ 	ssd->titlebar.tree = lab_wlr_scene_tree_create(ssd->tree);
+ 	node_descriptor_create(&ssd->titlebar.tree->node,
+@@ -41,7 +43,7 @@ ssd_titlebar_create(struct ssd *ssd)
+ 		subtree->tree = lab_wlr_scene_tree_create(ssd->titlebar.tree);
+ 		struct wlr_scene_tree *parent = subtree->tree;
+ 		wlr_scene_node_set_enabled(&parent->node, active);
+-		wlr_scene_node_set_position(&parent->node, 0, -theme->titlebar_height);
++		wlr_scene_node_set_position(&parent->node, 0, -titlebar_height);
+ 
+ 		struct wlr_buffer *titlebar_fill =
+ 			&theme->window[active].titlebar_fill->base;
+@@ -74,7 +76,7 @@ ssd_titlebar_create(struct ssd *ssd)
+ 
+ 		/* Title */
+ 		subtree->title = scaled_font_buffer_create_for_titlebar(
+-			subtree->tree, theme->titlebar_height,
++			subtree->tree, titlebar_height,
+ 			theme->window[active].titlebar_pattern);
+ 		assert(subtree->title);
+ 		node_descriptor_create(&subtree->title->scene_buffer->node,
+@@ -84,7 +86,7 @@ ssd_titlebar_create(struct ssd *ssd)
+ 		int x = theme->window_titlebar_padding_width;
+ 
+ 		/* Center vertically within titlebar */
+-		int y = (theme->titlebar_height - theme->window_button_height) / 2;
++		int y = (titlebar_height - button_height) / 2;
+ 
+ 		wl_list_init(&subtree->buttons_left);
+ 		wl_list_init(&subtree->buttons_right);
+@@ -94,7 +96,7 @@ ssd_titlebar_create(struct ssd *ssd)
+ 			struct lab_img **imgs =
+ 				theme->window[active].button_imgs[type];
+ 			attach_ssd_button(&subtree->buttons_left, type, parent,
+-				imgs, x, y, view);
++				imgs, x, y, button_height, view);
+ 			x += theme->window_button_width + theme->window_button_spacing;
+ 		}
+ 
+@@ -105,7 +107,7 @@ ssd_titlebar_create(struct ssd *ssd)
+ 			struct lab_img **imgs =
+ 				theme->window[active].button_imgs[type];
+ 			attach_ssd_button(&subtree->buttons_right, type, parent,
+-				imgs, x, y, view);
++				imgs, x, y, button_height, view);
+ 		}
+ 	}
+ 
+@@ -160,7 +162,6 @@ set_squared_corners(struct ssd *ssd, bool enable)
+ 	struct view *view = ssd->view;
+ 	int width = view->current.width;
+ 	int corner_width = ssd_get_corner_width();
+-	struct theme *theme = rc.theme;
+ 
+ 	int x = enable ? 0 : corner_width;
+ 
+@@ -170,7 +171,7 @@ set_squared_corners(struct ssd *ssd, bool enable)
+ 
+ 		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
+ 		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - 2 * x, 0), theme->titlebar_height);
++			MAX(width - 2 * x, 0), ssd_get_titlebar_height(view));
+ 
+ 		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
+ 
+@@ -306,7 +307,9 @@ ssd_titlebar_update(struct ssd *ssd)
+ 	update_visible_buttons(ssd);
+ 
+ 	/* Center buttons vertically within titlebar */
+-	int y = (theme->titlebar_height - theme->window_button_height) / 2;
++	int titlebar_height = ssd_get_titlebar_height(view);
++	int y = (titlebar_height
++		- MIN(theme->window_button_height, titlebar_height)) / 2;
+ 	int x;
+ 	int bg_offset = maximized || squared ? 0 : corner_width;
+ 
+@@ -314,7 +317,7 @@ ssd_titlebar_update(struct ssd *ssd)
+ 	FOR_EACH_ACTIVE_STATE(active) {
+ 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
+ 		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - bg_offset * 2, 0), theme->titlebar_height);
++			MAX(width - bg_offset * 2, 0), titlebar_height);
+ 
+ 		x = theme->window_titlebar_padding_width;
+ 		struct ssd_button *button;
+@@ -349,6 +352,37 @@ ssd_titlebar_destroy(struct ssd *ssd)
+ 	ssd->titlebar = (struct ssd_titlebar_scene){0};
+ }
+ 
++/* Recreate the titlebar, its buttons and its title for the current height */
++void
++ssd_titlebar_rebuild(struct ssd *ssd)
++{
++	bool is_active = ssd->border.subtrees[SSD_ACTIVE].tree->node.enabled;
++
++	/* These point into the titlebar that is about to go away */
++	if (server.hovered_button && node_view_from_node(
++			server.hovered_button->node) == ssd->view) {
++		server.hovered_button = NULL;
++	}
++	if (server.pressed_button && node_view_from_node(
++			server.pressed_button->node) == ssd->view) {
++		server.pressed_button = NULL;
++	}
++
++	ssd_titlebar_destroy(ssd);
++	ssd->state.was_maximized = false;
++	ssd->state.was_squared = false;
++	ssd->titlebar.height = ssd_get_titlebar_height(ssd->view);
++	ssd_titlebar_create(ssd);
++	wlr_scene_node_place_below(&ssd->titlebar.tree->node, &ssd->border.tree->node);
++
++	enum ssd_active_state active;
++	FOR_EACH_ACTIVE_STATE(active) {
++		wlr_scene_node_set_enabled(
++			&ssd->titlebar.subtrees[active].tree->node,
++			active == (is_active ? SSD_ACTIVE : SSD_INACTIVE));
++	}
++}
++
+ /*
+  * For ssd_update_title* we do not early out because
+  * .active and .inactive may result in different sizes
+@@ -376,7 +410,7 @@ ssd_update_title_positions(struct ssd *ssd, int offset_left, int offset_right)
+ 		int x, y;
+ 
+ 		x = offset_left;
+-		y = (theme->titlebar_height - title->height) / 2;
++		y = (ssd_get_titlebar_height(view) - title->height) / 2;
+ 
+ 		if (title_bg_width <= 0) {
+ 			wlr_scene_node_set_enabled(&title->scene_buffer->node, false);
+diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
+index f5cf482..8e1d054 100644
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -20,6 +20,14 @@
+ #include "theme.h"
+ #include "view.h"
+ 
++int
++ssd_get_titlebar_height(struct view *view)
++{
++	return view->maximized == VIEW_AXIS_BOTH
++		? rc.theme->titlebar_height_maximized
++		: rc.theme->titlebar_height;
++}
++
+ struct border
+ ssd_thickness(struct view *view)
+ {
+@@ -44,7 +52,7 @@ ssd_thickness(struct view *view)
+ 	if (view->maximized == VIEW_AXIS_BOTH) {
+ 		struct border thickness = { 0 };
+ 		if (view_titlebar_visible(view)) {
+-			thickness.top += theme->titlebar_height;
++			thickness.top += ssd_get_titlebar_height(view);
+ 		}
+ 		return thickness;
+ 	}
+@@ -101,7 +109,7 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
+ 
+ 	if (view_titlebar_visible(view)) {
+ 		/* If the titlebar is visible, consider it part of the view */
+-		int titlebar_height = rc.theme->titlebar_height;
++		int titlebar_height = ssd_get_titlebar_height(view);
+ 		view_box.y -= titlebar_height;
+ 		view_box.height += titlebar_height;
+ 	}
+@@ -156,7 +164,7 @@ ssd_create(struct view *view, bool active)
+ 		LAB_NODE_SSD_ROOT, view, /*data*/ NULL);
+ 
+ 	wlr_scene_node_lower_to_bottom(&ssd->tree->node);
+-	ssd->titlebar.height = rc.theme->titlebar_height;
++	ssd->titlebar.height = ssd_get_titlebar_height(view);
+ 	ssd_shadow_create(ssd);
+ 	ssd_extents_create(ssd);
+ 	/*
+@@ -229,6 +237,14 @@ ssd_update_geometry(struct ssd *ssd)
+ 		|| ssd->state.was_squared != squared
+ 		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces;
+ 
++	/* (Un)maximization can change the titlebar height */
++	if (ssd->titlebar.height > 0
++			&& ssd->titlebar.height != ssd_get_titlebar_height(view)) {
++		ssd_titlebar_rebuild(ssd);
++		update_area = true;
++		update_extents = true;
++	}
++
+ 	/*
+ 	 * (Un)maximization updates titlebar visibility with
+ 	 * maximizedDecoration=none
+@@ -257,7 +273,7 @@ ssd_set_titlebar(struct ssd *ssd, bool enabled)
+ 		return;
+ 	}
+ 	wlr_scene_node_set_enabled(&ssd->titlebar.tree->node, enabled);
+-	ssd->titlebar.height = enabled ? rc.theme->titlebar_height : 0;
++	ssd->titlebar.height = enabled ? ssd_get_titlebar_height(ssd->view) : 0;
+ 	ssd_border_update(ssd);
+ 	ssd_extents_update(ssd);
+ 	ssd_shadow_update(ssd);
+diff --git a/src/theme.c b/src/theme.c
+index 3dc24cd..1049161 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -575,6 +575,7 @@ static void
+ theme_builtin(struct theme *theme)
+ {
+ 	theme->border_width = 1;
++	theme->titlebar_height_maximized = 0; /* same as titlebar_height */
+ 	theme->window_titlebar_padding_height = 0;
+ 	theme->window_titlebar_padding_width = 0;
+ 
+@@ -746,6 +747,10 @@ entry(struct theme *theme, const char *key, const char *value)
+ 		theme->window_titlebar_padding_height = get_int_if_positive(
+ 			value, "window.titlebar.padding.height");
+ 	}
++	if (match_glob(key, "window.titlebar.maximized.height")) {
++		theme->titlebar_height_maximized = get_int_if_positive(
++			value, "window.titlebar.maximized.height");
++	}
+ 	if (match_glob(key, "titlebar.height")) {
+ 		wlr_log(WLR_ERROR, "titlebar.height is no longer supported");
+ 	}
+@@ -1725,6 +1730,9 @@ post_processing(struct theme *theme)
+ 		&theme->osd_window_switcher_thumbnail;
+ 
+ 	theme->titlebar_height = get_titlebar_height(theme);
++	if (theme->titlebar_height_maximized <= 0) {
++		theme->titlebar_height_maximized = theme->titlebar_height;
++	}
+ 
+ 	fill_background_colors(&theme->window[SSD_INACTIVE].title_bg);
+ 	fill_background_colors(&theme->window[SSD_ACTIVE].title_bg);

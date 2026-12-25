@@ -1,0 +1,230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Fri, 25 Dec 2026 21:56:56 +0700
+Subject: [PATCH] ssd: add pressed look for title bar buttons
+
+---
+ include/labwc.h        |  1 +
+ include/ssd.h          |  1 +
+ include/theme.h        |  4 +++-
+ src/input/cursor.c     | 10 ++++++++++
+ src/ssd/ssd-titlebar.c | 36 ++++++++++++++++++++++++++++-----
+ src/ssd/ssd.c          |  4 ++++
+ src/theme.c            | 45 +++++++++++++++++++++++++++++++++++++++++-
+ 7 files changed, 94 insertions(+), 7 deletions(-)
+
+diff --git a/include/labwc.h b/include/labwc.h
+index 87a4219..d8aae78 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -235,6 +235,7 @@ struct server {
+ 	struct view *active_view;
+ 
+ 	struct ssd_button *hovered_button;
++	struct ssd_button *pressed_button;
+ 
+ 	/* Tree for all non-layer xdg/xwayland-shell surfaces */
+ 	struct wlr_scene_tree *workspace_tree;
+diff --git a/include/ssd.h b/include/ssd.h
+index 9c61747..4b59c5a 100644
+--- a/include/ssd.h
++++ b/include/ssd.h
+@@ -52,6 +52,7 @@ void ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable);
+ void ssd_enable_shade(struct ssd *ssd, bool enable);
+ 
+ void ssd_update_hovered_button(struct wlr_scene_node *node);
++void ssd_update_pressed_button(struct wlr_scene_node *node);
+ 
+ void ssd_button_free(struct ssd_button *button);
+ 
+diff --git a/include/theme.h b/include/theme.h
+index 2fb499a..163e180 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -44,8 +44,10 @@ enum lab_button_state {
+ 	LAB_BS_HOVERED = 1 << 0,
+ 	LAB_BS_TOGGLED = 1 << 1,
+ 	LAB_BS_ROUNDED = 1 << 2,
++	LAB_BS_PRESSED = 1 << 3,
+ 
+-	LAB_BS_ALL = LAB_BS_HOVERED | LAB_BS_TOGGLED | LAB_BS_ROUNDED,
++	LAB_BS_ALL = LAB_BS_HOVERED | LAB_BS_TOGGLED | LAB_BS_ROUNDED
++		| LAB_BS_PRESSED,
+ };
+ 
+ struct theme_background {
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 5a169bd..a6fc638 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -2,6 +2,7 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "input/cursor.h"
+ #include <assert.h>
++#include <linux/input-event-codes.h>
+ #include <time.h>
+ #include <wlr/config.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -1192,6 +1193,10 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ 		return false;
+ 	}
+ 
++	if (button == BTN_LEFT) {
++		ssd_update_pressed_button(ctx.node);
++	}
++
+ 	/*
+ 	 * On press, set focus to a non-view surface that wants it.
+ 	 * Action processing does not run for these surfaces and thus
+@@ -1245,6 +1250,11 @@ cursor_process_button_release(struct seat *seat, uint32_t button,
+ 	struct cursor_context ctx = get_cursor_context();
+ 	struct wlr_surface *pressed_surface = seat->pressed.ctx.surface;
+ 
++	if (button == BTN_LEFT) {
++		ssd_update_pressed_button(NULL);
++		ssd_update_hovered_button(ctx.node);
++	}
++
+ 	/* Always notify button release event when it's not bound */
+ 	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
+ 
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index d1a0881..6e868b0 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -493,19 +493,45 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
+ 
+ 	if (node && node->data) {
+ 		button = node_try_ssd_button_from_node(node);
+-		if (button == server.hovered_button) {
+-			/* Cursor is still on the same button */
+-			return;
+-		}
++	}
++	if (server.pressed_button && button != server.pressed_button) {
++		/* While one button is held down, the others do not react */
++		button = NULL;
++	}
++	if (button == server.hovered_button) {
++		/* Cursor is still on the same button */
++		return;
+ 	}
+ 
+ 	/* Disable old hover */
+ 	if (server.hovered_button) {
+-		update_button_state(server.hovered_button, LAB_BS_HOVERED, false);
++		update_button_state(server.hovered_button,
++			LAB_BS_HOVERED | LAB_BS_PRESSED, false);
+ 	}
+ 	server.hovered_button = button;
+ 	if (button) {
+ 		update_button_state(button, LAB_BS_HOVERED, true);
++		update_button_state(button, LAB_BS_PRESSED,
++			button == server.pressed_button);
++	}
++}
++
++/*
++ * Pass the node under the cursor when the left mouse button goes down, and
++ * NULL when it goes up again. There is no pressed look without hover.
++ */
++void
++ssd_update_pressed_button(struct wlr_scene_node *node)
++{
++	struct ssd_button *button = node && node->data
++		? node_try_ssd_button_from_node(node) : NULL;
++
++	if (server.pressed_button) {
++		update_button_state(server.pressed_button, LAB_BS_PRESSED, false);
++	}
++	server.pressed_button = button;
++	if (button && button == server.hovered_button) {
++		update_button_state(button, LAB_BS_PRESSED, true);
+ 	}
+ }
+ 
+diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
+index e2ab637..f5cf482 100644
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -277,6 +277,10 @@ ssd_destroy(struct ssd *ssd)
+ 			server.hovered_button->node) == view) {
+ 		server.hovered_button = NULL;
+ 	}
++	if (server.pressed_button && node_view_from_node(
++			server.pressed_button->node) == view) {
++		server.pressed_button = NULL;
++	}
+ 
+ 	/* Destroy subcomponents */
+ 	ssd_titlebar_destroy(ssd);
+diff --git a/src/theme.c b/src/theme.c
+index 71e577c..3dc24cd 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -210,6 +210,12 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
+ 		*img = lab_img_load_from_bitmap(b->fallback_button, rgba);
+ 	}
+ 
++	/* If pressed-icons do not exist, reuse the hover variant */
++	if (!*img && (b->state_set & LAB_BS_PRESSED)) {
++		*img = lab_img_copy(
++			button_imgs[b->type][b->state_set & ~LAB_BS_PRESSED]);
++	}
++
+ 	/*
+ 	 * If hover-icons do not exist, add fallbacks by copying the non-hover
+ 	 * variant and then adding an overlay.
+@@ -247,7 +253,7 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
+  * with the words separated by underscore, and the following meaning:
+  *   - BUTTON can be one of 'max', 'iconify', 'close', 'menu'
+  *   - TOGGLED is either 'toggled' or nothing
+- *   - STATE is 'hover' or nothing. In future, 'pressed' may be supported too.
++ *   - STATE is 'hover', 'pressed' or nothing
+  *
+  * We believe that this is how the vast majority of extant openbox themes out
+  * there are constructed and it is consistent with the openbox.org wiki. But
+@@ -368,6 +374,43 @@ load_buttons(struct theme *theme)
+ 		.type = LAB_NODE_BUTTON_CLOSE,
+ 		.state_set = LAB_BS_HOVERED,
+ 		/* no fallback (non-hover variant is used instead) */
++	/* pressed variants come last because they fall back to the hover ones */
++	}, {
++		.name = "menu_pressed",
++		.type = LAB_NODE_BUTTON_WINDOW_MENU,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "iconify_pressed",
++		.type = LAB_NODE_BUTTON_ICONIFY,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "max_pressed",
++		.type = LAB_NODE_BUTTON_MAXIMIZE,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "max_toggled_pressed",
++		.type = LAB_NODE_BUTTON_MAXIMIZE,
++		.state_set = LAB_BS_TOGGLED | LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "shade_pressed",
++		.type = LAB_NODE_BUTTON_SHADE,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "shade_toggled_pressed",
++		.type = LAB_NODE_BUTTON_SHADE,
++		.state_set = LAB_BS_TOGGLED | LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "desk_pressed",
++		.type = LAB_NODE_BUTTON_OMNIPRESENT,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "desk_toggled_pressed",
++		.type = LAB_NODE_BUTTON_OMNIPRESENT,
++		.state_set = LAB_BS_TOGGLED | LAB_BS_HOVERED | LAB_BS_PRESSED,
++	}, {
++		.name = "close_pressed",
++		.type = LAB_NODE_BUTTON_CLOSE,
++		.state_set = LAB_BS_HOVERED | LAB_BS_PRESSED,
+ 	}, };
+ 
+ 	for (size_t i = 0; i < ARRAY_SIZE(buttons); ++i) {
