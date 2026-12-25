@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "look.h"
+#include "common/data.h"
+
+#include <QFile>
+#include <QPainter>
+#include <QPixmapCache>
+#include <QProxyStyle>
+#include <QStandardPaths>
+#include <QStyleOption>
+#include <QWindow>
+
+namespace Look {
+
+QColor over(const QColor &base, int alpha)
+{
+    const auto mix = [alpha](int c) { return c + (255 - c) * alpha / 255; };
+    return QColor(mix(base.red()), mix(base.green()), mix(base.blue()));
+}
+
+LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Window::Layer layer,
+                            LayerShellQt::Window::Anchors anchors, int exclusiveZone,
+                            LayerShellQt::Window::KeyboardInteractivity keyboard)
+{
+    w->setWindowFlag(Qt::FramelessWindowHint);
+    w->winId(); // creates the native window that layer-shell needs
+    auto *ls = LayerShellQt::Window::get(w->windowHandle());
+    ls->setScope(scope);
+    ls->setLayer(layer);
+    ls->setAnchors(anchors);
+    ls->setExclusiveZone(exclusiveZone);
+    ls->setKeyboardInteractivity(keyboard);
+    ls->setCloseOnDismissed(true);
+    return ls;
+}
+
+namespace {
+
+// Draws menus dark, with the row height, check marks and arrows of the Windows 10 shell.
+class DarkMenuStyle : public QProxyStyle
+{
+public:
+    static constexpr int row = 32, textLeft = 35;
+
+    int pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const override
+    {
+        switch (m) {
+        case PM_MenuPanelWidth: return 1;
+        case PM_MenuHMargin: return 0;
+        case PM_MenuVMargin: return 8;
+        case PM_SmallIconSize: return 16;
+        default: return QProxyStyle::pixelMetric(m, o, w);
+        }
+    }
+    int styleHint(StyleHint h, const QStyleOption *o, const QWidget *w, QStyleHintReturn *r) const override
+    {
+        if (h == SH_UnderlineShortcut)
+            return 0;
+        if (h == SH_Menu_SubMenuPopupDelay)
+            return 250;
+        return QProxyStyle::styleHint(h, o, w, r);
+    }
+    QSize sizeFromContents(ContentsType t, const QStyleOption *o, const QSize &s, const QWidget *w) const override
+    {
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (t != CT_MenuItem || !item)
+            return QProxyStyle::sizeFromContents(t, o, s, w);
+        if (item->menuItemType == QStyleOptionMenuItem::Separator)
+            return {60, 9};
+        const QString text = item->text.section(u'\t', 0, 0);
+        return {textLeft + item->fontMetrics.horizontalAdvance(text) + 48, row};
+    }
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == PE_PanelMenu || e == PE_FrameMenu) {
+            if (e == PE_PanelMenu)
+                p->fillRect(o->rect, QColor(0x2b, 0x2b, 0x2b));
+            p->setPen(QColor(0xa0, 0xa0, 0xa0));
+            p->drawRect(o->rect.adjusted(0, 0, -1, -1));
+            return;
+        }
+        QProxyStyle::drawPrimitive(e, o, p, w);
+    }
+    void drawControl(ControlElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == CE_MenuEmptyArea)
+            return;
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (e != CE_MenuItem || !item)
+            return QProxyStyle::drawControl(e, o, p, w);
+        const QRect r = o->rect;
+        if (item->menuItemType == QStyleOptionMenuItem::Separator) {
+            p->fillRect(r.x() + 11, r.y() + r.height() / 2, r.width() - 22, 1, QColor(0x80, 0x80, 0x80));
+            return;
+        }
+        const bool enabled = o->state & State_Enabled;
+        const QColor text = enabled ? Qt::white : QColor(0x80, 0x80, 0x80);
+        if (enabled && (o->state & State_Selected))
+            p->fillRect(r, QColor(0x41, 0x41, 0x41));
+        const qreal dpr = p->device()->devicePixelRatio();
+        if (item->checked)
+            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, text, dpr));
+        else if (!item->icon.isNull())
+            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
+        p->setPen(text);
+        p->setFont(item->font);
+        p->drawText(r.adjusted(textLeft, -1, -20, -1), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine | Qt::TextHideMnemonic, item->text.section(u'\t', 0, 0));
+        if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
+            p->drawPixmap(r.right() - 20, r.y() + (r.height() - 10) / 2, Labw10::symbol(QStringLiteral("chevron-right"), 10, text, dpr));
+    }
+};
+
+} // namespace
+
+QMenu *darkMenu(QWidget *parent)
+{
+    static auto *style = new DarkMenuStyle;
+    auto *m = new QMenu(parent);
+    m->setStyle(style);
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    return m;
+}
+
+void popUpAbove(QMenu *menu, QWidget *bar, int x)
+{
+    const QSize s = menu->sizeHint();
+    menu->popup(bar->window()->mapToGlobal(QPoint(qBound(0, x, qMax(0, bar->window()->width() - s.width())), -s.height())));
+}
+
+QIcon appIcon(const QString &name)
+{
+    QIcon i;
+    if (name.startsWith(u'/'))
+        i = QIcon(name);
+    else if (!name.isEmpty())
+        i = QIcon::fromTheme(name);
+    if (i.isNull())
+        i = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+    return i;
+}
+
+QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
+{
+    QPixmap pm = icon.pixmap(QSize(size, size), dpr);
+    // icons that only exist in small sizes are scaled up rather than left tiny
+    if (!pm.isNull() && pm.deviceIndependentSize().width() < size * 0.75 && pm.deviceIndependentSize().height() < size * 0.75) {
+        pm = pm.scaled(QSize(size, size) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pm.setDevicePixelRatio(dpr);
+    }
+    return pm;
+}
+
+QPixmap shellIcon(const QString &name, int size, qreal dpr)
+{
+    const QString key = QStringLiteral("labw10shell/%1/%2/%3").arg(name).arg(size).arg(dpr);
+    QPixmap pm;
+    if (QPixmapCache::find(key, &pm))
+        return pm;
+    const int want = qRound(size * dpr);
+    for (int s : {16, 20, 24, 28, 32, 40, 48, 64}) {
+        if (s < want)
+            continue;
+        const QString f = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                 QStringLiteral("icons/labw10/%1x%1/shell/%2.png").arg(s).arg(name));
+        if (!f.isEmpty() && pm.load(f))
+            break;
+    }
+    if (pm.isNull())
+        return {};
+    if (pm.width() != want)
+        pm = pm.scaled(want, want, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    pm.setDevicePixelRatio(dpr);
+    QPixmapCache::insert(key, pm);
+    return pm;
+}
+
+} // namespace Look

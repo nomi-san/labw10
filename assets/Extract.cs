@@ -39,7 +39,8 @@ public static class Pixels {
         }
         if (!alpha) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int m = mask + (h - 1 - y) * mstride + x / 8; bool clear = m < o + len && ((f[m] >> (7 - x % 8)) & 1) == 1;
-            px[y * w + x] = clear ? 0 : px[y * w + x] | unchecked((int)0xFF000000);
+            // A white pixel under a clear mask means "invert the screen", as in the text pointer. Black is the closest fixed colour.
+            px[y * w + x] = !clear ? px[y * w + x] | unchecked((int)0xFF000000) : px[y * w + x] != 0 ? unchecked((int)0xFF000000) : 0;
         }
         return px;
     }

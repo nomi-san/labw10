@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Installed programs, from their .desktop files.
+#pragma once
+#include <QHash>
+#include <QObject>
+#include <QStringList>
+
+struct App {
+    struct Action { QString name, exec, icon; };
+    QString id;      // file name without .desktop
+    QString name, generic, comment, exec, icon, path, wmClass;
+    QStringList categories, keywords;
+    QList<Action> actions;
+    bool terminal = false, hidden = false; // hidden: not listed, but still used for window icons
+};
+
+class Apps : public QObject
+{
+    Q_OBJECT
+public:
+    static Apps *instance();
+
+    const App *byId(const QString &id) const;
+    // The program that a window belongs to, or null.
+    const App *byAppId(const QString &appId) const;
+    // Listed programs, sorted by name.
+    const QList<const App *> &all() const { return m_sorted; }
+    // Best matches first.
+    QList<const App *> search(const QString &text, int max = 12) const;
+
+    static bool launch(const App *app);
+    static bool launchAction(const App *app, const App::Action &action);
+    // Runs a command line written like Exec= in a .desktop file.
+    static bool run(const QString &exec, bool terminal = false, const QString &dir = {});
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    Apps();
+    void reload();
+    QHash<QString, App *> m_apps; // by lower-case id
+    QList<const App *> m_sorted;
+    mutable QHash<QString, const App *> m_match;
+};

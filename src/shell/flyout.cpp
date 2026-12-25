@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "flyout.h"
+#include "look.h"
+
+#include <QDateTime>
+#include <QKeyEvent>
+#include <QPainter>
+#include <QPropertyAnimation>
+#include <QScreen>
+#include <QWindow>
+
+static QList<Flyout *> &flyouts()
+{
+    static QList<Flyout *> l;
+    return l;
+}
+
+Flyout::Flyout(QWidget *content, Corner corner, const QString &scope)
+    : m_content(content), m_corner(corner), m_slide(new QPropertyAnimation(content, "pos", this))
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    content->setParent(this);
+    using W = LayerShellQt::Window;
+    Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), 0,
+                W::KeyboardInteractivityExclusive);
+    m_slide->setDuration(160);
+    m_slide->setEasingCurve(QEasingCurve::OutCubic);
+    flyouts().append(this);
+    connect(this, &QObject::destroyed, this, [this] { flyouts().removeOne(this); });
+}
+
+void Flyout::place()
+{
+    m_content->adjustSize();
+    QSize s = m_content->size().boundedTo(size());
+    m_content->resize(s);
+    const QPoint end(m_corner == BottomLeft ? 0 : width() - s.width(), height() - s.height());
+    if (m_slide->state() == QAbstractAnimation::Running)
+        m_slide->setEndValue(end);
+    else
+        m_content->move(end);
+}
+
+void Flyout::open(QScreen *screen)
+{
+    if (m_open)
+        return;
+    dismissAll(this);
+    m_open = true;
+    if (screen) {
+        setScreen(screen);
+        windowHandle()->setScreen(screen);
+        resize(screen->size() - QSize(0, Look::barHeight));
+    }
+    m_slide->stop();
+    place();
+    const QPoint end = m_content->pos();
+    m_slide->setStartValue(end + QPoint(0, 60));
+    m_slide->setEndValue(end);
+    m_content->move(end + QPoint(0, 60));
+    show();
+    m_slide->start();
+    Q_EMIT openChanged(true);
+}
+
+void Flyout::dismiss()
+{
+    if (!m_open)
+        return;
+    m_open = false;
+    m_closedAt = QDateTime::currentMSecsSinceEpoch();
+    m_slide->stop();
+    hide();
+    Q_EMIT openChanged(false);
+}
+
+void Flyout::toggle(QScreen *screen)
+{
+    if (m_open)
+        dismiss();
+    else if (QDateTime::currentMSecsSinceEpoch() - m_closedAt > 150) // the same click may have closed it already
+        open(screen);
+}
+
+void Flyout::dismissAll(const Flyout *except)
+{
+    for (Flyout *f : std::as_const(flyouts()))
+        if (f != except)
+            f->dismiss();
+}
+
+void Flyout::paintEvent(QPaintEvent *e)
+{
+    QPainter p(this);
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(e->rect(), Qt::transparent);
+}
+
+void Flyout::resizeEvent(QResizeEvent *) { place(); }
+
+void Flyout::mousePressEvent(QMouseEvent *e)
+{
+    if (!m_content->geometry().contains(e->position().toPoint()))
+        dismiss();
+}
+
+void Flyout::keyPressEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Escape)
+        dismiss();
+    else
+        QWidget::keyPressEvent(e);
+}
+
+bool Flyout::event(QEvent *e)
+{
+    if (e->type() == QEvent::LayoutRequest)
+        place();
+    return QWidget::event(e);
+}

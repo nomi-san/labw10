@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "shell.h"
+
+#include <QApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <cstdio>
+
+static const auto service = QStringLiteral("org.labw10.Shell");
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) { // send a command to the running shell
+        QCoreApplication app(argc, argv);
+        QDBusMessage m = QDBusMessage::createMethodCall(service, QStringLiteral("/Shell"), service, QStringLiteral("Run"));
+        m << QString::fromLocal8Bit(argv[1]);
+        const QDBusMessage r = QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
+        if (r.type() == QDBusMessage::ErrorMessage) {
+            std::fprintf(stderr, "labw10-shell: %s\n", qPrintable(r.errorMessage()));
+            return 1;
+        }
+        if (!r.arguments().value(0).toBool()) {
+            std::fprintf(stderr, "labw10-shell: unknown command %s\n", argv[1]);
+            return 2;
+        }
+        return 0;
+    }
+
+    // Otherwise Qt assumes that every panel is at the top left of its screen and opens menus in the wrong place.
+    qputenv("QT_WAYLAND_DISABLE_FIXED_POSITIONS", "1");
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("labw10-shell"));
+    QApplication::setQuitOnLastWindowClosed(false);
+    if (QGuiApplication::platformName() != u"wayland") {
+        std::fprintf(stderr, "labw10-shell needs a Wayland session\n");
+        return 0; // nothing to gain from a restart
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.registerService(service)) {
+        std::fprintf(stderr, "labw10-shell is already running\n");
+        return 0;
+    }
+    bus.registerObject(QStringLiteral("/Shell"), Shell::instance(), QDBusConnection::ExportScriptableSlots);
+    Shell::instance()->start();
+    return app.exec();
+}

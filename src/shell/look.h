@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Sizes and colours of the Windows 10 shell, measured on Windows 10 22H2 at 100% scale, and small helpers.
+#pragma once
+#include <LayerShellQt/window.h>
+#include <QColor>
+#include <QIcon>
+#include <QMenu>
+#include <QWidget>
+
+namespace Look {
+
+constexpr int barHeight = 40;
+constexpr int startWidth = 48;
+constexpr int searchWidth = 288;
+constexpr int taskWidth = 48, taskGap = 1, taskIcon = 24;
+constexpr int trayCell = 24;
+constexpr int clockWidth = 61;
+constexpr int actionWidth = 48;
+constexpr int peekWidth = 5;
+
+inline const QColor bar(0x10, 0x10, 0x10);
+inline const QColor barActive(0x33, 0x33, 0x33);
+inline const QColor flyout(0x1f, 0x1f, 0x1f);
+inline const QColor flyoutLine(0x4c, 0x4c, 0x4c);
+inline const QColor tile(0x35, 0x35, 0x35), tileLight(0x8f, 0x8f, 0x8f);
+inline const QColor underline(0x76, 0xb9, 0xed), underlineMore(0x5e, 0x94, 0xbe);
+inline const QColor searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b);
+inline const QColor link(0xa6, 0xd8, 0xff), dim(0x9f, 0x9f, 0x9f);
+
+// White over a dark surface, the way Windows shows hover and press.
+QColor over(const QColor &base, int alpha);
+
+// Turns a widget into a panel. Call before the first show().
+LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Window::Layer layer,
+                            LayerShellQt::Window::Anchors anchors, int exclusiveZone = 0,
+                            LayerShellQt::Window::KeyboardInteractivity keyboard = LayerShellQt::Window::KeyboardInteractivityNone);
+
+// The dark right-click menu of the taskbar and the start menu.
+QMenu *darkMenu(QWidget *parent);
+
+// Opens a menu above the taskbar, with its left edge at x.
+void popUpAbove(QMenu *menu, QWidget *bar, int x);
+
+QIcon appIcon(const QString &name);
+QPixmap pixmap(const QIcon &icon, int size, qreal dpr);
+
+// Tray and notification icons extracted from Windows, such as "volume-2" or "net-ethernet".
+QPixmap shellIcon(const QString &name, int size, qreal dpr);
+
+} // namespace Look

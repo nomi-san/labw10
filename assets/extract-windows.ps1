@@ -4,14 +4,15 @@ Collects the Windows 10 images that labw10 needs: icons, theme images, symbols, 
 Run it on a Windows 10 PC. It only reads Windows files and writes to -Out. Nothing needs installing.
 The files belong to Microsoft (or to whoever made your cursor set). Use them on your own machines and do not publish them.
 
-    powershell -ExecutionPolicy Bypass -File extract-windows.ps1 [-Out <folder>] [-Raw]
+    powershell -ExecutionPolicy Bypass -File extract-windows.ps1 [-Out <folder>] [-Raw] [-MyPointers]
 
+-MyPointers uses the mouse pointers set on this PC instead of the Windows 10 default ones.
 -Raw also saves every icon found, for browsing. Without it only the icons listed in icon-map.tsv are saved.
 #>
-param([string]$Out = "$PSScriptRoot\..\.local\extracted", [switch]$Raw)
+param([string]$Out = "$PSScriptRoot\..\.local\extracted", [switch]$Raw, [switch]$MyPointers)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -eq 'Core') {   # the drawing libraries used here come with Windows PowerShell
-	$a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Out', $Out); if ($Raw) { $a += '-Raw' }
+	$a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Out', $Out); if ($Raw) { $a += '-Raw' }; if ($MyPointers) { $a += '-MyPointers' }
 	& powershell.exe @a; exit $LASTEXITCODE
 }
 Add-Type -AssemblyName System.Drawing
@@ -68,7 +69,7 @@ $glyphs = [ordered]@{
 foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, @(10, 12, 16, 20, 24, 32, 40, 48), "$Out\glyphs") }
 "symbols              $($glyphs.Count)"
 
-# The pointers this PC uses right now. Empty entries mean the Windows default.
+# The "Windows Default" pointers, or with -MyPointers the ones this PC uses.
 $names = [ordered]@{
 	Arrow = 'default left_ptr arrow top_left_arrow context-menu copy alias dnd-copy dnd-link'
 	Help = 'help question_arrow whats_this left_ptr_help d9ce0ab605698f320427677b458ad60b 5c6cd98b3f3ebcb1f9c7f1c204630408'
@@ -86,10 +87,10 @@ $names = [ordered]@{
 $stock = @{ Arrow = 'aero_arrow.cur'; Help = 'aero_helpsel.cur'; AppStarting = 'aero_working.ani'; Wait = 'aero_busy.ani'; Crosshair = 'cross_r.cur'; IBeam = 'beam_r.cur'; NWPen = 'aero_pen.cur'; No = 'aero_unavail.cur'; SizeNS = 'aero_ns.cur'; SizeWE = 'aero_ew.cur'; SizeNWSE = 'aero_nwse.cur'; SizeNESW = 'aero_nesw.cur'; SizeAll = 'aero_move.cur'; UpArrow = 'aero_up.cur'; Hand = 'aero_link.cur' }
 $reg = Get-Item 'HKCU:\Control Panel\Cursors'; $cd = "$Out\cursors\cursors"; [void](New-Item -ItemType Directory -Force $cd); $n = 0
 foreach ($k in $names.Keys) {
-	$f = [Environment]::ExpandEnvironmentVariables([string]$reg.GetValue($k)); if (!$f -or !(Test-Path $f)) { $f = "$env:windir\Cursors\$($stock[$k])" }
+	$f = if ($MyPointers) { [Environment]::ExpandEnvironmentVariables([string]$reg.GetValue($k)) }; if (!$f -or !(Test-Path $f)) { $f = "$env:windir\Cursors\$($stock[$k])" }
 	if (Test-Path $f) { [void][Cursors]::Convert($f, @($names[$k] -split ' ' | ForEach-Object { "$cd\$_" })); $n++ } else { "  no pointer file for $k" }
 }
-[IO.File]::WriteAllText("$Out\cursors\index.theme", "[Icon Theme]`nName=labw10`nComment=Pointers from this Windows PC`n")
+[IO.File]::WriteAllText("$Out\cursors\index.theme", "[Icon Theme]`nName=labw10`nComment=Windows 10 pointers`n")
 "pointers             $n of $($names.Count)"
 
 $wall = "$env:windir\Web\4K\Wallpaper\Windows\img0_3840x2160.jpg", "$env:windir\Web\Wallpaper\Windows\img0.jpg" | Where-Object { Test-Path $_ } | Select-Object -First 1

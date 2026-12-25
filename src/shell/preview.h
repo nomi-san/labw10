@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+#include <QPointer>
+#include <QScreen>
+#include <QTimer>
+#include <QWidget>
+
+class Toplevel;
+
+// Pictures of a program's windows above its taskbar button.
+class Preview : public QWidget
+{
+    Q_OBJECT
+public:
+    static Preview *instance();
+
+    // Shows the windows after a short delay, centred over anchor (in screen coordinates).
+    void showFor(const QList<Toplevel *> &windows, QScreen *screen, int anchorX, bool now = false);
+    void hideSoon();
+    void hideNow();
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void enterEvent(QEnterEvent *) override;
+    void leaveEvent(QEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+
+private:
+    Preview();
+    void popUp();
+    void refresh();
+    QRect card(int i) const;
+    QRect closeButton(int i) const;
+
+    struct Item { QPointer<Toplevel> window; QImage image; };
+    QList<Item> m_items;
+    QPointer<QScreen> m_screen;
+    int m_anchor = 0, m_hover = -1;
+    bool m_hoverClose = false;
+    QTimer m_open, m_close, m_live;
+};

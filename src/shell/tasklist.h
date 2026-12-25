@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+#include <QWidget>
+
+class Toplevel;
+struct App;
+
+// One taskbar button: a pinned program, a running one, or both.
+class TaskButton : public QWidget
+{
+    Q_OBJECT
+public:
+    TaskButton(const QString &key, QWidget *parent);
+
+    QString key;    // desktop file id, or the app id of a window that has none
+    bool pinned = false;
+    QList<Toplevel *> windows;
+
+    const App *app() const;
+    QString name() const;
+    QIcon icon() const;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void enterEvent(QEnterEvent *) override;
+    void leaveEvent(QEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+
+private:
+    void click();
+    void jumpList();
+    bool m_hover = false, m_down = false;
+};
+
+class TaskList : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit TaskList(QWidget *parent);
+
+    static QStringList pinned();
+    static bool isPinned(const QString &id) { return pinned().contains(id, Qt::CaseInsensitive); }
+    static void setPinned(const QString &id, bool on);
+
+    void rebuild();
+
+protected:
+    void resizeEvent(QResizeEvent *) override;
+
+private:
+    void place();
+    QList<TaskButton *> m_buttons;
+};

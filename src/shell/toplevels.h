@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The open windows, as labwc reports them to taskbars, and pictures of their contents.
+#pragma once
+#include <QImage>
+#include <QList>
+#include <QObject>
+#include <functional>
+
+struct zwlr_foreign_toplevel_handle_v1;
+
+class Toplevel : public QObject
+{
+    Q_OBJECT
+public:
+    QString title, appId;
+    bool active = false, minimized = false, maximized = false;
+
+    void activate();
+    void minimize();
+    void setMaximized(bool on);
+    void close();
+
+private:
+    friend struct ToplevelsPrivate;
+    zwlr_foreign_toplevel_handle_v1 *handle = nullptr;
+    bool announced = false;
+};
+
+class Toplevels : public QObject
+{
+    Q_OBJECT
+public:
+    static Toplevels *instance();
+
+    const QList<Toplevel *> &windows() const;
+    Toplevel *active() const;
+
+    // Minimizes everything, or brings back what the previous call minimized.
+    void toggleShowDesktop();
+
+    bool canCapture() const;
+    // Calls back once, with a null image if the window cannot be captured.
+    void capture(Toplevel *window, const QSize &fitInto, std::function<void(const QImage &)> done);
+
+Q_SIGNALS:
+    void added(Toplevel *window);
+    void changed(Toplevel *window);
+    void removed(Toplevel *window); // the object is deleted right after
+
+private:
+    Toplevels();
+    friend struct ToplevelsPrivate;
+    struct ToplevelsPrivate *d;
+};
