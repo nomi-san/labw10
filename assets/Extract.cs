@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
@@ -220,6 +221,17 @@ public static class Glyphs {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.DrawString(char.ConvertFromUtf32(code), f, br, 0, 0, StringFormat.GenericTypographic);
             }
             b.Save(file, ImageFormat.Png);
+        }
+    }
+
+    // A symbol that covers only a part of the picture, in its middle.
+    public static void SaveFitted(string font, int code, string name, int[] sizes, string dir, float part) {
+        foreach (var s in sizes) using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) using (var path = new GraphicsPath()) using (var family = new FontFamily(font)) using (var m = new Matrix()) {
+            path.AddString(char.ConvertFromUtf32(code), family, 0, 1000, PointF.Empty, StringFormat.GenericTypographic);
+            var r = path.GetBounds(); float k = s * part / Math.Max(r.Width, r.Height);
+            m.Translate(s / 2f, s / 2f); m.Scale(k, k); m.Translate(-r.X - r.Width / 2, -r.Y - r.Height / 2); path.Transform(m);
+            using (var g = Graphics.FromImage(b)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.Half; g.FillPath(Brushes.White, path); }
+            b.Save(Path.Combine(dir, name + "-" + s + ".png"), ImageFormat.Png);
         }
     }
 

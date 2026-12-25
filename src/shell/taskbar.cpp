@@ -170,8 +170,8 @@ protected:
         p.setPen(Qt::white);
         const int down = devicePixelRatioF() > 1; // measured at 100% and 150%
         const auto fmt = [](const char *key, const char *fallback) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(fallback)).toString(); };
-        Look::text(p, QRect(0, 2 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")));
-        Look::text(p, QRect(0, 20 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")));
+        Look::text(p, QRect(0, 2 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")), Look::Ink::Taskbar);
+        Look::text(p, QRect(0, 20 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")), Look::Ink::Taskbar);
     }
     void enterEvent(QEnterEvent *e) override
     {
@@ -210,7 +210,7 @@ protected:
         p.setBrush(QColor(0x2b, 0x2b, 0x2b));
         p.drawRoundedRect(QRectF(badge).adjusted(.5, .5, -.5, -.5), 7, 7);
         p.setPen(Qt::white);
-        Look::text(p, badge.adjusted(0, -1, 0, 0), Qt::AlignHCenter, n);
+        Look::text(p, badge.adjusted(0, -1, 0, 0), Qt::AlignHCenter, n, Look::Ink::Taskbar);
     }
 };
 
@@ -374,7 +374,7 @@ void Taskbar::contextMenu(int x)
     m->addSeparator();
     m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
     m->addSeparator();
-    m->addAction(Labw10::symbol(QStringLiteral("settings"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
+    m->addAction(Labw10::symbol(QStringLiteral("gear"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
                  [] { Shell::instance()->openSettings(); });
     Look::popUpAbove(m, this, x);
 }

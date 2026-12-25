@@ -159,7 +159,7 @@ void Preview::paintEvent(QPaintEvent *)
         p.setFont(Labw10::uiFont());
         const int right = i == m_hover ? header : pad;
         Look::text(p, QRect(r.x() + pad + 24, r.y(), r.width() - pad - 24 - right, header), Qt::AlignLeft,
-                   p.fontMetrics().elidedText(item.window->title, Qt::ElideRight, r.width() - pad - 24 - right));
+                   p.fontMetrics().elidedText(item.window->title, Qt::ElideRight, r.width() - pad - 24 - right), Look::Ink::Taskbar);
         if (i == m_hover) {
             if (m_hoverClose)
                 p.fillRect(closeButton(i), QColor(0xe8, 0x11, 0x23));

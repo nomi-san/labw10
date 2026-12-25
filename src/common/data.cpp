@@ -72,6 +72,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("chevron-down"), QStringLiteral("arrow-down")}, {QStringLiteral("chevron-left"), QStringLiteral("arrow-left")},
         {QStringLiteral("chevron-right"), QStringLiteral("arrow-right")}, {QStringLiteral("close"), QStringLiteral("window-close-symbolic")},
         {QStringLiteral("cancel"), QStringLiteral("window-close-symbolic")}, {QStringLiteral("check"), QStringLiteral("checkmark")},
+        {QStringLiteral("gear"), QStringLiteral("configure")}, {QStringLiteral("accept"), QStringLiteral("checkmark")},
         {QStringLiteral("pin"), QStringLiteral("window-pin")}, {QStringLiteral("unpin"), QStringLiteral("window-unpin")},
         {QStringLiteral("lock"), QStringLiteral("system-lock-screen")}, {QStringLiteral("signout"), QStringLiteral("system-log-out")},
         {QStringLiteral("sleep"), QStringLiteral("system-suspend")}, {QStringLiteral("restart"), QStringLiteral("system-reboot")},
@@ -91,7 +92,14 @@ static QImage standIn(const QString &name, int size)
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging
         icon = QStringLiteral("battery-%1%2").arg(name.section(u'-', -1).toInt() * 10, 3, 10, QLatin1Char('0')).arg(name.contains(u"charging") ? QStringLiteral("-charging") : QString());
-    return QIcon::fromTheme(icon).pixmap(QSize(size, size), 1.0).toImage();
+    const int drawn = name == u"gear" ? size * 3 / 4 : size; // Windows' gear does not fill its picture
+    const QImage i = QIcon::fromTheme(icon).pixmap(QSize(drawn, drawn), 1.0).toImage();
+    if (drawn == size || i.isNull())
+        return i;
+    QImage framed(size, size, QImage::Format_ARGB32_Premultiplied);
+    framed.fill(Qt::transparent);
+    QPainter(&framed).drawImage((size - i.width()) / 2, (size - i.height()) / 2, i);
+    return framed;
 }
 
 QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)

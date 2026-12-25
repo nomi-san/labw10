@@ -63,7 +63,7 @@ class DarkMenuStyle : public QProxyStyle
 {
     static constexpr int row = 32;
     const bool jumpList;
-    const int textLeft = jumpList ? 41 : 35, iconLeft = jumpList ? 13 : 9;
+    const int textLeft = jumpList ? 41 : 35, iconLeft = jumpList ? 13 : 10;
 
 public:
     explicit DarkMenuStyle(bool jumpList) : jumpList(jumpList) {}
@@ -126,12 +126,12 @@ public:
             p->fillRect(r, jumpList ? Look::over(Look::bar, 0x20) : QColor(0x41, 0x41, 0x41));
         const qreal dpr = p->device()->devicePixelRatio();
         if (item->checked)
-            p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, ink, dpr));
+            p->drawPixmap(r.x() + iconLeft + 1, r.y() + 9, Labw10::symbol(QStringLiteral("accept"), 13, ink, dpr));
         else if (!item->icon.isNull())
             p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
         p->setPen(ink);
         p->setFont(item->font);
-        Look::text(*p, r.adjusted(textLeft, -1, -20, -1), Qt::AlignLeft, plain(item->text.section(u'\t', 0, 0)));
+        Look::text(*p, r.adjusted(textLeft, -1, -20, -1), Qt::AlignLeft, plain(item->text.section(u'\t', 0, 0)), jumpList ? Ink::Popup : Ink::Taskbar);
         if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
             p->drawPixmap(r.right() - 20, r.y() + (r.height() - 10) / 2, Labw10::symbol(QStringLiteral("chevron-right"), 10, ink, dpr));
     }
@@ -172,15 +172,60 @@ void popUpAbove(QMenu *menu, QWidget *w, int x, int y)
     menu->popup(window->mapToGlobal(QPoint(qBound(0, x, qMax(0, window->width() - s.width())), y - s.height())));
 }
 
+// Windows draws the grey text of its shell wider and softer than FreeType: a stroke also covers a part of the pixels next to
+// it. Without that, ours has only 80 to 90% of the original's brightness. The numbers are fitted to DrawThemeTextEx, which
+// draws the taskbar's clock and menu, and to captures of the popups at 100% and 150%.
+static void draw(QPainter &p, const QPointF &baseline, const QString &text, Ink ink)
+{
+    if (!(p.font().styleStrategy() & QFont::NoSubpixelAntialias) || text.isEmpty()) { // smoothed with colour
+        p.drawText(baseline, text);
+        return;
+    }
+    const qreal scale = p.deviceTransform().m11();
+    const QPointF at = p.deviceTransform().map(baseline);
+    const QFontMetricsF m(p.font());
+    const int edge = qCeil(3 * scale);
+    const QPoint corner(qFloor(at.x()) - edge, qFloor(at.y() - m.ascent() * scale) - edge);
+    QImage i(qCeil(m.horizontalAdvance(text) * scale) + 2 * edge, qCeil(m.height() * scale) + 2 * edge, QImage::Format_ARGB32_Premultiplied);
+    i.fill(Qt::transparent);
+    QPainter q(&i);
+    q.setTransform(QTransform(scale, 0, 0, scale, at.x() - corner.x(), at.y() - corner.y()));
+    q.setFont(p.font());
+    q.setPen(p.pen());
+    q.drawText(QPointF(), text);
+    q.end();
+
+    // parts of 256 that a pixel gets from the left neighbour, itself and the right neighbour
+    const bool heavy = ink == Ink::Taskbar && scale < 1.4;
+    const int left = heavy ? 54 : 36, own = heavy ? 246 : 228, right = heavy ? 38 : 36, most = p.pen().color().alpha();
+    for (int y = 0; y < i.height(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(i.scanLine(y));
+        QRgb before = 0;
+        for (int x = 0; x + 1 < i.width(); ++x) {
+            const QRgb now = line[x], after = line[x + 1];
+            if (before | now | after) {
+                const auto mix = [&](int shift) { return ((before >> shift & 0xff) * left + (now >> shift & 0xff) * own + (after >> shift & 0xff) * right) >> 8; };
+                const uint a = mix(24), part = a > uint(most) ? most * 256 / a : 256;
+                line[x] = qRgba(mix(16) * part >> 8, mix(8) * part >> 8, mix(0) * part >> 8, a * part >> 8);
+            }
+            before = now;
+        }
+    }
+    p.save();
+    p.scale(1 / scale, 1 / scale);
+    p.drawImage(p.deviceTransform().inverted().map(QPointF(corner)), i);
+    p.restore();
+}
+
 static int pixelSize(const QFont &f) { return f.pixelSize() > 0 ? f.pixelSize() : qRound(f.pointSizeF() * 96 / 72); }
 
-void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text)
+void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text, Ink ink)
 {
     // the shell was measured with Selawik, whose letters reach 0.99 em up and 0.21 em down
     const int px = pixelSize(p.font());
     const qreal y = r.y() + (r.height() + qCeil(px * 0.99) - qCeil(px * 0.21)) / 2.0;
     const qreal free = r.width() - QFontMetricsF(p.font()).horizontalAdvance(text);
-    p.drawText(QPointF(r.x() + (horizontal & Qt::AlignRight ? free : horizontal & Qt::AlignHCenter ? free / 2 : 0), y), text);
+    draw(p, QPointF(r.x() + (horizontal & Qt::AlignRight ? free : horizontal & Qt::AlignHCenter ? free / 2 : 0), y), text, ink);
 }
 
 int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines, Qt::Alignment vertical)
@@ -211,7 +256,7 @@ int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &
             QString part = parts[i].replace(QChar::LineSeparator, u' ').trimmed();
             if (i == lines - 1)
                 part = QFontMetrics(font).elidedText(part, Qt::ElideRight, area.width());
-            p->drawText(QPoint(area.x(), y + up), part);
+            draw(*p, QPoint(area.x(), y + up), part, Ink::Popup);
         }
     }
     return height;

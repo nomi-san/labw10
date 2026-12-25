@@ -26,7 +26,7 @@ inline const QColor flyout(0x1f, 0x1f, 0x1f);
 inline const QColor flyoutLine(0x4c, 0x4c, 0x4c);
 inline const QColor tile(0x35, 0x35, 0x35), tileLight(0x8f, 0x8f, 0x8f);
 inline const QColor underline(0x76, 0xb9, 0xed), underlineMore(0x5e, 0x94, 0xbe);
-inline const QColor searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b);
+inline const QColor searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b), selection(0x00, 0x78, 0xd7);
 inline const QColor link(0xa6, 0xd8, 0xff), dim(0x9f, 0x9f, 0x9f);
 
 // White over a dark surface, the way Windows shows hover and press.
@@ -51,7 +51,9 @@ void popUpAbove(QMenu *menu, QWidget *w, int x, int y = 0);
 
 // One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the
 // letters, so this places the line the letters stand on, and the shell looks the same with every font.
-void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text);
+// Windows draws the text of the taskbar, its clock and its right-click menu a little heavier than that of the popups.
+enum class Ink { Popup, Taskbar };
+void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text, Ink ink = Ink::Popup);
 
 // Wrapped text with the line spacing of Segoe UI, cut off with "..." after so many lines. Returns the height used.
 // Without a painter it only measures.
