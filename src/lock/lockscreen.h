@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include "capslock.h"
+#include "networkstate.h"
+#include "secret.h"
+#include "sessionlock.h"
+
+#include <QBitArray>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QImage>
+#include <QPointer>
+#include <QTimer>
+#include <QVariantAnimation>
+
+class LockWindow;
+class QKeyEvent;
+class QProcess;
+
+// What the lock screen does. It has two pages, like Windows: the clock, and behind it the sign-in page with the password.
+// How they look is in LockWindow.
+class LockScreen : public QObject
+{
+    Q_OBJECT
+public:
+    enum Result { Unlocked = 77, CannotLock, AlreadyLocked }; // exit codes. Any other one means that it crashed.
+    enum State { Typing, Checking, Telling }; // the sign-in page shows the password box, the waiting ring or a message
+    // Everything on the sign-in page that reacts to the mouse. Choices + 1 is the second entry of the power menu, and so on.
+    enum Item { Nothing, Field, Eye, Submit, Ok, Power, Anyway, Choices };
+    struct Choice { QString text, method, warning, anyway; };
+
+    explicit LockScreen(int ready); // a byte is written to this file as soon as the screen is locked
+    ~LockScreen() override;
+    bool start();
+
+    LockWindow *main() const { return m_main; } // the window with the clock and the password. The others show the picture only.
+    void moveTo(LockWindow *window);
+    const QImage &picture() const { return m_picture; }
+    bool blurs() const { return m_blurs; } // the picture on the sign-in page
+    const QImage &face() const { return m_face; } // the user's own picture, if there is one
+    QString userName() const { return m_userName; }
+    const NetworkState &network() const { return m_network; }
+
+    bool isOpen() const { return m_open; }
+    qreal progress() const { return m_move.currentValue().toReal(); } // 0 is the clock, 1 the sign-in page
+    qreal clockProgress() const { return m_clock.currentValue().toReal(); } // of the clock that fades in
+    State state() const { return m_state; }
+    QString message() const { return m_message; }
+    qint64 waited() const { return m_waiting.elapsed(); }
+    const Secret &secret() const { return m_secret; }
+    bool isSelected() const { return m_selected; }
+    bool caretVisible() const { return m_caret; }
+    bool capsLock() const { return m_caps.isOn(); }
+    const QList<Choice> &choices() const { return m_choices; }
+    bool menuOpen() const { return m_menu; }
+    int choice() const { return m_choice; } // the entry reached with the arrow keys, or -1
+    const Choice *question() const { return m_question >= 0 ? &m_choices[m_question] : nullptr; }
+    Item focus() const { return m_focus; }
+    bool showsFocus() const { return m_byKeyboard; }
+
+    void open();
+    void close();
+    void key(QKeyEvent *e);
+    void insert(const QString &text);
+    void activate(int item);
+    void dismissMenu();
+    void busy() { m_idle.start(); } // the user is still there
+    void painted();
+
+private Q_SLOTS:
+    void prepareForSleep(bool sleeping);
+    void unlock();
+
+private:
+    void addScreen(QScreen *screen);
+    void removeScreen(QScreen *screen);
+    void pickMain();
+    void updateAll();
+    void submit();
+    void cancel();
+    void checked(bool right);
+    void tell(const QString &message);
+    void askForChoices();
+    void choose(int index, bool confirmed);
+    void nextFocus(int step);
+    void setLockedHint(bool locked);
+
+    SessionLock m_session;
+    NetworkState m_network;
+    CapsLock m_caps;
+    Secret m_secret;
+    QHash<QScreen *, LockWindow *> m_windows;
+    LockWindow *m_main = nullptr;
+    QImage m_picture, m_face;
+    QString m_userName, m_message;
+    QVariantAnimation m_move, m_clock;
+    QTimer m_minute, m_idle, m_blink, m_frame;
+    QElapsedTimer m_waiting;
+    QPointer<QProcess> m_check;
+    QList<Choice> m_choices;
+    QBitArray m_allowed{3};
+    State m_state = Typing;
+    Item m_focus = Field;
+    int m_choice = -1, m_question = -1, m_ready;
+    bool m_blurs = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
+};

@@ -30,4 +30,7 @@ QFont uiFont(qreal points = 9, int weight = QFont::Normal);
 // A symbol such as "search" or "chevron-up" in the given colour, sharp at any screen scale.
 QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr = 1);
 
+// How many bars a Wi-Fi symbol shows for a strength in percent
+inline int wifiBars(int strength) { return strength >= 80 ? 4 : strength >= 55 ? 3 : strength >= 30 ? 2 : strength >= 10 ? 1 : 0; }
+
 } // namespace Labw10

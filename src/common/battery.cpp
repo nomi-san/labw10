@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "battery.h"
-#include "common/data.h"
-#include "look.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
-#include <QPainter>
 
 static const auto upower = QStringLiteral("org.freedesktop.UPower");
 static const auto device = QStringLiteral("/org/freedesktop/UPower/devices/DisplayDevice");
@@ -62,26 +59,4 @@ QString Battery::summary() const
     if (charging())
         return m_toFull > 0 ? tr("%1 until fully charged").arg(span(m_toFull)) : tr("Plugged in, charging");
     return m_toEmpty > 0 ? tr("%1 remaining").arg(span(m_toEmpty)) : tr("On battery");
-}
-
-BatteryPanel::BatteryPanel() { connect(Battery::instance(), &Battery::changed, this, qOverload<>(&QWidget::update)); }
-
-void BatteryPanel::paintEvent(QPaintEvent *)
-{
-    QPainter p(this);
-    p.fillRect(rect(), Look::flyout);
-    const Battery *b = Battery::instance();
-    p.drawPixmap(20, 32, Labw10::symbol(b->symbol(), 48, Qt::white, devicePixelRatioF()));
-    QFont f = Labw10::uiFont(9, QFont::Light);
-    f.setPixelSize(40);
-    p.setFont(f);
-    p.setPen(Qt::white);
-    const QString n = QStringLiteral("%1%").arg(b->percent());
-    p.drawText(QPoint(88, 70), n);
-    const int x = 88 + p.fontMetrics().horizontalAdvance(n) + 14;
-    f = Labw10::uiFont();
-    f.setPixelSize(14);
-    p.setFont(f);
-    p.setPen(QColor(0xc8, 0xc8, 0xc8));
-    Look::paragraph(&p, f, QRect(x, 30, width() - x - 12, 50), b->summary(), 2, Qt::AlignVCenter);
 }

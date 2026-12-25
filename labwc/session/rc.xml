@@ -61,11 +61,11 @@
     <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
     <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
     <keybind key="Print"><action name="Execute" command="labw10-shell screenshot"/></keybind>
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="labw10-shell volume-up"/></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="labw10-shell volume-down"/></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute" command="labw10-shell volume-mute"/></keybind>
-    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="labw10-shell brightness-up"/></keybind>
-    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="labw10-shell brightness-down"/></keybind>
+    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-up"/></keybind>
+    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-down"/></keybind>
+    <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-mute"/></keybind>
+    <keybind key="XF86MonBrightnessUp" allowWhenLocked="yes"><action name="Execute" command="labw10-shell brightness-up"/></keybind>
+    <keybind key="XF86MonBrightnessDown" allowWhenLocked="yes"><action name="Execute" command="labw10-shell brightness-down"/></keybind>
   </keyboard>
   <!-- Written out in full instead of using labwc's defaults, which open the desktop menu on every button, switch
        workspaces when scrolling over the desktop and roll windows up when scrolling over their title. -->

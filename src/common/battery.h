@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QObject>
 #include <QVariantMap>
-#include <QWidget>
 
 // The battery as UPower reports it. present() is false on desktop PCs.
 class Battery : public QObject
@@ -27,15 +27,4 @@ private:
     bool m_present = false;
     int m_percent = 0, m_state = 0;
     qint64 m_toEmpty = 0, m_toFull = 0;
-};
-
-class BatteryPanel : public QWidget
-{
-    Q_OBJECT
-public:
-    BatteryPanel();
-    QSize sizeHint() const override { return {360, 112}; }
-
-protected:
-    void paintEvent(QPaintEvent *) override;
 };

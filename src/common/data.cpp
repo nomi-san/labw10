@@ -79,6 +79,10 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("volume-mute"), QStringLiteral("audio-volume-muted")}, {QStringLiteral("volume-0"), QStringLiteral("audio-volume-low")},
         {QStringLiteral("volume-1"), QStringLiteral("audio-volume-low")}, {QStringLiteral("volume-2"), QStringLiteral("audio-volume-medium")},
         {QStringLiteral("volume-3"), QStringLiteral("audio-volume-high")}, {QStringLiteral("wifi-4"), QStringLiteral("network-wireless-signal-excellent")},
+        {QStringLiteral("wifi-3"), QStringLiteral("network-wireless-signal-good")}, {QStringLiteral("wifi-2"), QStringLiteral("network-wireless-signal-ok")},
+        {QStringLiteral("wifi-1"), QStringLiteral("network-wireless-signal-weak")}, {QStringLiteral("wifi-0"), QStringLiteral("network-wireless-signal-none")},
+        {QStringLiteral("ethernet"), QStringLiteral("network-wired")}, {QStringLiteral("no-network"), QStringLiteral("network-disconnect")},
+        {QStringLiteral("arrow-right"), QStringLiteral("go-next")}, {QStringLiteral("reveal"), QStringLiteral("view-visible")},
         {QStringLiteral("bluetooth"), QStringLiteral("network-bluetooth")}, {QStringLiteral("brightness"), QStringLiteral("brightness-high")},
         {QStringLiteral("brightness-low"), QStringLiteral("brightness-low")}, {QStringLiteral("mouse"), QStringLiteral("input-mouse")},
         {QStringLiteral("keyboard"), QStringLiteral("input-keyboard")}, {QStringLiteral("phone"), QStringLiteral("smartphone")},
@@ -98,7 +102,7 @@ QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
         return pm;
 
     // the nearest stored size that is large enough, or else the largest one
-    static constexpr int sizes[] = {10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 48, 60, 72, 96};
+    static constexpr int sizes[] = {10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96, 100, 125, 150, 200};
     const auto file = [&name](int s) { return dataPath(QStringLiteral("glyphs/%1-%2.png").arg(name).arg(s)); };
     const int want = qRound(size * dpr);
     QImage mask;

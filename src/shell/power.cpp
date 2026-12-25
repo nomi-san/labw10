@@ -26,14 +26,8 @@ static void request(const QString &method)
     QDBusConnection::systemBus().asyncCall(m);
 }
 
-// One plain colour until there is a proper lock screen. With -f, swaylock returns as soon as the screen is locked.
-static QStringList lockArguments()
-{
-    return {QStringLiteral("-f"), QStringLiteral("-c"), QStringLiteral("004e8c"), QStringLiteral("--font"), Labw10::fontName(),
-            QStringLiteral("--indicator-radius"), QStringLiteral("70"), QStringLiteral("--inside-color"), QStringLiteral("00000000"),
-            QStringLiteral("--ring-color"), QStringLiteral("ffffff66"), QStringLiteral("--key-hl-color"), QStringLiteral("ffffff"),
-            QStringLiteral("--line-color"), QStringLiteral("00000000"), QStringLiteral("--separator-color"), QStringLiteral("00000000")};
-}
+// The lock screen is a program of its own, in src/lock. It returns as soon as the screen is locked.
+static const auto locker = QStringLiteral("labw10-lock");
 
 // While this holds logind's file descriptor, logind waits a few seconds before it lets the computer sleep. That is enough
 // to lock the screen first, so nobody sees the desktop after waking the computer up.
@@ -75,7 +69,7 @@ private Q_SLOTS:
                 letGo();
             }
         });
-        p->start(QStringLiteral("swaylock"), lockArguments());
+        p->start(locker, QStringList());
     }
 
 private:
@@ -96,7 +90,7 @@ private:
 
 namespace Power {
 
-void lock() { QProcess::startDetached(QStringLiteral("swaylock"), lockArguments()); }
+void lock() { QProcess::startDetached(locker, QStringList()); }
 
 void watchSleep() { static auto *watcher = new SleepLock; Q_UNUSED(watcher) }
 

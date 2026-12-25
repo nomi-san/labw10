@@ -1,0 +1,2 @@
+# The lock screen of labw10 checks the user's password with the same rules as every other login on this computer.
+@include common-auth

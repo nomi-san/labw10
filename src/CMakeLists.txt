@@ -14,10 +14,28 @@ target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+pkg_get_variable(WAYLAND_SCANNER wayland-scanner wayland_scanner)
+pkg_get_variable(PROTOCOLS wayland-protocols pkgdatadir)
+
+# Adds the C code of Wayland protocols that Qt does not cover to a program.
+function(use_protocols target)
+	foreach(xml ${ARGN})
+		get_filename_component(name ${xml} NAME_WE)
+		set(out ${CMAKE_CURRENT_BINARY_DIR}/${name})
+		add_custom_command(OUTPUT ${out}.c ${out}.h DEPENDS ${xml}
+			COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${out}.c
+			COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${out}.h)
+		target_sources(${target} PRIVATE ${out}.c ${out}.h)
+	endforeach()
+	target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+	target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND)
+endfunction()
+
 add_subdirectory(style)
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/shell/CMakeLists.txt)
-	add_subdirectory(shell)
-endif()
+add_subdirectory(shell)
+add_subdirectory(lock)
 
 option(LABW10_TESTS "Build the test programs" OFF)
 if(LABW10_TESTS)

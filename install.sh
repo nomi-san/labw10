@@ -44,7 +44,7 @@ step_packages() {
 		# to build the shell and the style
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
-		libdbusmenu-lxqt-dev wayland-protocols
+		libdbusmenu-lxqt-dev libpam0g-dev wayland-protocols
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim wlr-randr
 		xdg-utils xdg-user-dirs libglib2.0-bin
@@ -90,13 +90,13 @@ step_assets() {
 	fc-cache -f >/dev/null
 	[ -z "$FONT" ] || choose_font "$FONT"
 
-	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpaper.jpg,search-highlight.svg}
+	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
 		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
 		sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
-		for f in wallpaper.jpg search-highlight.svg; do
+		for f in wallpaper.jpg lockscreen.jpg search-highlight.svg; do
 			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"
 		done
 	else
@@ -110,11 +110,12 @@ step_assets() {
 }
 
 step_shell() {
-	say "Shell and Qt6 style"
+	say "Shell, lock screen and Qt6 style"
 	local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build/shell
 	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" ${CMAKE_EXTRA:-} >/dev/null
 	cmake --build "$b"
 	sudo cmake --install "$b" >/dev/null
+	sudo install -Dm644 "$HERE/src/lock/labw10-lock.pam" /etc/pam.d/labw10-lock
 }
 
 step_network() {
@@ -172,7 +173,7 @@ step_uninstall() {
 	fi
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
-	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf
+	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
 	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"

@@ -76,6 +76,8 @@ void Shell::start()
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
+        {"lock/wallpaper", QString()}, // the same for the lock screen
+        {"lock/blur", true}, // of that picture while the password is typed
         {"power/lockOnSleep", true},
         {"start/height", 605},
         {"taskbar/pinned", TaskList::pinned()},

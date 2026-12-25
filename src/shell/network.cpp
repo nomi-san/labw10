@@ -37,8 +37,6 @@ static NM::WirelessDevice::Ptr station(const NM::Device::Ptr &d)
     return w && w->mode() != NM::WirelessDevice::ApMode ? w : NM::WirelessDevice::Ptr();
 }
 
-static int bars(int strength) { return strength >= 80 ? 4 : strength >= 55 ? 3 : strength >= 30 ? 2 : strength >= 10 ? 1 : 0; }
-
 Network *Network::instance()
 {
     static auto *n = new Network;
@@ -100,7 +98,7 @@ QString Network::icon() const
     if (wired)
         return limited() ? QStringLiteral("net-ethernet-limited") : QStringLiteral("net-ethernet");
     if (strength >= 0)
-        return (limited() ? QStringLiteral("net-wifi-limited-%1") : QStringLiteral("net-wifi-%1")).arg(bars(strength));
+        return (limited() ? QStringLiteral("net-wifi-limited-%1") : QStringLiteral("net-wifi-%1")).arg(Labw10::wifiBars(strength));
     if (wifi)
         return !NM::isWirelessEnabled() ? QStringLiteral("net-airplane") : networks ? QStringLiteral("net-wifi-available") : QStringLiteral("net-wifi-off");
     return QStringLiteral("net-ethernet-off");
@@ -205,14 +203,14 @@ void NetworkPanel::refresh()
                 r.connected = mine && up;
                 r.busy = mine && !up;
                 r.active = mine && d->activeConnection() ? d->activeConnection()->path() : QString();
-                r.icon = QStringLiteral("net-wifi-%1").arg(bars(r.strength));
+                r.icon = QStringLiteral("net-wifi-%1").arg(Labw10::wifiBars(r.strength));
                 r.status = mine ? stateText(d->state()) + (r.connected && r.secure && !limited() ? tr(", secured") : QString())
                                 : r.secure ? tr("Secured") : tr("Open");
                 wifi.append(r);
             }
         }
     }
-    std::sort(wifi.begin(), wifi.end(), [](const Row &a, const Row &b) { return std::tuple(!(a.connected || a.busy), -bars(a.strength), a.name.toLower()) < std::tuple(!(b.connected || b.busy), -bars(b.strength), b.name.toLower()); });
+    std::sort(wifi.begin(), wifi.end(), [](const Row &a, const Row &b) { return std::tuple(!(a.connected || a.busy), -Labw10::wifiBars(a.strength), a.name.toLower()) < std::tuple(!(b.connected || b.busy), -Labw10::wifiBars(b.strength), b.name.toLower()); });
     m_rows += wifi;
     place();
 }
