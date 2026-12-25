@@ -88,12 +88,15 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override { m_drag = false; update(); }
     void wheelEvent(QWheelEvent *) override;
     void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; update(); }
 
 private:
     struct Hit { QRect rect; uint id; QString action; bool close; QString group; };
     QRect clearLink() const;
+    int bottom() const; // where the brightness slider begins, if there is one
+    bool m_drag = false;
     QStringList m_expanded; // programs that show all of their messages
     QList<Hit> m_hits;
     QPoint m_mouse{-1, -1};

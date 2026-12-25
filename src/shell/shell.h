@@ -19,7 +19,7 @@ public:
     static Shell *instance();
     void start();
 
-    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, Overflow, PopupCount };
+    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, PopupCount };
     // anchorX matters only for Overflow, which opens above its arrow.
     void toggle(Popup popup, QScreen *screen, int anchorX = 0);
     bool isOpen(Popup popup, const QScreen *screen = nullptr) const; // on that screen, or on any

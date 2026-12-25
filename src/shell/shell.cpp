@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "shell.h"
 #include "audio.h"
+#include "backlight.h"
 #include "battery.h"
+#include "bluetooth.h"
 #include "calendar.h"
 #include "common/data.h"
 #include "desktop.h"
@@ -46,6 +48,7 @@ void Shell::start()
 
     createPopups();
     Tray::instance()->start();
+    Power::watchSleep();
     if (!Notifications::instance()->start())
         qWarning("another program already shows notifications");
     new Toasts(this);
@@ -70,6 +73,7 @@ void Shell::start()
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
+        {"power/lockOnSleep", true},
         {"start/height", 605},
         {"taskbar/pinned", TaskList::pinned()},
         {"taskbar/screen", QString()}, // the screen with the tray, such as DP-1. Empty: the one at the top left
@@ -163,6 +167,8 @@ void Shell::createPopups()
     add(Volume, new VolumePanel, Flyout::BottomRight, "labw10-volume");
     add(NetworkList, new NetworkPanel, Flyout::BottomRight, "labw10-network");
     add(BatteryInfo, new BatteryPanel, Flyout::BottomRight, "labw10-battery");
+    add(BluetoothList, new BluetoothPanel, Flyout::BottomRight, "labw10-bluetooth");
+    connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
     add(Overflow, new TrayOverflow, Flyout::Above, "labw10-overflow");
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
 }
@@ -182,7 +188,8 @@ void Shell::toggle(Popup p, QScreen *screen, int anchorX)
         case Search: static_cast<SearchPanel *>(f->content())->reset({}); break;
         case Volume: static_cast<VolumePanel *>(f->content())->reset(); break;
         case NetworkList: static_cast<NetworkPanel *>(f->content())->reset(); break;
-        case NotificationList: setUnread(0); break;
+        case NotificationList: setUnread(0); Backlight::instance()->refresh(); break;
+        case BluetoothList: static_cast<BluetoothPanel *>(f->content())->reset(); break;
         case Overflow: f->setAnchor(anchorX); break;
         default: break;
         }
@@ -224,9 +231,12 @@ bool Shell::Run(const QString &c)
     else if (c == u"notifications") toggle(NotificationList, m_main);
     else if (c == u"volume") toggle(Volume, m_main);
     else if (c == u"network") toggle(NetworkList, m_main);
+    else if (c == u"bluetooth") toggle(BluetoothList, m_main);
     else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
     else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());
+    else if (c == u"brightness-up") Backlight::instance()->setPercent(Backlight::instance()->percent() + 10);
+    else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
     else if (c == u"settings") openSettings();
     else if (c == u"lock") Power::lock();

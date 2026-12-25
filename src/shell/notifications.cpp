@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "notifications.h"
 #include "apps.h"
+#include "backlight.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"
@@ -312,6 +313,7 @@ ActionCenter::ActionCenter()
 {
     setMouseTracking(true);
     connect(Notifications::instance(), &Notifications::changed, this, qOverload<>(&QWidget::update));
+    connect(Backlight::instance(), &Backlight::changed, this, qOverload<>(&QWidget::update));
 }
 
 static QString ago(const QDateTime &t)
@@ -320,9 +322,11 @@ static QString ago(const QDateTime &t)
 }
 
 // Below the list there is room for one line with the link that clears it.
-static constexpr int cardMargin = 16, clearRoom = 46, groupRoom = 60, collapsed = 3;
+static constexpr int cardMargin = 16, clearRoom = 46, groupRoom = 60, collapsed = 3, sliderRoom = 52;
 
-QRect ActionCenter::clearLink() const { return {width() - 17 - 130, height() - 34, 130, 18}; }
+int ActionCenter::bottom() const { return height() - (Backlight::instance()->available() ? sliderRoom : 0); }
+QRect ActionCenter::clearLink() const { return {width() - 17 - 130, bottom() - 34, 130, 18}; }
+static Look::Slider brightness(const QWidget *w) { return {52, w->width() - 56, w->height() - sliderRoom / 2}; }
 
 void ActionCenter::paintEvent(QPaintEvent *)
 {
@@ -332,6 +336,12 @@ void ActionCenter::paintEvent(QPaintEvent *)
     auto *store = Notifications::instance();
     const qreal dpr = devicePixelRatioF();
     const QColor grey(0xa9, 0xa9, 0xa9);
+    if (Backlight::instance()->available()) {
+        const Look::Slider s = brightness(this);
+        p.drawPixmap(20, s.y - 8, Labw10::symbol(QStringLiteral("brightness-low"), 16, Qt::white, dpr));
+        p.drawPixmap(width() - 40, s.y - 10, Labw10::symbol(QStringLiteral("brightness"), 20, Qt::white, dpr));
+        s.paint(p, Backlight::instance()->percent(), m_drag || s.area().contains(m_mouse));
+    }
     if (store->notes().isEmpty()) {
         p.setFont(px(15));
         p.setPen(grey);
@@ -347,7 +357,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
             order << n.app;
         groups[n.app] << &n;
     }
-    p.setClipRect(0, 0, width(), height() - clearRoom);
+    p.setClipRect(0, 0, width(), bottom() - clearRoom);
     int y = -m_scroll;
     for (const QString &app : std::as_const(order)) {
         // the program's icon and name, centred together
@@ -408,7 +418,13 @@ void ActionCenter::paintEvent(QPaintEvent *)
 void ActionCenter::mousePressEvent(QMouseEvent *e)
 {
     const QPoint pos = e->position().toPoint();
-    if (pos.y() > height() - clearRoom) {
+    if (pos.y() >= bottom()) {
+        m_drag = brightness(this).area().contains(pos);
+        if (m_drag)
+            Backlight::instance()->setPercent(brightness(this).percentAt(pos.x()));
+        return;
+    }
+    if (pos.y() > bottom() - clearRoom) {
         if (clearLink().contains(pos))
             Notifications::instance()->clear();
         return;
@@ -430,10 +446,16 @@ void ActionCenter::mousePressEvent(QMouseEvent *e)
     }
 }
 
-void ActionCenter::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPoint(); update(); }
+void ActionCenter::mouseMoveEvent(QMouseEvent *e)
+{
+    m_mouse = e->position().toPoint();
+    if (m_drag)
+        Backlight::instance()->setPercent(brightness(this).percentAt(m_mouse.x()));
+    update();
+}
 
 void ActionCenter::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_height - height() + clearRoom));
+    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_height - bottom() + clearRoom));
     update();
 }

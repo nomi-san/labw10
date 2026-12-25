@@ -57,6 +57,19 @@ void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &
 // Without a painter it only measures.
 int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines, Qt::Alignment vertical = Qt::AlignTop);
 
+// The slider of the volume popup and the Action Center. y is the middle of the track.
+struct Slider {
+    int left, right, y;
+    static constexpr int thumb = 8;
+    int percentAt(int x) const { return qBound(0, qRound(100.0 * (x - left - thumb / 2) / (right - left - thumb)), 100); }
+    QRect area() const { return {left - 6, y - 22, right - left + 12, 44}; }
+    void paint(QPainter &p, int percent, bool hot) const;
+};
+
+// A switch such as "Wi-Fi": blue when on, and pale when the computer has no such device.
+constexpr int switchWidth = 85, switchHeight = 64;
+void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse);
+
 QIcon appIcon(const QString &name);
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);
 

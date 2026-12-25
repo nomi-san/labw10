@@ -2,6 +2,7 @@
 #include "tray.h"
 #include "audio.h"
 #include "battery.h"
+#include "bluetooth.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"
@@ -237,6 +238,7 @@ TrayArea::TrayArea(QWidget *bar) : QWidget(bar)
     setMouseTracking(true);
     connect(Tray::instance(), &Tray::changed, this, &TrayArea::rebuild);
     connect(Battery::instance(), &Battery::changed, this, &TrayArea::rebuild);
+    connect(Bluetooth::instance(), &Bluetooth::changed, this, &TrayArea::rebuild);
     connect(Network::instance(), &Network::changed, this, qOverload<>(&QWidget::update));
     connect(Audio::instance(), &Audio::changed, this, qOverload<>(&QWidget::update));
     connect(Shell::instance(), &Shell::settingsChanged, this, &TrayArea::rebuild);
@@ -252,6 +254,8 @@ void TrayArea::rebuild()
     for (TrayItem *i : Tray::instance()->items())
         if (i->ready && !i->passive && (showAll() || i->attention))
             m_cells.append(Cell{Program, i});
+    if (Bluetooth::instance()->available())
+        m_cells.append(Cell{BluetoothIcon, nullptr});
     if (Battery::instance()->present())
         m_cells.append(Cell{BatteryIcon, nullptr});
     m_cells.append(Cell{NetworkIcon, nullptr});
@@ -279,13 +283,14 @@ void TrayArea::paintEvent(QPaintEvent *)
         const Cell &c = m_cells[i];
         const QRect r(i * Look::trayCell, 0, Look::trayCell, height());
         const bool open = (c.kind == VolumeIcon && shell->isOpen(Shell::Volume)) || (c.kind == NetworkIcon && shell->isOpen(Shell::NetworkList))
-            || (c.kind == BatteryIcon && shell->isOpen(Shell::BatteryInfo)) || (c.kind == Chevron && shell->isOpen(Shell::Overflow));
+            || (c.kind == BluetoothIcon && shell->isOpen(Shell::BluetoothList)) || (c.kind == BatteryIcon && shell->isOpen(Shell::BatteryInfo)) || (c.kind == Chevron && shell->isOpen(Shell::Overflow));
         if (open || i == m_hover)
             p.fillRect(r, Look::over(Look::bar, open ? 0x30 : 0x20));
         const QPoint o(r.x() + 4, 12);
         switch (c.kind) {
         case Chevron: p.drawPixmap(r.x() + 6, 14, Labw10::symbol(QStringLiteral("chevron-up"), 12, Qt::white, dpr)); break;
         case Program: if (c.item) p.drawPixmap(o, Look::pixmap(c.item->icon, 16, dpr)); break;
+        case BluetoothIcon: p.drawPixmap(o, Labw10::symbol(QStringLiteral("bluetooth"), 16, Bluetooth::instance()->enabled() ? QColor(Qt::white) : QColor(0x80, 0x80, 0x80), dpr)); break;
         case BatteryIcon: p.drawPixmap(r.x() + 2, 10, Labw10::symbol(Battery::instance()->symbol(), 20, Qt::white, dpr)); break;
         case NetworkIcon: p.drawPixmap(o, Look::shellIcon(Network::instance()->icon(), 16, dpr)); break;
         case VolumeIcon: p.drawPixmap(o, Look::shellIcon(Audio::instance()->icon(), 16, dpr)); break;
@@ -330,6 +335,7 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
     }
     switch (c.kind) {
     case Chevron: shell->toggle(Shell::Overflow, screen(), x + Look::trayCell / 2); break;
+    case BluetoothIcon: shell->toggle(Shell::BluetoothList, screen()); break;
     case BatteryIcon: shell->toggle(Shell::BatteryInfo, screen()); break;
     case NetworkIcon: shell->toggle(Shell::NetworkList, screen()); break;
     case VolumeIcon: shell->toggle(Shell::Volume, screen()); break;
@@ -359,6 +365,7 @@ bool TrayArea::event(QEvent *e)
             switch (m_cells[i].kind) {
             case Chevron: t = tr("Show hidden icons"); break;
             case Program: t = m_cells[i].item ? m_cells[i].item->tip : QString(); break;
+            case BluetoothIcon: t = Bluetooth::instance()->enabled() ? tr("Bluetooth") : tr("Bluetooth: Off"); break;
             case BatteryIcon: t = QStringLiteral("%1% %2").arg(Battery::instance()->percent()).arg(Battery::instance()->summary()); break;
             case NetworkIcon: t = Network::instance()->summary(); break;
             case VolumeIcon: t = Audio::instance()->muted() ? tr("Speakers: Muted") : tr("Speakers: %1%").arg(Audio::instance()->percent()); break;

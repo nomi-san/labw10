@@ -92,7 +92,7 @@ protected:
     bool event(QEvent *) override;
 
 private:
-    enum Kind { Chevron, Program, BatteryIcon, NetworkIcon, VolumeIcon };
+    enum Kind { Chevron, Program, BluetoothIcon, BatteryIcon, NetworkIcon, VolumeIcon };
     struct Cell { Kind kind; QPointer<TrayItem> item; };
     void rebuild();
     int at(int x) const;

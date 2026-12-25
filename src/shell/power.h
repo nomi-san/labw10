@@ -9,4 +9,6 @@ void sleep();
 void restart();
 void shutDown();
 bool canSleep();
+// Locks the screen before the computer goes to sleep, for example when the lid is closed, and when logind asks for it.
+void watchSleep();
 } // namespace Power

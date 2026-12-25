@@ -71,7 +71,7 @@ QString Audio::icon() const
 
 // -------------------------------------------------------------------------------------------------
 
-static constexpr int rowHeight = 44, sliderLeft = 65, sliderRight = 297, thumbWidth = 8;
+static constexpr int rowHeight = 44, sliderLeft = 65, sliderRight = 297;
 
 VolumePanel::VolumePanel()
 {
@@ -127,21 +127,15 @@ void VolumePanel::paintEvent(QPaintEvent *)
     p.drawPixmap(23, y - 11, Labw10::symbol(!a->output() || a->muted() ? QStringLiteral("volume-mute") : QStringLiteral("volume-%1").arg(v == 0 ? 0 : v < 33 ? 1 : v < 66 ? 2 : 3), 24, Qt::white, dpr));
     if (!a->output())
         return;
-    const int x = sliderLeft + (sliderRight - sliderLeft - thumbWidth) * qMin(v, 100) / 100;
-    const bool hot = m_drag || QRect(sliderLeft - 6, y - 20, sliderRight - sliderLeft + 12, 40).contains(m_mouse);
-    p.fillRect(sliderLeft, y - 1, sliderRight - sliderLeft, 2, QColor(0x79, 0x79, 0x79));
-    p.fillRect(sliderLeft, y - 1, x - sliderLeft, 2, Look::over(Labw10::accent(), 0x43));
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen);
-    p.setBrush(hot ? QColor(0xf2, 0xf2, 0xf2) : Labw10::accent());
-    p.drawRoundedRect(QRectF(x, y - 12, thumbWidth, 24), 4, 4);
+    const Look::Slider slider{sliderLeft, sliderRight, y};
+    slider.paint(p, v, m_drag || slider.area().contains(m_mouse));
     f.setPixelSize(24);
     p.setFont(f);
     p.setPen(Qt::white);
     Look::text(p, QRect(sliderRight + 7, y - 12, 46, 22), Qt::AlignHCenter, QString::number(v));
 }
 
-void VolumePanel::slideTo(int x) { Audio::instance()->setPercent(qRound(100.0 * (x - sliderLeft - thumbWidth / 2) / (sliderRight - sliderLeft - thumbWidth))); }
+void VolumePanel::slideTo(int x) { Audio::instance()->setPercent(Look::Slider{sliderLeft, sliderRight, 0}.percentAt(x)); }
 
 void VolumePanel::mousePressEvent(QMouseEvent *e)
 {

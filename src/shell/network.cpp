@@ -5,6 +5,7 @@
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"
+#include "shell.h"
 
 #include <NetworkManagerQt/AccessPoint>
 #include <NetworkManagerQt/ActiveConnection>
@@ -116,7 +117,7 @@ QString Network::summary() const
 // -------------------------------------------------------------------------------------------------
 
 // A cable has a taller row with a line below it. With Wi-Fi the popup always has the same height.
-static constexpr int cableHeight = 84, rowHeight = 54, statusExtra = 14, openExtra = 48, askExtra = 88, footer = 58, tileWidth = 85, tileHeight = 64, wifiHeight = 582;
+static constexpr int cableHeight = 84, rowHeight = 54, statusExtra = 14, openExtra = 48, askExtra = 88, footer = 58, tileWidth = Look::switchWidth, tileHeight = Look::switchHeight, wifiHeight = 582;
 
 // y is where the list ends
 static QRect linkRect(int y) { return {12, y + 6, 260, 24}; }
@@ -330,17 +331,9 @@ void NetworkPanel::paintEvent(QPaintEvent *)
     p.setFont(small);
     p.setPen(QColor(0xa5, 0xa5, 0xa5));
     Look::text(p, QRect(12, y + 31, width() - 24, 15), Qt::AlignLeft, tr("Change settings, such as adding a connection."));
-    // Switches. They are blue when on, and pale when the computer has no such device.
-    const auto tile = [&](Tile which, const char *symbol, const QString &name, bool available, bool on) {
-        const QRect t = tileRect(y, which);
-        const QColor back = available && on ? Labw10::accent() : QColor(0x4c, 0x4c, 0x4c), ink = available ? QColor(Qt::white) : QColor(0x8c, 0x8c, 0x8c);
-        p.fillRect(t, available && t.contains(m_mouse) ? Look::over(back, 0x19) : back);
-        p.drawPixmap(t.x() + 4, t.y() + 8, Labw10::symbol(QLatin1StringView(symbol), 16, ink, dpr));
-        p.setPen(ink);
-        Look::text(p, QRect(t.x() + 4, t.y() + 45, t.width() - 8, 15), Qt::AlignLeft, name);
-    };
-    tile(WifiTile, "wifi-4", tr("Wi-Fi"), hasWifi(), NM::isWirelessEnabled());
-    tile(BluetoothTile, "bluetooth", tr("Bluetooth"), Bluetooth::instance()->available(), Bluetooth::instance()->enabled());
+    const Bluetooth *b = Bluetooth::instance();
+    Look::switchTile(p, tileRect(y, WifiTile), QStringLiteral("wifi-4"), tr("Wi-Fi"), hasWifi(), NM::isWirelessEnabled(), m_mouse);
+    Look::switchTile(p, tileRect(y, BluetoothTile), QStringLiteral("bluetooth"), tr("Bluetooth"), b->available(), b->enabled(), m_mouse);
 }
 
 void NetworkPanel::deviceChanged(int state)
@@ -419,6 +412,8 @@ void NetworkPanel::mousePressEvent(QMouseEvent *e)
             Apps::run(QStringLiteral("nmtui"), true);
         } else if (hasWifi() && tileRect(y, WifiTile).contains(pos)) {
             NM::setWirelessEnabled(!NM::isWirelessEnabled());
+        } else if (tileRect(y, BluetoothTile).contains(pos) && e->button() == Qt::RightButton) {
+            Shell::instance()->toggle(Shell::BluetoothList, screen());
         } else if (tileRect(y, BluetoothTile).contains(pos)) {
             Bluetooth::instance()->setEnabled(!Bluetooth::instance()->enabled());
         }
