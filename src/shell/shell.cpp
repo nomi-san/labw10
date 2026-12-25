@@ -26,6 +26,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -62,6 +63,8 @@ void Shell::start()
         }
         pickMain();
         applyFont();
+        for (const QScreen *s : QGuiApplication::screens())
+            applyScreen(s->name());
     });
     // There is no settings window, so the file lists every setting with its current value.
     QSettings &cfg = Labw10::settings();
@@ -112,6 +115,33 @@ void Shell::applyFont()
     QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
 }
 
+// [screens] in the settings has a line for every screen: a resolution, a scale or both, such as
+// DP-1=2560x1440@144 125%. An empty one leaves the screen as it is.
+void Shell::applyScreen(const QString &name)
+{
+    const QString value = Labw10::settings().value(QStringLiteral("screens/") + name).toString();
+    if (value.isEmpty() || m_screenSettings.value(name) == value)
+        return;
+    m_screenSettings.insert(name, value);
+    static const QRegularExpression size(QStringLiteral("\\b(\\d+x\\d+(?:@[\\d.]+)?)")), scale(QStringLiteral("\\b(\\d+)%"));
+    QStringList common{QStringLiteral("--output"), name};
+    if (const auto m = scale.match(value); m.hasMatch())
+        common << QStringLiteral("--scale") << QString::number(qBound(50, m.captured(1).toInt(), 400) / 100.0);
+    const auto m = size.match(value);
+    if (!m.hasMatch()) {
+        QProcess::startDetached(QStringLiteral("wlr-randr"), common);
+        return;
+    }
+    // first as one of the screen's own resolutions, then as any other
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [=](int code) {
+        p->deleteLater();
+        if (code)
+            QProcess::startDetached(QStringLiteral("wlr-randr"), common + QStringList{QStringLiteral("--custom-mode"), m.captured(1)});
+    });
+    p->start(QStringLiteral("wlr-randr"), common + QStringList{QStringLiteral("--mode"), m.captured(1)});
+}
+
 void Shell::addScreen(QScreen *s)
 {
     if (s->geometry().isEmpty() || s->name().isEmpty()) // Qt's stand-in while no screen is connected
@@ -120,6 +150,11 @@ void Shell::addScreen(QScreen *s)
     m_desks[s].wallpaper->show();
     connect(s, &QScreen::geometryChanged, this, &Shell::pickMain);
     pickMain();
+    const QString key = QStringLiteral("screens/") + s->name();
+    if (!Labw10::settings().contains(key)) // so that the settings file shows what can be set
+        Labw10::settings().setValue(key, QString());
+    m_screenSettings.remove(s->name()); // a screen that was plugged in again starts with its default
+    applyScreen(s->name());
 }
 
 void Shell::removeScreen(QScreen *s)
