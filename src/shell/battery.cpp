@@ -83,5 +83,5 @@ void BatteryPanel::paintEvent(QPaintEvent *)
     f.setPixelSize(14);
     p.setFont(f);
     p.setPen(QColor(0xc8, 0xc8, 0xc8));
-    p.drawText(QRect(x, 30, width() - x - 12, 50), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, b->summary());
+    Look::paragraph(&p, f, QRect(x, 30, width() - x - 12, 50), b->summary(), 2, Qt::AlignVCenter);
 }

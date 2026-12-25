@@ -63,25 +63,25 @@ void Calendar::paintEvent(QPaintEvent *)
     }
     p.setFont(px(14));
     p.setPen(dateLine.contains(m_mouse) ? Look::dim : Look::link);
-    p.drawText(dateLine, Qt::AlignVCenter | Qt::AlignLeft, l.toString(now.date(), QLocale::LongFormat));
+    Look::text(p, dateLine.translated(0, -1), Qt::AlignLeft, l.toString(now.date(), QLocale::LongFormat));
     p.fillRect(0, 111, width(), 1, Look::flyoutLine);
 
     p.setFont(px(15));
     p.setPen(QColor(0xf2, 0xf2, 0xf2));
-    p.drawText(QRect(24, 126, 220, 24), Qt::AlignVCenter | Qt::AlignLeft, l.toString(m_month, QStringLiteral("MMMM yyyy")));
+    Look::text(p, QRect(23, 126, 220, 24), Qt::AlignLeft, l.toString(m_month, QStringLiteral("MMMM yyyy")));
     for (const auto &[r, name] : {std::pair(up, "chevron-up"), std::pair(down, "chevron-down")})
         p.drawPixmap(r.center() - QPoint(7, 7), Labw10::symbol(QLatin1StringView(name), 16, r.contains(m_mouse) ? Look::dim : QColor(Qt::white), dpr));
 
     p.setFont(px(12));
     p.setPen(Qt::white);
     for (int i = 0; i < 7; ++i)
-        p.drawText(QRect(gridLeft + i * cellWidth, 166, cellWidth, 22), Qt::AlignCenter, l.dayName((l.firstDayOfWeek() + i - 1) % 7 + 1, QLocale::ShortFormat).left(2));
+        Look::text(p, QRect(gridLeft + i * cellWidth, 166, cellWidth, 22), Qt::AlignHCenter, l.dayName((l.firstDayOfWeek() + i - 1) % 7 + 1, QLocale::ShortFormat).left(2));
 
     p.setFont(px(15));
     const QDate first = firstCell(), today = now.date();
     for (int i = 0; i < 42; ++i) {
         const QDate d = first.addDays(i);
-        const QRect r = QRect(gridLeft + i % 7 * cellWidth, gridTop + i / 7 * cellHeight, cellWidth, cellHeight).adjusted(2, 1, -2, -1);
+        const QRect r = QRect(gridLeft + i % 7 * cellWidth, gridTop + i / 7 * cellHeight, cellWidth, cellHeight).adjusted(1, 2, -1, 0);
         const bool in = d.month() == m_month.month();
         if (d == today) {
             p.setPen(QPen(Labw10::accent(), 2));
@@ -98,12 +98,12 @@ void Calendar::paintEvent(QPaintEvent *)
         QFont f = px(15, d == today ? QFont::DemiBold : QFont::Normal);
         p.setFont(f);
         p.setPen(in ? QColor(Qt::white) : QColor(0x72, 0x72, 0x72));
-        p.drawText(r.adjusted(0, -1, 0, -1), Qt::AlignCenter, QString::number(d.day()));
+        Look::text(p, r.translated(0, -2), Qt::AlignHCenter, QString::number(d.day()));
     }
 
     p.setFont(px(14));
     p.setPen(settingsLink.contains(m_mouse) ? Look::dim : Look::link);
-    p.drawText(settingsLink, Qt::AlignVCenter | Qt::AlignLeft, tr("Date and time settings"));
+    Look::text(p, settingsLink.translated(0, -1), Qt::AlignLeft, tr("Date and time settings"));
 }
 
 void Calendar::wheelEvent(QWheelEvent *e)

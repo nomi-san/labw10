@@ -99,7 +99,7 @@ void SearchPanel::paintEvent(QPaintEvent *)
 
     p.setPen(Qt::white);
     p.setFont(bold);
-    const auto heading = [&](int y, const QString &t) { p.drawText(QRect(16, y, leftWidth - 16, headerHeight), Qt::AlignVCenter | Qt::AlignLeft, t); };
+    const auto heading = [&](int y, const QString &t) { Look::text(p, QRect(16, y, leftWidth - 16, headerHeight), Qt::AlignLeft, t); };
     if (m_results.isEmpty()) {
         heading(8, searching ? tr("No apps found") : tr("Type to search for apps"));
         return;
@@ -121,11 +121,11 @@ void SearchPanel::paintEvent(QPaintEvent *)
         p.setPen(Qt::white);
         p.setFont(best ? bold : normal);
         const QRect text = r.adjusted(size + 28, best ? -18 : -1, -8, -1);
-        p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(a->name, Qt::ElideRight, text.width()));
+        Look::text(p, text, Qt::AlignLeft, p.fontMetrics().elidedText(a->name, Qt::ElideRight, text.width()));
         if (best) {
             p.setFont(normal);
             p.setPen(Look::dim);
-            p.drawText(text.translated(0, 18), Qt::AlignVCenter | Qt::AlignLeft, tr("App"));
+            Look::text(p, text.translated(0, 18), Qt::AlignLeft, tr("App"));
         }
     }
 
@@ -136,10 +136,10 @@ void SearchPanel::paintEvent(QPaintEvent *)
     p.drawPixmap(right.center().x() - 32, 34, Look::pixmap(Look::appIcon(a->icon), 64, dpr));
     p.setPen(Qt::white);
     p.setFont(Labw10::uiFont(13));
-    p.drawText(right.adjusted(16, 108, -16, 0), Qt::AlignHCenter | Qt::AlignTop, p.fontMetrics().elidedText(a->name, Qt::ElideRight, right.width() - 32));
+    Look::text(p, QRect(right.x() + 16, 108, right.width() - 32, 21), Qt::AlignHCenter, p.fontMetrics().elidedText(a->name, Qt::ElideRight, right.width() - 32));
     p.setFont(normal);
     p.setPen(Look::dim);
-    p.drawText(right.adjusted(16, 136, -16, 0), Qt::AlignHCenter | Qt::AlignTop,
+    Look::text(p, QRect(right.x() + 16, 136, right.width() - 32, 15), Qt::AlignHCenter,
                p.fontMetrics().elidedText(a->generic.isEmpty() ? tr("App") : a->generic, Qt::ElideRight, right.width() - 32));
     p.fillRect(leftWidth + 24, 190, right.width() - 48, 1, Look::flyoutLine);
     for (int i = 0; i < m_entries.size(); ++i) {
@@ -149,7 +149,7 @@ void SearchPanel::paintEvent(QPaintEvent *)
         if (!m_entries[i].symbol.isEmpty())
             p.drawPixmap(r.x() + 24, r.y() + 10, Labw10::symbol(m_entries[i].symbol, 16, Qt::white, dpr));
         p.setPen(Qt::white);
-        p.drawText(r.adjusted(54, -1, -8, -1), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(m_entries[i].text, Qt::ElideRight, r.width() - 62));
+        Look::text(p, r.adjusted(54, -1, -8, -1), Qt::AlignLeft, p.fontMetrics().elidedText(m_entries[i].text, Qt::ElideRight, r.width() - 62));
     }
 }
 

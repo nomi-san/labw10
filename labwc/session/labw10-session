@@ -1,13 +1,32 @@
 #!/bin/sh
 # Starts the labw10 desktop. The login screen runs this.
+# "labw10-session --reload" makes the running labwc read its settings again, for example after the font was changed.
 prefix=/opt/labw10
+settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
+# Your own copy of the window manager settings wins over the shipped one.
+config=$settings/labwc
+[ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
+
+# labwc takes the font of the window titles from rc.xml only. So it gets a folder with links to the files above, and with
+# another font than Selawik, a changed copy of rc.xml.
+if [ -d "$XDG_RUNTIME_DIR" ]; then
+	run=$XDG_RUNTIME_DIR/labw10-labwc
+	rm -rf "$run"
+	mkdir -p "$run"
+	ln -s "$config"/* "$run/"
+	font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
+	if [ -n "$font" ] && [ "$font" != Selawik ] && fc-list -q "$font"; then
+		rm "$run/rc.xml"
+		sed "s|<name>Selawik</name>|<name>$font</name>|" "$config/rc.xml" >"$run/rc.xml"
+	fi
+	config=$run
+fi
+[ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
+
 export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
 export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
 export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
 export PATH="$prefix/bin:$PATH"
-# Your own copy of the window manager settings wins over the shipped one.
-config="${XDG_CONFIG_HOME:-$HOME/.config}/labw10/labwc"
-[ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
 exec /opt/labwc/bin/labwc -C "$config" "$@"

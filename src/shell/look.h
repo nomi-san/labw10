@@ -7,6 +7,8 @@
 #include <QMenu>
 #include <QWidget>
 
+class QPainter;
+
 namespace Look {
 
 constexpr int barHeight = 40;
@@ -37,9 +39,19 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
 
 // The dark right-click menu of the taskbar and the start menu.
 QMenu *darkMenu(QWidget *parent);
+// A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.
+inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral("&&")); }
 
 // Opens a menu with its left edge at x and its bottom at y, inside the window of w.
 void popUpAbove(QMenu *menu, QWidget *w, int x, int y = 0);
+
+// One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the
+// letters, so this places the line the letters stand on, and the shell looks the same with every font.
+void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text);
+
+// Wrapped text with the line spacing of Segoe UI, cut off with "..." after so many lines. Returns the height used.
+// Without a painter it only measures.
+int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines, Qt::Alignment vertical = Qt::AlignTop);
 
 QIcon appIcon(const QString &name);
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);

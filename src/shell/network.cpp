@@ -255,7 +255,7 @@ void NetworkPanel::paintEvent(QPaintEvent *)
     if (!Network::available() || m_rows.isEmpty()) {
         p.setFont(big);
         p.setPen(QColor(0xc8, 0xc8, 0xc8));
-        p.drawText(QRect(0, 0, width(), listHeight()), Qt::AlignCenter, Network::available() ? tr("No networks found") : tr("NetworkManager is not running"));
+        Look::text(p, QRect(0, 0, width(), listHeight()), Qt::AlignHCenter, Network::available() ? tr("No networks found") : tr("NetworkManager is not running"));
     }
     for (const Row &r : std::as_const(m_rows)) {
         const bool open = r.wifi && r.ssid == m_open, hover = r.rect.contains(m_mouse) && m_mouse.y() < listHeight();
@@ -266,10 +266,10 @@ void NetworkPanel::paintEvent(QPaintEvent *)
         p.drawPixmap(18, r.rect.y() + 18, Look::shellIcon(r.icon, 24, dpr));
         p.setFont(big);
         p.setPen(Qt::white);
-        p.drawText(QRect(56, r.rect.y() + 9, width() - 68, 20), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(r.name, Qt::ElideRight, width() - 68));
+        Look::text(p, QRect(56, r.rect.y() + 9, width() - 68, 20), Qt::AlignLeft, p.fontMetrics().elidedText(r.name, Qt::ElideRight, width() - 68));
         p.setFont(small);
         p.setPen(QColor(0xc0, 0xc0, 0xc0));
-        p.drawText(QRect(56, r.rect.y() + 30, width() - 68, 18), Qt::AlignVCenter | Qt::AlignLeft, open && !m_error.isEmpty() ? m_error : r.status);
+        Look::text(p, QRect(56, r.rect.y() + 30, width() - 68, 18), Qt::AlignLeft, open && !m_error.isEmpty() ? m_error : r.status);
         if (!open)
             continue;
         QStringList buttons;
@@ -282,7 +282,7 @@ void NetworkPanel::paintEvent(QPaintEvent *)
             p.fillRect(b, QColor(255, 255, 255, b.contains(m_mouse) ? 0x55 : 0x33));
             p.setPen(Qt::white);
             p.setFont(big);
-            p.drawText(b.adjusted(0, -1, 0, -1), Qt::AlignCenter, buttons[i]);
+            Look::text(p, b.adjusted(0, -1, 0, -1), Qt::AlignHCenter, buttons[i]);
         }
         if (!m_asking && !r.connected && !r.busy && r.saved.isEmpty()) {
             const QRect box(56, r.rect.bottom() - 35, 18, 18);
@@ -293,7 +293,7 @@ void NetworkPanel::paintEvent(QPaintEvent *)
                 p.drawPixmap(box.x() + 3, box.y() + 3, Labw10::symbol(QStringLiteral("check"), 12, Qt::white, dpr));
             p.setPen(Qt::white);
             p.setFont(small);
-            p.drawText(QRect(82, box.y() - 2, 130, 22), Qt::AlignVCenter | Qt::AlignLeft, tr("Connect automatically"));
+            Look::text(p, QRect(82, box.y() - 2, 130, 22), Qt::AlignLeft, tr("Connect automatically"));
         }
     }
     p.setClipping(false);
@@ -302,17 +302,17 @@ void NetworkPanel::paintEvent(QPaintEvent *)
     const QRect link(16, y + 12, 260, 22);
     p.setFont(big);
     p.setPen(link.contains(m_mouse) ? Look::dim : Look::link);
-    p.drawText(link, Qt::AlignVCenter | Qt::AlignLeft, tr("Network settings"));
+    Look::text(p, link, Qt::AlignLeft, tr("Network settings"));
     p.setFont(small);
     p.setPen(QColor(0xa8, 0xa8, 0xa8));
-    p.drawText(QRect(16, y + 36, width() - 32, 20), Qt::AlignVCenter | Qt::AlignLeft, tr("Change settings, such as adding a connection."));
+    Look::text(p, QRect(16, y + 36, width() - 32, 20), Qt::AlignLeft, tr("Change settings, such as adding a connection."));
     if (hasWifi()) {
         const QRect t(4, y + footer, tile, tile);
         const bool on = NM::isWirelessEnabled();
         p.fillRect(t, on ? Labw10::accent() : t.contains(m_mouse) ? QColor(0x48, 0x48, 0x48) : QColor(0x33, 0x33, 0x33));
         p.drawPixmap(t.x() + 8, t.y() + 10, Labw10::symbol(QStringLiteral("wifi-4"), 20, Qt::white, dpr));
         p.setPen(Qt::white);
-        p.drawText(t.adjusted(8, 0, 0, -8), Qt::AlignLeft | Qt::AlignBottom, on ? tr("Wi-Fi") : tr("Wi-Fi off"));
+        Look::text(p, QRect(t.x() + 8, t.bottom() - 22, t.width() - 8, 15), Qt::AlignLeft, on ? tr("Wi-Fi") : tr("Wi-Fi off"));
     }
 }
 

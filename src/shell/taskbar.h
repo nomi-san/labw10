@@ -28,12 +28,15 @@ protected:
     bool m_hover = false, m_down = false, m_checked = false;
 };
 
+// One screen has the main taskbar. The taskbars of other screens leave out the search box, the tray,
+// the Action Center and the strip that shows the desktop.
 class Taskbar : public QWidget
 {
     Q_OBJECT
 public:
-    explicit Taskbar(QScreen *screen);
+    Taskbar(QScreen *screen, bool main);
     QScreen *barScreen() const { return m_screen; }
+    bool isMain() const { return m_main; }
     void applySettings();
 
 protected:
@@ -46,7 +49,8 @@ private:
     void place();
 
     QPointer<QScreen> m_screen;
-    BarButton *m_start, *m_clock, *m_action, *m_peek;
+    const bool m_main;
+    BarButton *m_start, *m_clock, *m_action, *m_peek, *m_searchIcon;
     QWidget *m_search, *m_tray = nullptr;
     class TaskList *m_tasks;
 };

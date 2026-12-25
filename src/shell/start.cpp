@@ -43,7 +43,7 @@ static void addAppEntries(QMenu *m, const App *a, qreal dpr)
     if (!a->actions.isEmpty())
         m->addSeparator();
     for (const App::Action &act : a->actions)
-        m->addAction(act.icon.isEmpty() ? QIcon() : Look::appIcon(act.icon), act.name, m, [a, act] { Flyout::dismissAll(); Apps::launchAction(a, act); });
+        m->addAction(act.icon.isEmpty() ? QIcon() : Look::appIcon(act.icon), Look::menuText(act.name), m, [a, act] { Flyout::dismissAll(); Apps::launchAction(a, act); });
 }
 
 static QAction *pinToStart(QMenu *m, const QString &id, qreal dpr)
@@ -112,7 +112,7 @@ void AppList::paintEvent(QPaintEvent *e)
         const QRect r(0, i * rowHeight + 10, width(), rowHeight);
         if (!row.app) {
             p.setPen(Qt::white);
-            p.drawText(r.adjusted(row.heading.size() == 1 ? 24 : 16, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, row.heading);
+            Look::text(p, r.adjusted(row.heading.size() == 1 ? 24 : 16, 0, 0, 0), Qt::AlignLeft, row.heading);
             continue;
         }
         if (i == m_hover)
@@ -120,10 +120,10 @@ void AppList::paintEvent(QPaintEvent *e)
         p.drawPixmap(16, r.y() + 6, Look::pixmap(Look::appIcon(row.app->icon), 24, dpr));
         p.setPen(Qt::white);
         const QRect text = r.adjusted(48, row.isNew ? -8 : -1, -8, row.isNew ? -8 : -1);
-        p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(row.app->name, Qt::ElideRight, text.width()));
+        Look::text(p, text, Qt::AlignLeft, p.fontMetrics().elidedText(row.app->name, Qt::ElideRight, text.width()));
         if (row.isNew) {
             p.setPen(Look::underline);
-            p.drawText(text.translated(0, 16), Qt::AlignVCenter | Qt::AlignLeft, tr("New"));
+            Look::text(p, text.translated(0, 16), Qt::AlignLeft, tr("New"));
         }
     }
 }
@@ -327,12 +327,7 @@ void TileArea::paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover,
         p.setFont(Labw10::uiFont());
         // up to two lines at the bottom
         const QString name = a ? a->name : t.id;
-        const QRect area = box.adjusted(8, 0, -6, -6);
-        const bool two = p.fontMetrics().horizontalAdvance(name) > area.width() && name.contains(u' ');
-        if (two)
-            p.drawText(area, Qt::AlignLeft | Qt::AlignBottom | Qt::TextWordWrap, name);
-        else
-            p.drawText(area, Qt::AlignLeft | Qt::AlignBottom, p.fontMetrics().elidedText(name, Qt::ElideRight, area.width()));
+        Look::paragraph(&p, p.font(), box.adjusted(8, 0, -6, -6), name, name.contains(u' ') ? 2 : 1, Qt::AlignBottom);
     }
     if (hover) {
         p.setPen(QPen(QColor(0xff, 0xff, 0xff, 0x66), 2));
@@ -350,7 +345,7 @@ void TileArea::paintEvent(QPaintEvent *)
         if (!group.name.isEmpty() || hovered) {
             p.setFont(Labw10::uiFont());
             p.setPen(group.name.isEmpty() ? Look::dim : QColor(Qt::white));
-            p.drawText(group.header.adjusted(0, 0, 0, -12), Qt::AlignLeft | Qt::AlignBottom, group.name.isEmpty() ? tr("Name group") : group.name);
+            Look::text(p, QRect(group.header.x(), group.header.bottom() - 26, group.header.width(), 15), Qt::AlignLeft, group.name.isEmpty() ? tr("Name group") : group.name);
         }
         for (int t = 0; t < group.tiles.size(); ++t) {
             const Spot s{g, t};
@@ -625,7 +620,7 @@ void Rail::paintEvent(QPaintEvent *)
         if (width() > narrow) {
             p.setPen(Qt::white);
             p.setFont(Labw10::uiFont(9, i < 0 ? QFont::DemiBold : QFont::Normal));
-            p.drawText(r.adjusted(48, -1, -8, -1), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, i < 0 ? tr("START") : m_buttons[i].text);
+            Look::text(p, r.adjusted(48, -1, -8, -1), Qt::AlignLeft, i < 0 ? tr("START") : m_buttons[i].text);
         }
     }
 }

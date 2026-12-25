@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "common/data.h"
 #include "shell.h"
 
 #include <QApplication>
@@ -31,6 +32,8 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("labw10-shell"));
     QApplication::setQuitOnLastWindowClosed(false);
+    Labw10::setGreyText(true);
+    QApplication::setFont(Labw10::uiFont());
     if (QGuiApplication::platformName() != u"wayland") {
         std::fprintf(stderr, "labw10-shell needs a Wayland session\n");
         return 0; // nothing to gain from a restart

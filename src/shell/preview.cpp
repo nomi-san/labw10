@@ -73,6 +73,8 @@ void Preview::popUp()
     const int left = qBound(0, m_anchor - width / 2, m_screen->size().width() - width);
     setFixedSize(width, cardHeight);
     LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
+    if (isVisible() && windowHandle()->screen() != m_screen) // the pointer went to the taskbar of another screen
+        hide();
     if (!isVisible()) {
         windowHandle()->setScreen(m_screen);
         show();
@@ -134,7 +136,7 @@ void Preview::paintEvent(QPaintEvent *)
         p.setPen(Qt::white);
         p.setFont(Labw10::uiFont());
         const int right = i == m_hover ? header : pad;
-        p.drawText(r.adjusted(pad + 22, 0, -right, header - cardHeight), Qt::AlignVCenter | Qt::AlignLeft,
+        Look::text(p, r.adjusted(pad + 22, 0, -right, header - cardHeight), Qt::AlignLeft,
                    p.fontMetrics().elidedText(item.window->title, Qt::ElideRight, cardWidth - pad - 24 - right));
         if (i == m_hover) {
             if (m_hoverClose)

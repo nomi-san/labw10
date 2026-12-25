@@ -13,7 +13,6 @@
 #include <QPainter>
 #include <QScreen>
 #include <QTextDocumentFragment>
-#include <QTextLayout>
 #include <QUrl>
 #include <QWindow>
 
@@ -152,34 +151,7 @@ static QFont px(int size, int weight = QFont::Normal)
     return f;
 }
 
-// Draws at most lines lines and returns the height used. A null painter only measures.
-static int drawWrapped(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines)
-{
-    if (text.isEmpty())
-        return 0;
-    const QFontMetrics fm(font);
-    QTextLayout layout(QString(text).replace(u'\n', QChar::LineSeparator), font);
-    layout.beginLayout();
-    int y = 0;
-    for (int i = 0; i < lines; ++i) {
-        QTextLine line = layout.createLine();
-        if (!line.isValid())
-            break;
-        line.setLineWidth(area.width());
-        if (p) {
-            QString part = text.mid(line.textStart(), i == lines - 1 ? -1 : line.textLength()).trimmed();
-            if (i == lines - 1)
-                part = fm.elidedText(part.replace(u'\n', u' '), Qt::ElideRight, area.width());
-            p->setFont(font);
-            p->drawText(QPoint(area.x(), area.y() + y + fm.ascent()), part);
-        }
-        y += fm.height() + 3;
-    }
-    layout.endLayout();
-    return y;
-}
-
-static int textHeight(const Note &n, int width, int lines) { return drawWrapped(nullptr, px(15, QFont::DemiBold), {0, 0, width, 999}, n.title, 2) + drawWrapped(nullptr, px(15), {0, 0, width, 999}, n.body, lines); }
+static int textHeight(const Note &n, int width, int lines) { return Look::paragraph(nullptr, px(15, QFont::DemiBold), {0, 0, width, 999}, n.title, 2) + Look::paragraph(nullptr, px(15), {0, 0, width, 999}, n.body, lines); }
 
 static QRect actionRect(const QRect &card, int i, int count)
 {
@@ -204,7 +176,7 @@ static void drawButtons(QPainter &p, const Note &n, const QRect &card, const QPo
         p.fillRect(r, r.contains(mouse) ? QColor(0x5a, 0x5a, 0x5a) : QColor(0x48, 0x48, 0x48));
         p.setFont(px(14));
         p.setPen(Qt::white);
-        p.drawText(r.adjusted(4, -1, -4, 0), Qt::AlignCenter, p.fontMetrics().elidedText(b[i + 1], Qt::ElideRight, r.width() - 8));
+        Look::text(p, r.adjusted(4, -1, -4, 0), Qt::AlignHCenter, p.fontMetrics().elidedText(b[i + 1], Qt::ElideRight, r.width() - 8));
     }
 }
 
@@ -270,7 +242,7 @@ void Toasts::refresh()
     }
     setFixedSize(toastWidth + toastGap, y - toastGap);
     if (!isVisible()) {
-        windowHandle()->setScreen(QGuiApplication::primaryScreen());
+        windowHandle()->setScreen(Shell::instance()->mainScreen());
         show();
     }
     if (!underMouse())
@@ -293,9 +265,9 @@ void Toasts::paintEvent(QPaintEvent *)
         p.drawPixmap(r.x() + 16, r.y() + 16, Look::pixmap(Notifications::instance()->iconOf(*n), 48, devicePixelRatioF()));
         QRect text(r.x() + 80, r.y() + 14, toastWidth - 80 - 40, r.height());
         p.setPen(Qt::white);
-        const int used = drawWrapped(&p, px(15, QFont::DemiBold), text, n->title, 2);
+        const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
         p.setPen(QColor(0xb8, 0xb8, 0xb8));
-        drawWrapped(&p, px(15), text.translated(0, used), n->body, 4);
+        Look::paragraph(&p, px(15), text.translated(0, used), n->body, 4);
         const QRect x(r.right() - 32, r.y() + 1, 32, 32);
         if (r.contains(m_mouse))
             p.drawPixmap(x.x() + 10, x.y() + 10, Labw10::symbol(QStringLiteral("cancel"), 12, x.contains(m_mouse) ? Qt::white : QColor(0xa0, 0xa0, 0xa0), devicePixelRatioF()));
@@ -361,7 +333,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
     if (store->notes().isEmpty()) {
         p.setFont(px(15));
         p.setPen(QColor(0xc8, 0xc8, 0xc8));
-        p.drawText(rect().adjusted(0, 0, 0, -height() / 4), Qt::AlignCenter, tr("No new notifications"));
+        Look::text(p, rect().adjusted(0, 0, 0, -height() / 4), Qt::AlignHCenter, tr("No new notifications"));
         return;
     }
 
@@ -380,7 +352,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
         p.drawPixmap(16, y + 8, Look::pixmap(a ? Look::appIcon(a->icon) : store->iconOf(*groups[app].first()), 16, dpr));
         p.setFont(px(14));
         p.setPen(Qt::white);
-        p.drawText(QRect(42, y, width() - 90, 32), Qt::AlignVCenter | Qt::AlignLeft, a ? a->name : app.isEmpty() ? tr("System") : app);
+        Look::text(p, QRect(42, y, width() - 90, 32), Qt::AlignLeft, a ? a->name : app.isEmpty() ? tr("System") : app);
         y += 36;
         for (const Note *n : std::as_const(groups[app])) {
             const int h = 34 + textHeight(*n, width() - 64, 6) + (buttonsOf(*n).isEmpty() ? 0 : 48);
@@ -389,9 +361,9 @@ void ActionCenter::paintEvent(QPaintEvent *)
             p.fillRect(r, hover ? QColor(0x3d, 0x3d, 0x3d) : QColor(0x2e, 0x2e, 0x2e));
             const QRect text = r.adjusted(14, 10, -40, 0);
             p.setPen(Qt::white);
-            const int used = drawWrapped(&p, px(15, QFont::DemiBold), text, n->title, 2);
+            const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
             p.setPen(QColor(0xb8, 0xb8, 0xb8));
-            const int more = drawWrapped(&p, px(15), text.translated(0, used), n->body, 6);
+            const int more = Look::paragraph(&p, px(15), text.translated(0, used), n->body, 6);
             p.setFont(px(12));
             p.setPen(Look::dim);
             p.drawText(text.x(), text.y() + used + more + 11, ago(n->time));
@@ -413,7 +385,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
     const QRect clear(width() - 196, height() - 42, 180, 28);
     p.setFont(px(14));
     p.setPen(clear.contains(m_mouse) ? Look::dim : Look::link);
-    p.drawText(clear, Qt::AlignVCenter | Qt::AlignRight, tr("Clear all notifications"));
+    Look::text(p, clear, Qt::AlignRight, tr("Clear all notifications"));
 }
 
 void ActionCenter::mousePressEvent(QMouseEvent *e)

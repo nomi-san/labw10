@@ -17,12 +17,12 @@
 #include "toplevels.h"
 #include "tray.h"
 
+#include <QApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
-#include <QGuiApplication>
 #include <QProcess>
 #include <QScreen>
 #include <QSettings>
@@ -37,6 +37,7 @@ Shell *Shell::instance()
 
 void Shell::start()
 {
+    m_font = Labw10::fontName();
     Toplevels::instance();
     for (QScreen *s : QGuiApplication::screens())
         addScreen(s);
@@ -56,11 +57,14 @@ void Shell::start()
             d.wallpaper->reload();
             d.watermark->reload();
         }
+        pickMain();
+        applyFont();
     });
     // There is no settings window, so the file lists every setting with its current value.
     QSettings &cfg = Labw10::settings();
     const std::pair<const char *, QVariant> defaults[] = {
         {"accent", QStringLiteral("#0078d7")},
+        {"font", QStringLiteral("Selawik")}, // or any installed font
         {"wallpaper", QString()}, // empty: the one that was installed
         {"watermark", QStringLiteral("off")}, // off, windows, linux
         {"terminal", QStringLiteral("qterminal")},
@@ -68,6 +72,7 @@ void Shell::start()
         {"clock/date", QStringLiteral("M/d/yy")},
         {"start/height", 605},
         {"taskbar/pinned", TaskList::pinned()},
+        {"taskbar/screen", QString()}, // the screen with the tray, such as DP-1. Empty: the one at the top left
         {"taskbar/search", true},
         {"taskbar/searchPicture", Labw10::dataPath(QStringLiteral("search-highlight.svg"))},
         {"tray/showAll", true},
@@ -92,23 +97,57 @@ void Shell::start()
     });
 }
 
+// Programs take over a new font when they are started again. The shell and the window titles follow at once.
+void Shell::applyFont()
+{
+    if (std::exchange(m_font, Labw10::fontName()) == Labw10::fontName())
+        return;
+    QApplication::setFont(Labw10::uiFont());
+    for (QWidget *w : QApplication::allWidgets())
+        w->update();
+    QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
+}
+
 void Shell::addScreen(QScreen *s)
 {
     if (s->geometry().isEmpty() || s->name().isEmpty()) // Qt's stand-in while no screen is connected
         return;
-    m_desks.insert(s, {new Taskbar(s), new Wallpaper(s), new Watermark(s)});
+    m_desks.insert(s, {nullptr, new Wallpaper(s), new Watermark(s)});
     m_desks[s].wallpaper->show();
+    connect(s, &QScreen::geometryChanged, this, &Shell::pickMain);
+    pickMain();
 }
 
 void Shell::removeScreen(QScreen *s)
 {
+    if (!m_desks.contains(s))
+        return;
+    Flyout::dismissAll();
+    Preview::instance()->hideNow();
     const Desk d = m_desks.take(s);
     delete d.bar;
     delete d.wallpaper;
     delete d.watermark;
+    pickMain();
 }
 
-QScreen *Shell::currentScreen() const { return QGuiApplication::primaryScreen(); }
+// The main taskbar goes to the screen named in the settings, or else to the one at the top left of the layout.
+void Shell::pickMain()
+{
+    const QString wanted = Labw10::settings().value(QStringLiteral("taskbar/screen")).toString();
+    m_main = nullptr;
+    const auto score = [&](const QScreen *s) { return s->name() == wanted ? 2 : s->geometry().topLeft().isNull() ? 1 : 0; };
+    for (QScreen *s : QGuiApplication::screens())
+        if (m_desks.contains(s) && (!m_main || score(s) > score(m_main)))
+            m_main = s;
+    for (auto it = m_desks.begin(); it != m_desks.end(); ++it) {
+        const bool main = it.key() == m_main;
+        if (it->bar && it->bar->isMain() == main)
+            continue;
+        delete it->bar;
+        it->bar = new Taskbar(it.key(), main);
+    }
+}
 
 // All popups are built at the start, so that they open without delay.
 void Shell::createPopups()
@@ -128,7 +167,10 @@ void Shell::createPopups()
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
 }
 
-bool Shell::isOpen(Popup p) const { return m_popups[p] && m_popups[p]->isOpen(); }
+bool Shell::isOpen(Popup p, const QScreen *screen) const
+{
+    return m_popups[p] && m_popups[p]->isOpen() && (!screen || m_popups[p]->screen() == screen);
+}
 
 void Shell::toggle(Popup p, QScreen *screen, int anchorX)
 {
@@ -176,12 +218,12 @@ void Shell::openSettings()
 
 bool Shell::Run(const QString &c)
 {
-    if (c == u"start") toggle(Start, currentScreen());
-    else if (c == u"search") toggle(Search, currentScreen());
-    else if (c == u"calendar") toggle(CalendarInfo, currentScreen());
-    else if (c == u"notifications") toggle(NotificationList, currentScreen());
-    else if (c == u"volume") toggle(Volume, currentScreen());
-    else if (c == u"network") toggle(NetworkList, currentScreen());
+    if (c == u"start") toggle(Start, m_main);
+    else if (c == u"search") toggle(Search, m_main);
+    else if (c == u"calendar") toggle(CalendarInfo, m_main);
+    else if (c == u"notifications") toggle(NotificationList, m_main);
+    else if (c == u"volume") toggle(Volume, m_main);
+    else if (c == u"network") toggle(NetworkList, m_main);
     else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
     else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());

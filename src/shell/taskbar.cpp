@@ -11,6 +11,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFontDatabase>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -104,24 +105,25 @@ protected:
     {
         QPainter p(this);
         const QString typed = Shell::instance()->searchText();
-        const bool open = Shell::instance()->isOpen(Shell::Search);
+        const bool open = Shell::instance()->isOpen(Shell::Search, screen());
         p.fillRect(rect(), Look::searchBox);
-        p.fillRect(0, 0, width(), 1, open ? Labw10::accent() : Look::searchLine);
-        p.fillRect(0, height() - 1, width(), 1, open ? Labw10::accent() : Look::searchLine);
+        for (const QRect &line : {QRect(0, 0, width(), 1), QRect(0, height() - 1, width(), 1), QRect(0, 0, 1, height()), QRect(width() - 1, 0, 1, height())})
+            p.fillRect(line, open ? Labw10::accent() : Look::searchLine);
         // today's picture at the right end, until something is typed
         if (!open && typed.isEmpty() && picture().isValid()) {
-            p.setClipRect(0, 1, width(), height() - 2);
+            p.setClipRect(1, 1, width() - 2, height() - 2);
             picture().render(&p, QRectF(width() - 80, 0, 80, 40));
             p.setClipping(false);
         }
         p.drawPixmap(12, 12, Labw10::symbol(QStringLiteral("search"), 16, Qt::black, devicePixelRatioF()));
         QFont f = Labw10::uiFont();
         f.setPixelSize(15);
+        f.setStyleStrategy(QFont::PreferDefault); // the only text here that Windows smooths with colour
         p.setFont(f);
         p.setPen(Look::searchText);
-        const QRect r(40, 0, width() - 52, height() - 1);
+        const QRect r(40, 0, width() - 52, height() + 1);
         const QString shown = typed.isEmpty() ? tr("Type here to search") : p.fontMetrics().elidedText(typed, Qt::ElideLeft, r.width());
-        p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, shown);
+        Look::text(p, r, Qt::AlignLeft, shown);
         if (open) // the caret
             p.fillRect(40 + (typed.isEmpty() ? 0 : p.fontMetrics().horizontalAdvance(shown) + 1), 11, 1, 18, Look::searchText);
     }
@@ -131,6 +133,22 @@ protected:
             Shell::instance()->toggle(Shell::Search, screen());
         else
             e->ignore();
+    }
+};
+
+// Takes the place of the search box on the other screens
+class SearchIcon : public BarButton
+{
+public:
+    explicit SearchIcon(QWidget *parent) : BarButton(Look::startWidth, parent) {}
+
+protected:
+    void paintContent(QPainter &p) override
+    {
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::FlatCap));
+        p.drawEllipse(QPointF(26, 18), 8, 8);
+        p.drawLine(QPointF(20.5, 23.5), QPointF(13.7, 30.3));
     }
 };
 
@@ -151,8 +169,8 @@ protected:
         p.setFont(Labw10::uiFont());
         p.setPen(Qt::white);
         const auto fmt = [](const char *key, const char *fallback) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(fallback)).toString(); };
-        p.drawText(QRect(0, 3, width(), 16), Qt::AlignCenter, now.toString(fmt("clock/time", "h:mm AP")));
-        p.drawText(QRect(0, 21, width(), 16), Qt::AlignCenter, now.toString(fmt("clock/date", "M/d/yy")));
+        Look::text(p, QRect(0, 2, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")));
+        Look::text(p, QRect(0, 20, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")));
     }
     void enterEvent(QEnterEvent *e) override
     {
@@ -191,7 +209,7 @@ protected:
         p.setBrush(QColor(0x2b, 0x2b, 0x2b));
         p.drawRoundedRect(QRectF(badge).adjusted(.5, .5, -.5, -.5), 7, 7);
         p.setPen(Qt::white);
-        p.drawText(badge.adjusted(0, -1, 0, 0), Qt::AlignCenter, n);
+        Look::text(p, badge.adjusted(0, -1, 0, 0), Qt::AlignHCenter, n);
     }
 };
 
@@ -209,9 +227,9 @@ protected:
 
 using W = LayerShellQt::Window;
 
-Taskbar::Taskbar(QScreen *screen)
-    : m_screen(screen), m_start(new StartButton(this)), m_clock(new Clock(this)), m_action(new ActionButton(this)),
-      m_peek(new PeekButton(this)), m_search(new SearchBox(this)), m_tasks(new TaskList(this))
+Taskbar::Taskbar(QScreen *screen, bool main)
+    : m_screen(screen), m_main(main), m_start(new StartButton(this)), m_clock(new Clock(this)), m_action(new ActionButton(this)),
+      m_peek(new PeekButton(this)), m_searchIcon(new SearchIcon(this)), m_search(new SearchBox(this)), m_tasks(new TaskList(this))
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setScreen(screen);
@@ -219,21 +237,27 @@ Taskbar::Taskbar(QScreen *screen)
     Look::panel(this, QStringLiteral("labw10-taskbar"), W::LayerTop, W::Anchors(W::AnchorBottom | W::AnchorLeft | W::AnchorRight), Look::barHeight);
     windowHandle()->setScreen(screen);
 
-    auto *tray = new TrayArea(this);
-    m_tray = tray;
-    connect(tray, &TrayArea::resized, this, &Taskbar::place);
+    m_action->setVisible(main);
+    m_peek->setVisible(main);
+    if (main) {
+        auto *tray = new TrayArea(this);
+        m_tray = tray;
+        connect(tray, &TrayArea::resized, this, &Taskbar::place);
+    }
 
     Shell *shell = Shell::instance();
     connect(m_start, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::Start, m_screen); });
     connect(m_clock, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::CalendarInfo, m_screen); });
     connect(m_action, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::NotificationList, m_screen); });
+    connect(m_searchIcon, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::Search, m_screen); });
     connect(m_peek, &BarButton::clicked, this, [] { Flyout::dismissAll(); Toplevels::instance()->toggleShowDesktop(); });
-    for (BarButton *b : {m_start, m_clock, m_action, m_peek})
+    for (BarButton *b : {m_start, m_clock, m_action, m_peek, m_searchIcon})
         connect(b, &BarButton::menuRequested, this, &Taskbar::contextMenu);
     connect(shell, &Shell::openStateChanged, this, [=, this] {
-        m_start->setChecked(shell->isOpen(Shell::Start));
-        m_clock->setChecked(shell->isOpen(Shell::CalendarInfo));
-        m_action->setChecked(shell->isOpen(Shell::NotificationList));
+        m_start->setChecked(shell->isOpen(Shell::Start, m_screen));
+        m_clock->setChecked(shell->isOpen(Shell::CalendarInfo, m_screen));
+        m_action->setChecked(shell->isOpen(Shell::NotificationList, m_screen));
+        m_searchIcon->setChecked(shell->isOpen(Shell::Search, m_screen));
         m_search->update();
     });
     connect(shell, &Shell::settingsChanged, this, &Taskbar::applySettings);
@@ -250,7 +274,9 @@ Taskbar::Taskbar(QScreen *screen)
 
 void Taskbar::applySettings()
 {
-    m_search->setVisible(Labw10::settings().value(QStringLiteral("taskbar/search"), true).toBool());
+    const bool search = Labw10::settings().value(QStringLiteral("taskbar/search"), true).toBool();
+    m_search->setVisible(search && m_main);
+    m_searchIcon->setVisible(search && !m_main);
     place();
 }
 
@@ -267,12 +293,14 @@ void Taskbar::place()
     int left = 0, right = width();
     m_start->move(0, 0);
     left += m_start->width();
-    if (!m_search->isHidden()) {
-        m_search->move(left, 0);
-        left += m_search->width();
+    for (QWidget *w : {m_search, static_cast<QWidget *>(m_searchIcon)}) {
+        if (w->isHidden())
+            continue;
+        w->move(left, 0);
+        left += w->width();
     }
     for (QWidget *w : {static_cast<QWidget *>(m_peek), static_cast<QWidget *>(m_action), static_cast<QWidget *>(m_clock), m_tray}) {
-        if (!w)
+        if (!w || w->isHidden())
             continue;
         right -= w->width();
         w->move(right, 0);
@@ -302,7 +330,7 @@ void Taskbar::contextMenu(int x)
         a->setCheckable(true);
         a->setChecked(on);
     };
-    const bool search = !m_search->isHidden();
+    const bool search = s.value(QStringLiteral("taskbar/search"), true).toBool();
     option(m, tr("Show search box"), search, QStringLiteral("taskbar/search"), !search);
     const bool all = s.value(QStringLiteral("tray/showAll"), true).toBool();
     option(m, tr("Always show all tray icons"), all, QStringLiteral("tray/showAll"), !all);
@@ -314,6 +342,20 @@ void Taskbar::contextMenu(int x)
     option(mark, tr("Activate Windows"), now == u"windows", QStringLiteral("watermark"), QStringLiteral("windows"));
     option(mark, tr("Activate Linux"), now == u"linux", QStringLiteral("watermark"), QStringLiteral("linux"));
     m->addMenu(mark);
+    // Selawik comes with labw10. Segoe UI is there if the user installed it. The settings file can name any other font.
+    QStringList names{QStringLiteral("Selawik")};
+    const QString font = Labw10::fontName();
+    for (const QString &name : {QStringLiteral("Segoe UI"), font})
+        if (!names.contains(name) && QFontDatabase::hasFamily(name))
+            names << name;
+    if (names.size() > 1) {
+        QMenu *fonts = Look::darkMenu(m);
+        fonts->setAttribute(Qt::WA_DeleteOnClose, false);
+        fonts->setTitle(tr("Font"));
+        for (const QString &name : std::as_const(names))
+            option(fonts, name, name == font, QStringLiteral("font"), name);
+        m->addMenu(fonts);
+    }
     m->addSeparator();
     m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
     m->addSeparator();

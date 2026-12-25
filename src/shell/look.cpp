@@ -8,7 +8,9 @@
 #include <QProxyStyle>
 #include <QStandardPaths>
 #include <QStyleOption>
+#include <QTextLayout>
 #include <QWindow>
+#include <QtMath>
 
 namespace Look {
 
@@ -35,6 +37,14 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
 }
 
 namespace {
+
+// Without the & marks of keyboard shortcuts. && stands for a real &.
+QString plain(QString s)
+{
+    for (qsizetype i = s.indexOf(u'&'); i >= 0; i = s.indexOf(u'&', i + 1))
+        s.remove(i, 1);
+    return s;
+}
 
 // Draws menus dark, with the row height, check marks and arrows of the Windows 10 shell.
 class DarkMenuStyle : public QProxyStyle
@@ -67,8 +77,7 @@ public:
             return QProxyStyle::sizeFromContents(t, o, s, w);
         if (item->menuItemType == QStyleOptionMenuItem::Separator)
             return {60, 9};
-        const QString text = item->text.section(u'\t', 0, 0);
-        return {textLeft + item->fontMetrics.horizontalAdvance(text) + 48, row};
+        return {textLeft + item->fontMetrics.horizontalAdvance(plain(item->text.section(u'\t', 0, 0))) + 48, row};
     }
     void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
     {
@@ -94,19 +103,19 @@ public:
             return;
         }
         const bool enabled = o->state & State_Enabled;
-        const QColor text = enabled ? Qt::white : QColor(0x80, 0x80, 0x80);
+        const QColor ink = enabled ? Qt::white : QColor(0x80, 0x80, 0x80);
         if (enabled && (o->state & State_Selected))
             p->fillRect(r, QColor(0x41, 0x41, 0x41));
         const qreal dpr = p->device()->devicePixelRatio();
         if (item->checked)
-            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, text, dpr));
+            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, ink, dpr));
         else if (!item->icon.isNull())
             p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
-        p->setPen(text);
+        p->setPen(ink);
         p->setFont(item->font);
-        p->drawText(r.adjusted(textLeft, -1, -20, -1), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine | Qt::TextHideMnemonic, item->text.section(u'\t', 0, 0));
+        Look::text(*p, r.adjusted(textLeft, -1, -20, -1), Qt::AlignLeft, plain(item->text.section(u'\t', 0, 0)));
         if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
-            p->drawPixmap(r.right() - 20, r.y() + (r.height() - 10) / 2, Labw10::symbol(QStringLiteral("chevron-right"), 10, text, dpr));
+            p->drawPixmap(r.right() - 20, r.y() + (r.height() - 10) / 2, Labw10::symbol(QStringLiteral("chevron-right"), 10, ink, dpr));
     }
 };
 
@@ -126,6 +135,51 @@ void popUpAbove(QMenu *menu, QWidget *w, int x, int y)
     const QSize s = menu->sizeHint();
     const QWidget *window = w->window();
     menu->popup(window->mapToGlobal(QPoint(qBound(0, x, qMax(0, window->width() - s.width())), y - s.height())));
+}
+
+static int pixelSize(const QFont &f) { return f.pixelSize() > 0 ? f.pixelSize() : qRound(f.pointSizeF() * 96 / 72); }
+
+void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text)
+{
+    // the shell was measured with Selawik, whose letters reach 0.99 em up and 0.21 em down
+    const int px = pixelSize(p.font());
+    const qreal y = r.y() + (r.height() + qCeil(px * 0.99) - qCeil(px * 0.21)) / 2.0;
+    const qreal free = r.width() - QFontMetricsF(p.font()).horizontalAdvance(text);
+    p.drawText(QPointF(r.x() + (horizontal & Qt::AlignRight ? free : horizontal & Qt::AlignHCenter ? free / 2 : 0), y), text);
+}
+
+int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines, Qt::Alignment vertical)
+{
+    if (text.isEmpty())
+        return 0;
+    const int px = pixelSize(font), pitch = qRound(px * 1.33), up = qRound(px * 1.079);
+    const QString all = QString(text).replace(u'\n', QChar::LineSeparator);
+    QTextLayout layout(all, font);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(option);
+    QStringList parts;
+    layout.beginLayout();
+    while (parts.size() < lines) {
+        QTextLine line = layout.createLine();
+        if (!line.isValid())
+            break;
+        line.setLineWidth(area.width());
+        parts << (parts.size() == lines - 1 ? all.mid(line.textStart()) : all.mid(line.textStart(), line.textLength()));
+    }
+    layout.endLayout();
+    const int height = int(parts.size()) * pitch;
+    if (p) {
+        int y = vertical & Qt::AlignBottom ? area.bottom() + 1 - height : vertical & Qt::AlignVCenter ? area.y() + (area.height() - height) / 2 : area.y();
+        p->setFont(font);
+        for (qsizetype i = 0; i < parts.size(); ++i, y += pitch) {
+            QString part = parts[i].replace(QChar::LineSeparator, u' ').trimmed();
+            if (i == lines - 1)
+                part = QFontMetrics(font).elidedText(part, Qt::ElideRight, area.width());
+            p->drawText(QPoint(area.x(), y + up), part);
+        }
+    }
+    return height;
 }
 
 QIcon appIcon(const QString &name)

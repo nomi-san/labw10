@@ -56,10 +56,10 @@ Watermark::Watermark(QScreen *screen)
 {
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlag(Qt::WindowTransparentForInput);
-    setFixedSize(390, 80);
+    setFixedSize(480, 90);
     setScreen(screen);
     auto *ls = Look::panel(this, QStringLiteral("labw10-watermark"), W::LayerOverlay, W::Anchors(W::AnchorBottom | W::AnchorRight), 0);
-    ls->setMargins({0, 0, 0, 8});
+    Q_UNUSED(ls)
     windowHandle()->setScreen(screen);
     reload();
 }
@@ -77,14 +77,18 @@ void Watermark::reload()
 void Watermark::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    p.setPen(QColor(0xff, 0xff, 0xff, 0x80));
+    QFont large = Labw10::uiFont(), small = large;
+    large.setPixelSize(20);
+    small.setPixelSize(15);
+    // The longer line ends 56 px from the edge of the screen. The lines stand 60 and 39 px above the taskbar.
+    const int x = width() - 56 - qMax(QFontMetrics(large).horizontalAdvance(m_title), QFontMetrics(small).horizontalAdvance(m_text));
     // Drawn twice, a pixel apart, so that it stays readable on white windows too.
-    for (const QColor &c : {QColor(0, 0, 0, 0x38), QColor(0xc8, 0xc8, 0xc8, 0x90)}) {
-        const QPoint o = c.red() ? QPoint(0, 0) : QPoint(1, 1);
+    for (const QColor &c : {QColor(0, 0, 0, 0x30), QColor(0xff, 0xff, 0xff, 0x8c)}) {
+        const int o = c.red() ? 0 : 1;
         p.setPen(c);
-        p.setFont(Labw10::uiFont(15));
-        p.drawText(rect().adjusted(24, 6, 0, 0).translated(o), Qt::AlignLeft | Qt::AlignTop, m_title);
-        p.setFont(Labw10::uiFont(10.5));
-        p.drawText(rect().adjusted(24, 34, 0, 0).translated(o), Qt::AlignLeft | Qt::AlignTop, m_text);
+        p.setFont(large);
+        p.drawText(x + o, height() - 60 + o, m_title);
+        p.setFont(small);
+        p.drawText(x + o, height() - 39 + o, m_text);
     }
 }

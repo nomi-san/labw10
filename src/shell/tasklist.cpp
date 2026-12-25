@@ -103,10 +103,10 @@ void TaskButton::jumpList()
     const App *a = app();
     if (a) {
         for (const App::Action &act : a->actions)
-            m->addAction(act.icon.isEmpty() ? QIcon() : Look::appIcon(act.icon), act.name, this, [a, act] { Apps::launchAction(a, act); });
+            m->addAction(act.icon.isEmpty() ? QIcon() : Look::appIcon(act.icon), Look::menuText(act.name), this, [a, act] { Apps::launchAction(a, act); });
         if (!a->actions.isEmpty())
             m->addSeparator();
-        m->addAction(icon(), a->name, this, [a] { Apps::launch(a); });
+        m->addAction(icon(), Look::menuText(a->name), this, [a] { Apps::launch(a); });
         const QString id = a->id;
         const bool on = TaskList::isPinned(id);
         const qreal dpr = devicePixelRatioF();

@@ -27,7 +27,7 @@ void lock()
 {
     // One plain colour until there is a proper lock screen
     QProcess::startDetached(QStringLiteral("swaylock"),
-                            {QStringLiteral("-f"), QStringLiteral("-c"), QStringLiteral("004e8c"), QStringLiteral("--font"), QStringLiteral("Selawik"),
+                            {QStringLiteral("-f"), QStringLiteral("-c"), QStringLiteral("004e8c"), QStringLiteral("--font"), Labw10::fontName(),
                              QStringLiteral("--indicator-radius"), QStringLiteral("70"), QStringLiteral("--inside-color"), QStringLiteral("00000000"),
                              QStringLiteral("--ring-color"), QStringLiteral("ffffff66"), QStringLiteral("--key-hl-color"), QStringLiteral("ffffff"),
                              QStringLiteral("--line-color"), QStringLiteral("00000000"), QStringLiteral("--separator-color"), QStringLiteral("00000000")});

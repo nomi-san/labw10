@@ -95,7 +95,7 @@ void VolumePanel::paintEvent(QPaintEvent *)
 
     if (m_list) {
         p.setPen(Look::dim);
-        p.drawText(QRect(12, 0, width() - 24, 40), Qt::AlignVCenter | Qt::AlignLeft, tr("Select playback device"));
+        Look::text(p, QRect(12, 0, width() - 24, 40), Qt::AlignLeft, tr("Select playback device"));
         const auto l = devices();
         for (int i = 0; i < l.size(); ++i) {
             const QRect r(0, 40 + i * rowHeight, width(), rowHeight);
@@ -105,7 +105,7 @@ void VolumePanel::paintEvent(QPaintEvent *)
                 p.fillRect(r, QColor(255, 255, 255, 0x20));
             p.drawPixmap(16, r.y() + 14, Labw10::symbol(QStringLiteral("speaker"), 16, Qt::white, dpr));
             p.setPen(Qt::white);
-            p.drawText(r.adjusted(46, -1, -12, -1), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(l[i]->description(), Qt::ElideRight, width() - 58));
+            Look::text(p, r.adjusted(46, -1, -12, -1), Qt::AlignLeft, p.fontMetrics().elidedText(l[i]->description(), Qt::ElideRight, width() - 58));
         }
     }
 
@@ -114,7 +114,7 @@ void VolumePanel::paintEvent(QPaintEvent *)
     if (head.contains(m_mouse) && devices().size() > 0)
         p.fillRect(head, Look::over(Look::flyout, 0x18));
     p.setPen(Qt::white);
-    p.drawText(head.adjusted(12, -1, -48, -1), Qt::AlignVCenter | Qt::AlignLeft,
+    Look::text(p, head.adjusted(12, -1, -48, -1), Qt::AlignLeft,
                p.fontMetrics().elidedText(a->output() ? a->output()->description() : tr("No audio device"), Qt::ElideRight, width() - 60));
     if (devices().size() > 0)
         p.drawPixmap(width() - 32, top + 14, Labw10::symbol(m_list ? QStringLiteral("chevron-down") : QStringLiteral("chevron-up"), 12, Qt::white, dpr));
@@ -140,7 +140,7 @@ void VolumePanel::paintEvent(QPaintEvent *)
     f.setPixelSize(24);
     p.setFont(f);
     p.setPen(Qt::white);
-    p.drawText(QRect(sliderRight + 4, y - 20, width() - sliderRight - 10, 38), Qt::AlignCenter, QString::number(v));
+    Look::text(p, QRect(sliderRight + 4, y - 20, width() - sliderRight - 10, 38), Qt::AlignHCenter, QString::number(v));
 }
 
 void VolumePanel::slideTo(int x) { Audio::instance()->setPercent(100 * (x - sliderLeft) / (sliderRight - sliderLeft)); }
