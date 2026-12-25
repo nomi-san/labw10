@@ -12,7 +12,8 @@
 
 using W = LayerShellQt::Window;
 
-static constexpr int cardWidth = 216, cardHeight = 160, header = 32, pad = 8;
+// A card is as wide as the picture in it, plus the margin. The picture has the shape of the window.
+static constexpr int cardHeight = 148, header = 32, pad = 8, pictureHeight = cardHeight - header - pad, pictureWidth = 200, leastWidth = 140;
 
 Preview *Preview::instance()
 {
@@ -58,10 +59,12 @@ void Preview::showFor(const QList<Toplevel *> &windows, QScreen *screen, int anc
     m_screen = screen;
     m_anchor = anchorX;
     m_hover = -1;
-    if (now || isVisible()) // moving along the taskbar switches at once
+    if (now || isVisible()) { // moving along the taskbar switches at once
         popUp();
-    else
+    } else {
+        refresh(); // so that the pictures and their shapes are known when it opens
         m_open.start();
+    }
 }
 
 void Preview::popUp()
@@ -69,30 +72,51 @@ void Preview::popUp()
     m_open.stop();
     if (!m_screen || m_items.isEmpty())
         return;
-    const int width = qMin(int(m_items.size()) * cardWidth, m_screen->size().width());
-    const int left = qBound(0, m_anchor - width / 2, m_screen->size().width() - width);
     if (isVisible() && windowHandle()->screen() != m_screen) // the pointer went to the taskbar of another screen
         hide();
-    Look::placePanel(this, m_screen, {width, cardHeight});
-    LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
+    layOut();
     show();
     refresh();
     m_live.start();
     update();
 }
 
+void Preview::layOut()
+{
+    int width = 0;
+    for (Item &i : m_items) {
+        const QSize picture = i.image.isNull() ? QSize(pictureHeight * 16 / 10, pictureHeight) : i.image.deviceIndependentSize().toSize();
+        i.x = width;
+        i.width = qMax(leastWidth, picture.width() + 2 * pad);
+        width += i.width;
+    }
+    const int space = m_screen->size().width(), shown = qMin(width, space), left = qBound(0, m_anchor - shown / 2, space - shown);
+    Look::placePanel(this, m_screen, {shown, cardHeight});
+    LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
+}
+
+int Preview::at(const QPoint &pos) const
+{
+    for (int i = 0; i < m_items.size(); ++i)
+        if (card(i).contains(pos))
+            return i;
+    return -1;
+}
+
 void Preview::refresh()
 {
-    const qreal dpr = devicePixelRatioF();
-    const QSize fit = QSizeF(QSize(cardWidth - 2 * pad, cardHeight - header - pad) * dpr).toSize();
+    const qreal dpr = m_screen ? m_screen->devicePixelRatio() : devicePixelRatioF();
+    const QSize fit = QSizeF(QSizeF(pictureWidth, pictureHeight) * dpr).toSize();
     for (const Item &item : std::as_const(m_items)) {
         if (!item.window)
             continue;
-        Toplevels::instance()->capture(item.window, fit, [this, w = item.window](const QImage &img) {
+        Toplevels::instance()->capture(item.window, fit, [this, dpr, w = item.window](const QImage &img) {
             for (Item &i : m_items) {
                 if (i.window == w && w && !img.isNull()) {
                     i.image = img;
-                    i.image.setDevicePixelRatio(devicePixelRatioF());
+                    i.image.setDevicePixelRatio(dpr);
+                    if (isVisible() && m_screen)
+                        layOut();
                     update();
                 }
             }
@@ -115,8 +139,8 @@ void Preview::hideNow()
     hide();
 }
 
-QRect Preview::card(int i) const { return {i * cardWidth, 0, cardWidth, cardHeight}; }
-QRect Preview::closeButton(int i) const { return {(i + 1) * cardWidth - header, 0, header, header}; }
+QRect Preview::card(int i) const { return {m_items[i].x, 0, m_items[i].width, cardHeight}; }
+QRect Preview::closeButton(int i) const { return {m_items[i].x + m_items[i].width - header, 0, header, header}; }
 
 void Preview::paintEvent(QPaintEvent *)
 {
@@ -127,14 +151,15 @@ void Preview::paintEvent(QPaintEvent *)
         if (!item.window)
             continue;
         const QRect r = card(i);
-        p.fillRect(r, i == m_hover ? Look::over(Look::bar, 0x28) : Look::bar);
+        const QColor back = item.window->active && !item.window->minimized ? Look::barActive : Look::bar;
+        p.fillRect(r, i == m_hover ? Look::over(back, 0x19) : back);
         const App *app = Apps::instance()->byAppId(item.window->appId);
-        p.drawPixmap(r.x() + pad, r.y() + 8, Look::pixmap(Look::appIcon(app ? app->icon : item.window->appId), 16, dpr));
+        p.drawPixmap(r.x() + pad, r.y() + 9, Look::pixmap(Look::appIcon(app ? app->icon : item.window->appId), 16, dpr));
         p.setPen(Qt::white);
         p.setFont(Labw10::uiFont());
         const int right = i == m_hover ? header : pad;
-        Look::text(p, r.adjusted(pad + 22, 0, -right, header - cardHeight), Qt::AlignLeft,
-                   p.fontMetrics().elidedText(item.window->title, Qt::ElideRight, cardWidth - pad - 24 - right));
+        Look::text(p, QRect(r.x() + pad + 24, r.y(), r.width() - pad - 24 - right, header), Qt::AlignLeft,
+                   p.fontMetrics().elidedText(item.window->title, Qt::ElideRight, r.width() - pad - 24 - right));
         if (i == m_hover) {
             if (m_hoverClose)
                 p.fillRect(closeButton(i), QColor(0xe8, 0x11, 0x23));
@@ -156,8 +181,8 @@ void Preview::leaveEvent(QEvent *) { m_hover = -1; update(); hideSoon(); }
 
 void Preview::mouseMoveEvent(QMouseEvent *e)
 {
-    const int i = int(e->position().x()) / cardWidth;
-    const bool c = i < m_items.size() && closeButton(i).contains(e->position().toPoint());
+    const int i = at(e->position().toPoint());
+    const bool c = i >= 0 && closeButton(i).contains(e->position().toPoint());
     if (i != m_hover || c != m_hoverClose) {
         m_hover = i;
         m_hoverClose = c;
@@ -167,8 +192,8 @@ void Preview::mouseMoveEvent(QMouseEvent *e)
 
 void Preview::mousePressEvent(QMouseEvent *e)
 {
-    const int i = int(e->position().x()) / cardWidth;
-    if (i >= m_items.size() || !m_items[i].window)
+    const int i = at(e->position().toPoint());
+    if (i < 0 || !m_items[i].window)
         return;
     if (e->button() == Qt::MiddleButton || closeButton(i).contains(e->position().toPoint())) {
         m_items[i].window->close();

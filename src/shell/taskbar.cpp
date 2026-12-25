@@ -168,9 +168,10 @@ protected:
         const QDateTime now = QDateTime::currentDateTime();
         p.setFont(Labw10::uiFont());
         p.setPen(Qt::white);
+        const int down = devicePixelRatioF() > 1; // measured at 100% and 150%
         const auto fmt = [](const char *key, const char *fallback) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(fallback)).toString(); };
-        Look::text(p, QRect(0, 2, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")));
-        Look::text(p, QRect(0, 20, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")));
+        Look::text(p, QRect(0, 2 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")));
+        Look::text(p, QRect(0, 20 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")));
     }
     void enterEvent(QEnterEvent *e) override
     {

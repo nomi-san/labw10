@@ -41,8 +41,8 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
 // not that of the widget, so the size has to be set again afterwards.
 void placePanel(QWidget *w, QScreen *screen, const QSize &size);
 
-// The dark right-click menu of the taskbar and the start menu.
-QMenu *darkMenu(QWidget *parent);
+// The dark right-click menu of the taskbar and the start menu. The list of a task button has no frame and more room.
+QMenu *darkMenu(QWidget *parent, bool jumpList = false);
 // A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.
 inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral("&&")); }
 

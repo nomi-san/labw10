@@ -29,11 +29,13 @@ protected:
 private:
     Preview();
     void popUp();
+    void layOut();
+    int at(const QPoint &pos) const; // the card there, or -1
     void refresh();
     QRect card(int i) const;
     QRect closeButton(int i) const;
 
-    struct Item { QPointer<Toplevel> window; QImage image; };
+    struct Item { QPointer<Toplevel> window; QImage image; int x = 0, width = 0; };
     QList<Item> m_items;
     QPointer<QScreen> m_screen;
     int m_anchor = 0, m_hover = -1;

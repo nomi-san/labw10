@@ -71,7 +71,7 @@ QString Audio::icon() const
 
 // -------------------------------------------------------------------------------------------------
 
-static constexpr int rowHeight = 44, sliderLeft = 60, sliderRight = 296;
+static constexpr int rowHeight = 44, sliderLeft = 65, sliderRight = 297, thumbWidth = 8;
 
 VolumePanel::VolumePanel()
 {
@@ -81,7 +81,7 @@ VolumePanel::VolumePanel()
 
 QList<Sink *> VolumePanel::devices() const { return Context::instance()->sinks(); }
 int VolumePanel::listHeight() const { return m_list ? int(devices().size()) * rowHeight + 40 : 0; }
-QSize VolumePanel::sizeHint() const { return {360, 102 + listHeight()}; }
+QSize VolumePanel::sizeHint() const { return {360, 100 + listHeight()}; }
 
 void VolumePanel::paintEvent(QPaintEvent *)
 {
@@ -114,36 +114,34 @@ void VolumePanel::paintEvent(QPaintEvent *)
     if (head.contains(m_mouse) && devices().size() > 0)
         p.fillRect(head, Look::over(Look::flyout, 0x18));
     p.setPen(Qt::white);
-    Look::text(p, head.adjusted(12, -1, -48, -1), Qt::AlignLeft,
+    Look::text(p, QRect(12, top, width() - 60, 45), Qt::AlignLeft,
                p.fontMetrics().elidedText(a->output() ? a->output()->description() : tr("No audio device"), Qt::ElideRight, width() - 60));
     if (devices().size() > 0)
-        p.drawPixmap(width() - 32, top + 14, Labw10::symbol(m_list ? QStringLiteral("chevron-down") : QStringLiteral("chevron-up"), 12, Qt::white, dpr));
+        p.drawPixmap(width() - 24, top + 16, Labw10::symbol(m_list ? QStringLiteral("chevron-down") : QStringLiteral("chevron-up"), 12, Qt::white, dpr));
 
-    const int y = top + 70;
-    const QRect mute(6, y - 20, 40, 40);
+    const int y = top + 72;
+    const QRect mute(12, y - 22, 46, 44);
     if (mute.contains(m_mouse))
         p.fillRect(mute, Look::over(Look::flyout, 0x20));
     const int v = a->percent();
-    p.drawPixmap(16, y - 10, Labw10::symbol(!a->output() || a->muted() ? QStringLiteral("volume-mute") : QStringLiteral("volume-%1").arg(v == 0 ? 0 : v < 33 ? 1 : v < 66 ? 2 : 3), 20, Qt::white, dpr));
+    p.drawPixmap(23, y - 11, Labw10::symbol(!a->output() || a->muted() ? QStringLiteral("volume-mute") : QStringLiteral("volume-%1").arg(v == 0 ? 0 : v < 33 ? 1 : v < 66 ? 2 : 3), 24, Qt::white, dpr));
     if (!a->output())
         return;
-    const int x = sliderLeft + (sliderRight - sliderLeft) * qMin(v, 100) / 100;
+    const int x = sliderLeft + (sliderRight - sliderLeft - thumbWidth) * qMin(v, 100) / 100;
     const bool hot = m_drag || QRect(sliderLeft - 6, y - 20, sliderRight - sliderLeft + 12, 40).contains(m_mouse);
-    const QColor accent = Labw10::accent().lighter(125);
-    p.fillRect(sliderLeft, y - 1, sliderRight - sliderLeft, 2, QColor(0x8a, 0x8a, 0x8a));
-    p.fillRect(sliderLeft, y - 1, x - sliderLeft, 2, accent);
+    p.fillRect(sliderLeft, y - 1, sliderRight - sliderLeft, 2, QColor(0x79, 0x79, 0x79));
+    p.fillRect(sliderLeft, y - 1, x - sliderLeft, 2, Look::over(Labw10::accent(), 0x43));
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(hot ? QColor(Qt::white) : accent);
-    p.drawRoundedRect(QRectF(x - 4, y - 12, 8, 24), 4, 4);
-    f = Labw10::uiFont(9, QFont::Light);
+    p.setBrush(hot ? QColor(0xf2, 0xf2, 0xf2) : Labw10::accent());
+    p.drawRoundedRect(QRectF(x, y - 12, thumbWidth, 24), 4, 4);
     f.setPixelSize(24);
     p.setFont(f);
     p.setPen(Qt::white);
-    Look::text(p, QRect(sliderRight + 4, y - 20, width() - sliderRight - 10, 38), Qt::AlignHCenter, QString::number(v));
+    Look::text(p, QRect(sliderRight + 7, y - 12, 46, 22), Qt::AlignHCenter, QString::number(v));
 }
 
-void VolumePanel::slideTo(int x) { Audio::instance()->setPercent(100 * (x - sliderLeft) / (sliderRight - sliderLeft)); }
+void VolumePanel::slideTo(int x) { Audio::instance()->setPercent(qRound(100.0 * (x - sliderLeft - thumbWidth / 2) / (sliderRight - sliderLeft - thumbWidth))); }
 
 void VolumePanel::mousePressEvent(QMouseEvent *e)
 {
@@ -157,7 +155,7 @@ void VolumePanel::mousePressEvent(QMouseEvent *e)
     } else if (p.y() >= top && p.y() < top + 42) {
         m_list = !m_list && !devices().isEmpty();
         updateGeometry();
-    } else if (p.y() > top + 42 && p.x() < 50) {
+    } else if (p.y() > top + 42 && p.x() < 58) {
         Audio::instance()->setMuted(!Audio::instance()->muted());
     } else if (p.y() > top + 42 && p.x() < sliderRight + 8) {
         m_drag = true;

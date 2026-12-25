@@ -23,7 +23,7 @@ void TaskButton::paintEvent(QPaintEvent *)
     QPainter p(this);
     const bool active = std::any_of(windows.begin(), windows.end(), [](Toplevel *t) { return t->active && !t->minimized; });
     if (active)
-        p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x18) : m_hover ? Look::over(Look::barActive, 0x18) : Look::barActive);
+        p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x18) : m_hover ? Look::over(Look::barActive, 0x19) : Look::barActive);
     else if (m_hover)
         p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x10) : Look::over(Look::bar, 0x20));
 
@@ -33,11 +33,12 @@ void TaskButton::paintEvent(QPaintEvent *)
         return;
     // The line under a running program: full width when active or hovered, and split when it has several windows.
     const int full = active || m_hover ? width() : width() - 8, x = (width() - full) / 2, y = Look::barHeight - 2;
+    const auto line = [this](const QColor &c) { return m_hover ? Look::over(c, 0x19) : c; };
     if (windows.size() > 1) {
-        p.fillRect(x, y, full - 9, 2, Look::underline);
-        p.fillRect(x + full - 8, y, 8, 2, Look::underlineMore);
+        p.fillRect(x, y, full - 9, 2, line(Look::underline));
+        p.fillRect(x + full - 8, y, 8, 2, line(Look::underlineMore));
     } else {
-        p.fillRect(x, y, full, 2, Look::underline);
+        p.fillRect(x, y, full, 2, line(Look::underline));
     }
 }
 
@@ -99,7 +100,7 @@ void TaskButton::jumpList()
 {
     Preview::instance()->hideNow();
     Flyout::dismissAll();
-    QMenu *m = Look::darkMenu(this);
+    QMenu *m = Look::darkMenu(this, true);
     const App *a = app();
     if (a) {
         for (const App::Action &act : a->actions)

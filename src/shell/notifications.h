@@ -92,7 +92,9 @@ protected:
     void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; update(); }
 
 private:
-    struct Hit { QRect rect; uint id; QString action; bool close; };
+    struct Hit { QRect rect; uint id; QString action; bool close; QString group; };
+    QRect clearLink() const;
+    QStringList m_expanded; // programs that show all of their messages
     QList<Hit> m_hits;
     QPoint m_mouse{-1, -1};
     int m_scroll = 0, m_height = 0;

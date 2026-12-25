@@ -59,15 +59,19 @@ QString plain(QString s)
 // Draws menus dark, with the row height, check marks and arrows of the Windows 10 shell.
 class DarkMenuStyle : public QProxyStyle
 {
+    static constexpr int row = 32;
+    const bool jumpList;
+    const int textLeft = jumpList ? 41 : 35, iconLeft = jumpList ? 13 : 9;
+
 public:
-    static constexpr int row = 32, textLeft = 35;
+    explicit DarkMenuStyle(bool jumpList) : jumpList(jumpList) {}
 
     int pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const override
     {
         switch (m) {
-        case PM_MenuPanelWidth: return 1;
+        case PM_MenuPanelWidth: return jumpList ? 0 : 1;
         case PM_MenuHMargin: return 0;
-        case PM_MenuVMargin: return 8;
+        case PM_MenuVMargin: return jumpList ? 7 : 8;
         case PM_SmallIconSize: return 16;
         default: return QProxyStyle::pixelMetric(m, o, w);
         }
@@ -87,13 +91,15 @@ public:
             return QProxyStyle::sizeFromContents(t, o, s, w);
         if (item->menuItemType == QStyleOptionMenuItem::Separator)
             return {60, 9};
-        return {textLeft + item->fontMetrics.horizontalAdvance(plain(item->text.section(u'\t', 0, 0))) + 48, row};
+        return {qMax(jumpList ? 256 : 0, textLeft + item->fontMetrics.horizontalAdvance(plain(item->text.section(u'\t', 0, 0))) + 48), row};
     }
     void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
     {
         if (e == PE_PanelMenu || e == PE_FrameMenu) {
             if (e == PE_PanelMenu)
-                p->fillRect(o->rect, QColor(0x2b, 0x2b, 0x2b));
+                p->fillRect(o->rect, jumpList ? Look::bar : QColor(0x2b, 0x2b, 0x2b));
+            if (jumpList)
+                return;
             p->setPen(QColor(0xa0, 0xa0, 0xa0));
             p->drawRect(o->rect.adjusted(0, 0, -1, -1));
             return;
@@ -115,12 +121,12 @@ public:
         const bool enabled = o->state & State_Enabled;
         const QColor ink = enabled ? Qt::white : QColor(0x80, 0x80, 0x80);
         if (enabled && (o->state & State_Selected))
-            p->fillRect(r, QColor(0x41, 0x41, 0x41));
+            p->fillRect(r, jumpList ? Look::over(Look::bar, 0x20) : QColor(0x41, 0x41, 0x41));
         const qreal dpr = p->device()->devicePixelRatio();
         if (item->checked)
-            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, ink, dpr));
+            p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, Labw10::symbol(QStringLiteral("check"), 16, ink, dpr));
         else if (!item->icon.isNull())
-            p->drawPixmap(r.x() + 9, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
+            p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
         p->setPen(ink);
         p->setFont(item->font);
         Look::text(*p, r.adjusted(textLeft, -1, -20, -1), Qt::AlignLeft, plain(item->text.section(u'\t', 0, 0)));
@@ -131,11 +137,11 @@ public:
 
 } // namespace
 
-QMenu *darkMenu(QWidget *parent)
+QMenu *darkMenu(QWidget *parent, bool jumpList)
 {
-    static auto *style = new DarkMenuStyle;
+    static DarkMenuStyle *const styles[] = {new DarkMenuStyle(false), new DarkMenuStyle(true)};
     auto *m = new QMenu(parent);
-    m->setStyle(style);
+    m->setStyle(styles[jumpList]);
     m->setAttribute(Qt::WA_DeleteOnClose);
     return m;
 }

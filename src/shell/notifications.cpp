@@ -319,17 +319,22 @@ static QString ago(const QDateTime &t)
     return t.date() == QDate::currentDate() ? t.toString(QStringLiteral("h:mm AP")) : QLocale().toString(t.date(), QStringLiteral("dddd"));
 }
 
+// Below the list there is room for one line with the link that clears it.
+static constexpr int cardMargin = 16, clearRoom = 46, groupRoom = 60, collapsed = 3;
+
+QRect ActionCenter::clearLink() const { return {width() - 17 - 130, height() - 34, 130, 18}; }
+
 void ActionCenter::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.fillRect(rect(), Look::flyout);
-    p.fillRect(0, 0, 1, height(), QColor(0x48, 0x48, 0x48));
     m_hits.clear();
     auto *store = Notifications::instance();
     const qreal dpr = devicePixelRatioF();
+    const QColor grey(0xa9, 0xa9, 0xa9);
     if (store->notes().isEmpty()) {
         p.setFont(px(15));
-        p.setPen(QColor(0xc8, 0xc8, 0xc8));
+        p.setPen(grey);
         Look::text(p, rect().adjusted(0, 0, 0, -height() / 4), Qt::AlignHCenter, tr("No new notifications"));
         return;
     }
@@ -342,61 +347,81 @@ void ActionCenter::paintEvent(QPaintEvent *)
             order << n.app;
         groups[n.app] << &n;
     }
-    p.setClipRect(0, 0, width(), height() - 52);
-    int y = 16 - m_scroll;
+    p.setClipRect(0, 0, width(), height() - clearRoom);
+    int y = -m_scroll;
     for (const QString &app : std::as_const(order)) {
-        const App *a = Apps::instance()->byAppId(groups[app].first()->desktopEntry.isEmpty() ? app : groups[app].first()->desktopEntry);
-        p.drawPixmap(16, y + 8, Look::pixmap(a ? Look::appIcon(a->icon) : store->iconOf(*groups[app].first()), 16, dpr));
-        p.setFont(px(14));
+        // the program's icon and name, centred together
+        const QList<const Note *> &notes = groups[app];
+        const App *a = Apps::instance()->byAppId(notes.first()->desktopEntry.isEmpty() ? app : notes.first()->desktopEntry);
+        const QString name = a ? a->name : app.isEmpty() ? tr("System") : app;
+        p.setFont(px(14, QFont::DemiBold));
         p.setPen(Qt::white);
-        Look::text(p, QRect(42, y, width() - 90, 32), Qt::AlignLeft, a ? a->name : app.isEmpty() ? tr("System") : app);
-        y += 36;
-        for (const Note *n : std::as_const(groups[app])) {
-            const int h = 34 + textHeight(*n, width() - 64, 6) + (buttonsOf(*n).isEmpty() ? 0 : 48);
-            const QRect r(12, y, width() - 24, h);
+        const int nameWidth = p.fontMetrics().horizontalAdvance(name), left = (width() - 28 - nameWidth) / 2;
+        p.drawPixmap(left, y + 31, Look::pixmap(a ? Look::appIcon(a->icon) : store->iconOf(*notes.first()), 16, dpr));
+        Look::text(p, QRect(left + 28, y + 28, nameWidth, 20), Qt::AlignLeft, name);
+        y += groupRoom;
+
+        const bool all = m_expanded.contains(app);
+        const qsizetype shown = all ? notes.size() : qMin(notes.size(), qsizetype(collapsed));
+        for (qsizetype i = 0; i < shown; ++i) {
+            const Note *n = notes[i];
+            const int textWidth = width() - 2 * cardMargin - 32, h = 62 + textHeight(*n, textWidth, 6) + (buttonsOf(*n).isEmpty() ? 0 : 40);
+            const QRect r(cardMargin, y, width() - 2 * cardMargin, h);
             const bool hover = r.contains(m_mouse);
-            p.fillRect(r, hover ? QColor(0x3d, 0x3d, 0x3d) : QColor(0x2e, 0x2e, 0x2e));
-            const QRect text = r.adjusted(14, 10, -40, 0);
+            p.fillRect(r, hover ? QColor(0x37, 0x37, 0x37) : QColor(0x28, 0x28, 0x28));
+            const QRect text(r.x() + 16, r.y() + 20, textWidth, h);
             p.setPen(Qt::white);
             const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
-            p.setPen(QColor(0xb8, 0xb8, 0xb8));
+            p.setPen(grey);
             const int more = Look::paragraph(&p, px(15), text.translated(0, used), n->body, 6);
             p.setFont(px(12));
-            p.setPen(Look::dim);
-            p.drawText(text.x(), text.y() + used + more + 11, ago(n->time));
+            p.drawText(text.x(), text.y() + used + more + 18, ago(n->time));
             const QRect x(r.right() - 32, r.y(), 33, 33);
             if (hover)
                 p.drawPixmap(x.x() + 10, x.y() + 10, Labw10::symbol(QStringLiteral("cancel"), 12, x.contains(m_mouse) ? Qt::white : QColor(0xa0, 0xa0, 0xa0), dpr));
-            m_hits.append({x, n->id, {}, true});
+            m_hits.append({x, n->id, {}, true, {}});
             drawButtons(p, *n, r, m_mouse);
             const QStringList b = buttonsOf(*n);
             for (qsizetype k = 0; k < b.size(); k += 2)
-                m_hits.append({actionRect(r, int(k / 2), int(b.size() / 2)), n->id, b[k], false});
-            m_hits.append({r, n->id, QStringLiteral("default"), false});
+                m_hits.append({actionRect(r, int(k / 2), int(b.size() / 2)), n->id, b[k], false, {}});
+            m_hits.append({r, n->id, QStringLiteral("default"), false, {}});
             y += h + 4;
         }
-        y += 10;
+        y -= 4;
+        if (notes.size() > collapsed) {
+            const QString link = all ? tr("See less") : tr("See more (%1)").arg(notes.size() - collapsed);
+            const QRect r(cardMargin, y + 9, width() - 2 * cardMargin, 23);
+            p.setFont(px(12));
+            p.setPen(r.contains(m_mouse) ? Look::dim : Look::link);
+            Look::text(p, r, Qt::AlignHCenter, link);
+            m_hits.append({r, 0, {}, false, app});
+            y += 36;
+        }
     }
-    m_height = y + m_scroll;
+    m_height = y + m_scroll + 16;
     p.setClipping(false);
-    const QRect clear(width() - 196, height() - 42, 180, 28);
-    p.setFont(px(14));
-    p.setPen(clear.contains(m_mouse) ? Look::dim : Look::link);
-    Look::text(p, clear, Qt::AlignRight, tr("Clear all notifications"));
+    p.setFont(px(12));
+    p.setPen(clearLink().contains(m_mouse) ? Look::dim : Look::link);
+    Look::text(p, clearLink(), Qt::AlignRight, tr("Clear all notifications"));
 }
 
 void ActionCenter::mousePressEvent(QMouseEvent *e)
 {
     const QPoint pos = e->position().toPoint();
-    if (pos.y() > height() - 52) {
-        if (QRect(width() - 196, height() - 42, 180, 28).contains(pos))
+    if (pos.y() > height() - clearRoom) {
+        if (clearLink().contains(pos))
             Notifications::instance()->clear();
         return;
     }
     for (const Hit &h : std::as_const(m_hits)) {
         if (h.rect.contains(pos)) {
             const Hit hit = h;
-            if (hit.close)
+            if (!hit.group.isNull()) { // "See more" or "See less"
+                if (!m_expanded.removeOne(hit.group))
+                    m_expanded.append(hit.group);
+                m_scroll = 0;
+                update();
+            } else if (hit.close)
                 Notifications::instance()->remove(hit.id, Notifications::Dismissed);
             else
                 Notifications::instance()->invoke(hit.id, hit.action);
@@ -409,6 +434,6 @@ void ActionCenter::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPo
 
 void ActionCenter::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_height - height() + 60));
+    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_height - height() + clearRoom));
     update();
 }

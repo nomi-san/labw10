@@ -68,7 +68,7 @@ void Calendar::paintEvent(QPaintEvent *)
 
     p.setFont(px(15));
     p.setPen(QColor(0xf2, 0xf2, 0xf2));
-    Look::text(p, QRect(23, 126, 220, 24), Qt::AlignLeft, l.toString(m_month, QStringLiteral("MMMM yyyy")));
+    Look::text(p, QRect(dpr > 1 ? 24 : 23, 126, 220, 24), Qt::AlignLeft, l.toString(m_month, QStringLiteral("MMMM yyyy")));
     for (const auto &[r, name] : {std::pair(up, "chevron-up"), std::pair(down, "chevron-down")})
         p.drawPixmap(r.center() - QPoint(7, 7), Labw10::symbol(QLatin1StringView(name), 16, r.contains(m_mouse) ? Look::dim : QColor(Qt::white), dpr));
 
