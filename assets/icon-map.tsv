@@ -153,8 +153,6 @@ apps/web-browser	imageres.dll	120
 apps/internet-web-browser	imageres.dll	120
 apps/internet-mail	imageres.dll	20
 actions/mail-message-new	imageres.dll	20
-apps/preferences-desktop-theme	imageres.dll	197
-apps/preferences-desktop-display	imageres.dll	197
 apps/help-browser	imageres.dll	99
 actions/help-contents	imageres.dll	99
 actions/help-faq	imageres.dll	99
@@ -277,3 +275,6 @@ actions/view-list-details	shell32.dll	63000
 actions/view-preview	shell32.dll	63008
 actions/view-list-tree	shell32.dll	62999
 actions/view-list-compact	shell32.dll	62999
+apps/preferences-desktop-theme	themecpl.dll	1
+apps/preferences-desktop-wallpaper	themecpl.dll	1
+apps/preferences-desktop-display	display.dll	1

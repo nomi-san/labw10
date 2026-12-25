@@ -38,8 +38,8 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
 // The dark right-click menu of the taskbar and the start menu.
 QMenu *darkMenu(QWidget *parent);
 
-// Opens a menu above the taskbar, with its left edge at x.
-void popUpAbove(QMenu *menu, QWidget *bar, int x);
+// Opens a menu with its left edge at x and its bottom at y, inside the window of w.
+void popUpAbove(QMenu *menu, QWidget *w, int x, int y = 0);
 
 QIcon appIcon(const QString &name);
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);

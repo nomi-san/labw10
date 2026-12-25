@@ -3,6 +3,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QIcon>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QSettings>
@@ -44,6 +45,31 @@ QFont uiFont(qreal points, int weight)
     return f;
 }
 
+// Without the Windows symbols, similar ones from the icon theme are used.
+static QImage standIn(const QString &name, int size)
+{
+    static const QHash<QString, QString> names = {
+        {QStringLiteral("menu"), QStringLiteral("application-menu")}, {QStringLiteral("search"), QStringLiteral("search")},
+        {QStringLiteral("settings"), QStringLiteral("configure")}, {QStringLiteral("power"), QStringLiteral("system-shutdown")},
+        {QStringLiteral("user"), QStringLiteral("user")}, {QStringLiteral("download"), QStringLiteral("download")},
+        {QStringLiteral("explorer"), QStringLiteral("folder-symbolic")}, {QStringLiteral("chevron-up"), QStringLiteral("arrow-up")},
+        {QStringLiteral("chevron-down"), QStringLiteral("arrow-down")}, {QStringLiteral("chevron-left"), QStringLiteral("arrow-left")},
+        {QStringLiteral("chevron-right"), QStringLiteral("arrow-right")}, {QStringLiteral("close"), QStringLiteral("window-close-symbolic")},
+        {QStringLiteral("cancel"), QStringLiteral("window-close-symbolic")}, {QStringLiteral("check"), QStringLiteral("checkmark")},
+        {QStringLiteral("pin"), QStringLiteral("window-pin")}, {QStringLiteral("unpin"), QStringLiteral("window-unpin")},
+        {QStringLiteral("lock"), QStringLiteral("system-lock-screen")}, {QStringLiteral("signout"), QStringLiteral("system-log-out")},
+        {QStringLiteral("sleep"), QStringLiteral("system-suspend")}, {QStringLiteral("restart"), QStringLiteral("system-reboot")},
+        {QStringLiteral("run"), QStringLiteral("window-new")}, {QStringLiteral("speaker"), QStringLiteral("audio-speakers-symbolic")},
+        {QStringLiteral("volume-mute"), QStringLiteral("audio-volume-muted")}, {QStringLiteral("volume-0"), QStringLiteral("audio-volume-low")},
+        {QStringLiteral("volume-1"), QStringLiteral("audio-volume-low")}, {QStringLiteral("volume-2"), QStringLiteral("audio-volume-medium")},
+        {QStringLiteral("volume-3"), QStringLiteral("audio-volume-high")}, {QStringLiteral("wifi-4"), QStringLiteral("network-wireless-signal-excellent")},
+    };
+    QString icon = names.value(name);
+    if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging
+        icon = QStringLiteral("battery-%1%2").arg(name.section(u'-', -1).toInt() * 10, 3, 10, QLatin1Char('0')).arg(name.contains(u"charging") ? QStringLiteral("-charging") : QString());
+    return QIcon::fromTheme(icon).pixmap(QSize(size, size), 1.0).toImage();
+}
+
 QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
 {
     const QString key = QStringLiteral("labw10sym/%1/%2/%3/%4").arg(name).arg(size).arg(color.rgba(), 0, 16).arg(dpr);
@@ -60,6 +86,8 @@ QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
             break;
         }
     }
+    if (mask.isNull())
+        mask = standIn(name, want);
     if (mask.isNull())
         return {};
     if (mask.width() != want)

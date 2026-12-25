@@ -53,5 +53,46 @@
     <keybind key="XF86AudioLowerVolume"><action name="Execute" command="labw10-shell volume-down"/></keybind>
     <keybind key="XF86AudioMute"><action name="Execute" command="labw10-shell volume-mute"/></keybind>
   </keyboard>
-  <mouse><default/></mouse>
+  <!-- Written out in full instead of using labwc's defaults, which open the desktop menu on every button, switch
+       workspaces when scrolling over the desktop and roll windows up when scrolling over their title. -->
+  <mouse>
+    <doubleClickTime>500</doubleClickTime>
+    <context name="Client">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Middle" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Title">
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
+    </context>
+    <context name="Border">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+    <context name="Iconify">
+      <mousebind button="Left" action="Click"><action name="Iconify"/></mousebind>
+      <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
+    </context>
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>
+      <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
+    </context>
+    <context name="Close">
+      <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+      <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
+    </context>
+    <context name="Icon">
+      <mousebind button="Left" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="no"/></mousebind>
+      <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
+    </context>
+    <context name="Root">
+      <mousebind button="Right" action="Press"><action name="ShowMenu" menu="root-menu"/></mousebind>
+    </context>
+  </mouse>
 </labwc_config>

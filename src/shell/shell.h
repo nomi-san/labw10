@@ -19,18 +19,14 @@ public:
     static Shell *instance();
     void start();
 
-    void toggleStart(QScreen *screen);
-    void toggleSearch(QScreen *screen);
+    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, Overflow, PopupCount };
+    // anchorX matters only for Overflow, which opens above its arrow.
+    void toggle(Popup popup, QScreen *screen, int anchorX = 0);
+    bool isOpen(Popup popup) const;
+
     // Opens the search panel with text that was typed in the start menu.
     void startTyping(const QString &text);
-    void toggleCalendar(QScreen *screen);
-    void toggleNotifications(QScreen *screen);
     void openSettings();
-
-    bool isStartOpen() const;
-    bool isSearchOpen() const;
-    bool isCalendarOpen() const;
-    bool isNotificationsOpen() const;
 
     QString searchText() const { return m_searchText; }
     void setSearchText(const QString &text); // called by the search panel
@@ -51,11 +47,11 @@ private:
     void addScreen(QScreen *s);
     void removeScreen(QScreen *s);
     QScreen *currentScreen() const;
-    void watch(Flyout *f);
+    void createPopups();
 
     struct Desk { Taskbar *bar; Wallpaper *wallpaper; Watermark *watermark; };
     QHash<QScreen *, Desk> m_desks;
-    Flyout *m_start = nullptr, *m_search = nullptr, *m_calendar = nullptr, *m_notifications = nullptr;
+    Flyout *m_popups[PopupCount] = {};
     QString m_searchText;
     int m_unread = 0;
 };

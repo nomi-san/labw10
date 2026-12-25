@@ -5,15 +5,16 @@
 #   ./install.sh --assets <folder>    folder made by assets/extract-windows.ps1 (default: .local/extracted)
 #   ./install.sh --autologin          log in automatically instead of showing the login screen
 #   ./install.sh --no-apps            leave out the file manager, terminal and text editor
-#   ./install.sh --only <step,...>    run only some steps: packages, labwc, assets, shell, login
+#   ./install.sh --keep-network       do not hand the network card to NetworkManager; the network popup stays empty
+#   ./install.sh --only <step,...>    run only some steps: packages, labwc, assets, shell, network, login
 #   ./install.sh --uninstall          remove labw10 (Debian packages stay)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 PREFIX=/opt/labw10
 ASSETS=$HERE/.local/extracted
-STEPS=packages,labwc,assets,shell,login
-APPS=yes AUTOLOGIN=no
+STEPS=packages,labwc,assets,shell,network,login
+APPS=yes AUTOLOGIN=no NETWORK=yes
 
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -23,9 +24,10 @@ while [ $# -gt 0 ]; do
 	--assets) ASSETS=$(realpath "${2:?--assets needs a folder}"); shift ;;
 	--only) STEPS=${2:?--only needs a list of steps}; shift ;;
 	--no-apps) APPS=no ;;
+	--keep-network) NETWORK=no ;;
 	--autologin) AUTOLOGIN=yes ;;
 	--uninstall) STEPS=uninstall ;;
-	-h | --help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
+	-h | --help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
 	*) die "unknown option $1, see --help" ;;
 	esac
 	shift
@@ -44,6 +46,7 @@ step_packages() {
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim wlr-randr
 		xdg-utils xdg-user-dirs libglib2.0-bin
+		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 	sudo apt-get update
@@ -55,8 +58,6 @@ step_labwc() { bash "$HERE/labwc/build.sh"; }
 step_assets() {
 	say "Theme, icons, fonts and pointers"
 	local s=$PREFIX/share
-	[ -f "$ASSETS/theme/Button.json" ] ||
-		die "No Windows files in $ASSETS. Run assets/extract-windows.ps1 on a Windows 10 PC and copy the folder here."
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
@@ -64,12 +65,21 @@ step_assets() {
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
 	fc-cache -f >/dev/null
 
-	echo "using Windows files from $ASSETS"
-	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s/labw10/wallpaper.jpg"
-	sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
-	sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
-	sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
-	[ ! -f "$ASSETS/wallpaper.jpg" ] || sudo cp "$ASSETS/wallpaper.jpg" "$s/labw10/"
+	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpaper.jpg,search-highlight.svg}
+	if [ -f "$ASSETS/theme/Button.json" ]; then
+		echo "using Windows files from $ASSETS"
+		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
+		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
+		sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
+		for f in wallpaper.jpg search-highlight.svg; do
+			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"
+		done
+	else
+		echo "No Windows files in $ASSETS: using open icons and a plain look instead."
+		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"
+		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme dmz-cursor-theme
+		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
+	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 }
@@ -80,6 +90,29 @@ step_shell() {
 	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" ${CMAKE_EXTRA:-} >/dev/null
 	cmake --build "$b"
 	sudo cmake --install "$b" >/dev/null
+}
+
+step_network() {
+	say "Network"
+	[ $NETWORK = yes ] || { echo "left as it is"; return; }
+	local cards=() other=() name method
+	# Debian's installer puts the card into this file, and NetworkManager does not touch cards that are in it.
+	while read -r name method; do
+		case $method in
+		dhcp) cards+=("$name") ;;
+		*) other+=("$name ($method)") ;;
+		esac
+	done < <(awk '$1 == "iface" && $2 != "lo" && $3 == "inet" { print $2, $4 }' /etc/network/interfaces | sort -u)
+	[ ${#other[@]} -eq 0 ] || echo "Not changed, because only plain DHCP can be moved safely: ${other[*]}"
+	[ ${#cards[@]} -gt 0 ] || { echo "nothing to do"; return; }
+	echo "Handing ${cards[*]} to NetworkManager. A remote connection will pause for a few seconds."
+	sudo install -m755 "$HERE/scripts/network-handover" /run/labw10-network-handover
+	# a separate service, so that it finishes even if this terminal loses its connection
+	if sudo systemd-run --quiet --collect --wait --unit=labw10-network sh /run/labw10-network-handover "${cards[@]}"; then
+		echo "done, address $(nmcli -g IP4.ADDRESS device show "${cards[0]}")"
+	else
+		echo "That did not work. What happened: journalctl -u labw10-network -t labw10-network" >&2
+	fi
 }
 
 step_login() {
@@ -100,6 +133,8 @@ step_login() {
 step_uninstall() {
 	say "Removing labw10"
 	[ ! -e /etc/greetd/config.toml.before-labw10 ] || sudo mv /etc/greetd/config.toml.before-labw10 /etc/greetd/config.toml
+	[ ! -e /etc/network/interfaces.before-labw10 ] ||
+		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/selawik
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."

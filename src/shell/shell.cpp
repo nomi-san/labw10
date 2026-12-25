@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "shell.h"
+#include "audio.h"
+#include "battery.h"
+#include "calendar.h"
 #include "common/data.h"
 #include "desktop.h"
 #include "flyout.h"
+#include "network.h"
+#include "notifications.h"
 #include "power.h"
+#include "preview.h"
 #include "search.h"
 #include "start.h"
 #include "taskbar.h"
 #include "toplevels.h"
+#include "tray.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -35,10 +42,13 @@ void Shell::start()
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &Shell::addScreen);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Shell::removeScreen);
 
-    // Built now, so that they open without delay
-    watch(m_start = new Flyout(new StartMenu, Flyout::BottomLeft, QStringLiteral("labw10-start")));
-    watch(m_search = new Flyout(new SearchPanel, Flyout::BottomLeft, QStringLiteral("labw10-search")));
-    connect(m_search, &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
+    createPopups();
+    Tray::instance()->start();
+    if (!Notifications::instance()->start())
+        qWarning("another program already shows notifications");
+    new Toasts(this);
+    connect(Notifications::instance(), &Notifications::arrived, this, [this] { if (!isOpen(NotificationList)) setUnread(m_unread + 1); });
+    connect(Notifications::instance(), &Notifications::changed, this, [this] { setUnread(qMin(m_unread, int(Notifications::instance()->notes().size()))); });
 
     connect(this, &Shell::settingsChanged, this, [this] {
         for (const Desk &d : std::as_const(m_desks)) {
@@ -86,37 +96,51 @@ void Shell::removeScreen(QScreen *s)
 
 QScreen *Shell::currentScreen() const { return QGuiApplication::primaryScreen(); }
 
-void Shell::watch(Flyout *f) { connect(f, &Flyout::openChanged, this, &Shell::openStateChanged); }
-
-bool Shell::isStartOpen() const { return m_start && m_start->isOpen(); }
-bool Shell::isSearchOpen() const { return m_search && m_search->isOpen(); }
-bool Shell::isCalendarOpen() const { return m_calendar && m_calendar->isOpen(); }
-bool Shell::isNotificationsOpen() const { return m_notifications && m_notifications->isOpen(); }
-
-void Shell::toggleStart(QScreen *screen)
+// All popups are built at the start, so that they open without delay.
+void Shell::createPopups()
 {
-    auto *menu = static_cast<StartMenu *>(m_start->content());
-    if (!isStartOpen())
-        menu->reset();
-    m_start->toggle(screen);
+    const auto add = [this](Popup p, QWidget *content, Flyout::Corner corner, const char *scope) {
+        m_popups[p] = new Flyout(content, corner, QLatin1StringView(scope));
+        connect(m_popups[p], &Flyout::openChanged, this, &Shell::openStateChanged);
+    };
+    add(Start, new StartMenu, Flyout::BottomLeft, "labw10-start");
+    add(Search, new SearchPanel, Flyout::BottomLeft, "labw10-search");
+    add(CalendarInfo, new Calendar, Flyout::BottomRight, "labw10-calendar");
+    add(NotificationList, new ActionCenter, Flyout::BottomRight, "labw10-notifications");
+    add(Volume, new VolumePanel, Flyout::BottomRight, "labw10-volume");
+    add(NetworkList, new NetworkPanel, Flyout::BottomRight, "labw10-network");
+    add(BatteryInfo, new BatteryPanel, Flyout::BottomRight, "labw10-battery");
+    add(Overflow, new TrayOverflow, Flyout::Above, "labw10-overflow");
+    connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
 }
 
-void Shell::toggleSearch(QScreen *screen)
+bool Shell::isOpen(Popup p) const { return m_popups[p] && m_popups[p]->isOpen(); }
+
+void Shell::toggle(Popup p, QScreen *screen, int anchorX)
 {
-    if (!isSearchOpen())
-        static_cast<SearchPanel *>(m_search->content())->reset({});
-    m_search->toggle(screen);
+    Flyout *f = m_popups[p];
+    if (!f->isOpen()) {
+        Preview::instance()->hideNow();
+        switch (p) {
+        case Start: static_cast<StartMenu *>(f->content())->reset(); break;
+        case Search: static_cast<SearchPanel *>(f->content())->reset({}); break;
+        case Volume: static_cast<VolumePanel *>(f->content())->reset(); break;
+        case NetworkList: static_cast<NetworkPanel *>(f->content())->reset(); break;
+        case NotificationList: setUnread(0); break;
+        case Overflow: f->setAnchor(anchorX); break;
+        default: break;
+        }
+    }
+    f->toggle(screen);
 }
 
 void Shell::startTyping(const QString &text)
 {
-    QScreen *screen = m_start->screen();
-    m_start->dismiss();
-    static_cast<SearchPanel *>(m_search->content())->reset(text);
-    m_search->open(screen);
+    QScreen *screen = m_popups[Start]->screen();
+    m_popups[Start]->dismiss();
+    static_cast<SearchPanel *>(m_popups[Search]->content())->reset(text);
+    m_popups[Search]->open(screen);
 }
-void Shell::toggleCalendar(QScreen *) {}
-void Shell::toggleNotifications(QScreen *) {}
 
 void Shell::setSearchText(const QString &text)
 {
@@ -138,10 +162,15 @@ void Shell::openSettings()
 
 bool Shell::Run(const QString &c)
 {
-    if (c == u"start") toggleStart(currentScreen());
-    else if (c == u"search") toggleSearch(currentScreen());
-    else if (c == u"calendar") toggleCalendar(currentScreen());
-    else if (c == u"notifications") toggleNotifications(currentScreen());
+    if (c == u"start") toggle(Start, currentScreen());
+    else if (c == u"search") toggle(Search, currentScreen());
+    else if (c == u"calendar") toggle(CalendarInfo, currentScreen());
+    else if (c == u"notifications") toggle(NotificationList, currentScreen());
+    else if (c == u"volume") toggle(Volume, currentScreen());
+    else if (c == u"network") toggle(NetworkList, currentScreen());
+    else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
+    else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
+    else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
     else if (c == u"settings") openSettings();
     else if (c == u"lock") Power::lock();

@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QProxyStyle>
 #include <QStyleOption>
 #include <QStylePlugin>
 
@@ -56,6 +57,11 @@ void Labw10Style::polish(QApplication *app)
 {
     QWindowsVistaStyle::polish(app);
     app->installEventFilter(this);
+    setUpApplication();
+}
+
+void Labw10Style::setUpApplication()
+{
     // Outside a full desktop environment nothing else sets these.
     if (!QApplication::font().resolveMask() || QApplication::font().family().startsWith(u"Sans"))
         QApplication::setFont(Labw10::uiFont());
@@ -182,6 +188,21 @@ bool Labw10Style::eventFilter(QObject *o, QEvent *e)
     return QWindowsVistaStyle::eventFilter(o, e);
 }
 
+// Without the Windows theme images there is nothing to draw from. Qt's own flat style with our colours
+// and font looks far better than the 1995 look that the ported code would fall back to.
+class PlainStyle : public QProxyStyle
+{
+public:
+    PlainStyle() : QProxyStyle(QStringLiteral("fusion")) {}
+    QPalette standardPalette() const override { return m_ours.standardPalette(); }
+    void polish(QPalette &pal) override { pal = m_ours.standardPalette(); }
+    void polish(QApplication *app) override { QProxyStyle::polish(app); Labw10Style::setUpApplication(); }
+    void polish(QWidget *w) override { QProxyStyle::polish(w); }
+
+private:
+    Labw10Style m_ours;
+};
+
 class Labw10StylePlugin : public QStylePlugin
 {
     Q_OBJECT
@@ -189,7 +210,9 @@ class Labw10StylePlugin : public QStylePlugin
 public:
     QStyle *create(const QString &key) override
     {
-        return key.compare(QStringLiteral("labw10"), Qt::CaseInsensitive) == 0 ? new Labw10Style : nullptr;
+        if (key.compare(QStringLiteral("labw10"), Qt::CaseInsensitive) != 0)
+            return nullptr;
+        return Ux::available() ? static_cast<QStyle *>(new Labw10Style) : new PlainStyle;
     }
 };
 

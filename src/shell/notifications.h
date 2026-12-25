@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+#include <QDateTime>
+#include <QImage>
+#include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+#include <QWidget>
+
+struct Note {
+    uint id = 0;
+    QString app, icon, title, body, desktopEntry;
+    QImage image;
+    QStringList actions; // id, text, id, text, ...
+    QDateTime time;
+    int urgency = 1;
+    bool transient = false;
+};
+
+// org.freedesktop.Notifications: other programs send their messages here.
+class Notifications : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
+public:
+    static Notifications *instance();
+    bool start();
+
+    const QList<Note> &notes() const { return m_notes; } // newest first
+    const Note *find(uint id) const;
+    enum Reason { Expired = 1, Dismissed = 2, Closed = 3 };
+    void remove(uint id, Reason reason);
+    void clear();
+    void invoke(uint id, const QString &action); // also removes it
+    QIcon iconOf(const Note &n) const;
+
+public Q_SLOTS:
+    Q_SCRIPTABLE QStringList GetCapabilities() const;
+    Q_SCRIPTABLE uint Notify(const QString &app_name, uint replaces_id, const QString &app_icon, const QString &summary, const QString &body,
+                             const QStringList &actions, const QVariantMap &hints, int expire_timeout);
+    Q_SCRIPTABLE void CloseNotification(uint id) { remove(id, Closed); }
+    Q_SCRIPTABLE QString GetServerInformation(QString &vendor, QString &version, QString &spec_version) const;
+
+Q_SIGNALS:
+    Q_SCRIPTABLE void NotificationClosed(uint id, uint reason);
+    Q_SCRIPTABLE void ActionInvoked(uint id, const QString &action_key);
+    void arrived(uint id, int timeout);
+    void removed(uint id);
+    void changed();
+
+private:
+    QList<Note> m_notes;
+    uint m_next = 1;
+};
+
+// The messages that slide in above the clock
+class Toasts : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit Toasts(QObject *parent = nullptr);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void enterEvent(QEnterEvent *) override { m_tick.stop(); }
+    void leaveEvent(QEvent *) override;
+
+private:
+    struct Item { uint id; int left; QRect rect; };
+    void refresh();
+    void drop(uint id);
+    QList<Item> m_items;
+    QTimer m_tick;
+    QPoint m_mouse{-1, -1};
+};
+
+// The Action Center: everything that was not dismissed
+class ActionCenter : public QWidget
+{
+    Q_OBJECT
+public:
+    ActionCenter();
+    QSize sizeHint() const override { return {396, 4000}; } // as tall as the screen allows
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
+    void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; update(); }
+
+private:
+    struct Hit { QRect rect; uint id; QString action; bool close; };
+    QList<Hit> m_hits;
+    QPoint m_mouse{-1, -1};
+    int m_scroll = 0, m_height = 0;
+};

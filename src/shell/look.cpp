@@ -121,10 +121,11 @@ QMenu *darkMenu(QWidget *parent)
     return m;
 }
 
-void popUpAbove(QMenu *menu, QWidget *bar, int x)
+void popUpAbove(QMenu *menu, QWidget *w, int x, int y)
 {
     const QSize s = menu->sizeHint();
-    menu->popup(bar->window()->mapToGlobal(QPoint(qBound(0, x, qMax(0, bar->window()->width() - s.width())), -s.height())));
+    const QWidget *window = w->window();
+    menu->popup(window->mapToGlobal(QPoint(qBound(0, x, qMax(0, window->width() - s.width())), y - s.height())));
 }
 
 QIcon appIcon(const QString &name)
@@ -165,8 +166,29 @@ QPixmap shellIcon(const QString &name, int size, qreal dpr)
         if (!f.isEmpty() && pm.load(f))
             break;
     }
-    if (pm.isNull())
-        return {};
+    if (pm.isNull()) { // no Windows files: similar icons from the icon theme, in white
+        static const QHash<QString, QString> names = {
+            {QStringLiteral("net-ethernet"), QStringLiteral("network-wired")}, {QStringLiteral("net-ethernet-limited"), QStringLiteral("network-wired")},
+            {QStringLiteral("net-ethernet-off"), QStringLiteral("network-disconnect")}, {QStringLiteral("net-none"), QStringLiteral("network-disconnect")},
+            {QStringLiteral("net-airplane"), QStringLiteral("network-flightmode-on")}, {QStringLiteral("net-wifi-available"), QStringLiteral("network-wireless-available")},
+            {QStringLiteral("net-wifi-off"), QStringLiteral("network-wireless-disconnected")}, {QStringLiteral("notify-empty"), QStringLiteral("notifications")},
+            {QStringLiteral("notify-new"), QStringLiteral("notifications")}, {QStringLiteral("volume-none"), QStringLiteral("audio-volume-muted")},
+            {QStringLiteral("volume-mute"), QStringLiteral("audio-volume-muted")}, {QStringLiteral("volume-0"), QStringLiteral("audio-volume-low")},
+            {QStringLiteral("volume-1"), QStringLiteral("audio-volume-low")}, {QStringLiteral("volume-2"), QStringLiteral("audio-volume-medium")},
+            {QStringLiteral("volume-3"), QStringLiteral("audio-volume-high")},
+        };
+        static const char *const strength[] = {"none", "weak", "ok", "good", "excellent"};
+        const QString icon = name.startsWith(u"net-wifi-") && name.back().isDigit()
+            ? QStringLiteral("network-wireless-signal-") + QLatin1StringView(strength[qBound(0, name.back().digitValue(), 4)]) : names.value(name);
+        QImage i = QIcon::fromTheme(icon).pixmap(QSize(want, want), 1.0).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (i.isNull())
+            return {};
+        QPainter p(&i);
+        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        p.fillRect(i.rect(), Qt::white);
+        p.end();
+        pm = QPixmap::fromImage(i);
+    }
     if (pm.width() != want)
         pm = pm.scaled(want, want, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     pm.setDevicePixelRatio(dpr);

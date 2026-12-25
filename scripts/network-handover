@@ -1,0 +1,68 @@
+#!/bin/sh
+# Hands network cards from Debian's basic setup (/etc/network/interfaces) to NetworkManager, which the
+# network popup needs. Puts everything back if a card does not come up again.
+#
+#   network-handover CARD...
+#
+# Runs as root and detached from the terminal, because a remote connection stalls for a few seconds.
+set -u
+file=/etc/network/interfaces
+backup=$file.before-labw10
+profiles=/etc/NetworkManager/system-connections
+
+say() { echo "$*"; logger -t labw10-network -- "$*"; }
+
+[ -e "$backup" ] || cp -a "$file" "$backup"
+
+n=0
+for card; do
+	n=$((n + 1))
+	name=Network; [ $n -eq 1 ] || name="Network $n"
+	ifdown "$card" 2>/dev/null
+	# Keep the identity that the DHCP server knows, so that the computer keeps its address.
+	id=
+	if [ -s /var/lib/dhcpcd/duid ]; then
+		id="dhcp-client-id=ff:$(cut -d: -f3-6 "/sys/class/net/$card/address"):$(cat /var/lib/dhcpcd/duid)"
+	fi
+	umask 077
+	cat > "$profiles/labw10-$card.nmconnection" <<P
+[connection]
+id=$name
+uuid=$(cat /proc/sys/kernel/random/uuid)
+type=ethernet
+interface-name=$card
+
+[ipv4]
+method=auto
+$id
+
+[ipv6]
+method=auto
+P
+	# comment out this card's lines, including the indented ones that belong to its iface line
+	awk -v card="$card" '
+		/^[ \t]*(auto|allow-hotplug)[ \t]/ { mine = 0; if ($2 == card && NF == 2) { print "# labw10: " $0; next } }
+		/^[ \t]*iface[ \t]/ { mine = ($2 == card) }
+		/^[ \t]*(mapping|source|source-directory)[ \t]/ { mine = 0 }
+		mine && !/^[ \t]*(#|$)/ { print "# labw10: " $0; next }
+		{ print }' "$file" > "$file.new" && cat "$file.new" > "$file"
+	rm -f "$file.new"
+done
+chmod 644 "$file"
+systemctl enable NetworkManager >/dev/null 2>&1
+systemctl restart NetworkManager
+
+left=45
+while [ $left -gt 0 ]; do
+	up=0
+	for card; do case $(nmcli -g GENERAL.STATE device show "$card" 2>/dev/null) in 100*) up=$((up + 1)) ;; esac; done
+	[ $up -eq $# ] && { say "NetworkManager now runs: $*"; exit 0; }
+	left=$((left - 1)); sleep 1
+done
+
+say "NetworkManager could not bring up $*. Going back to the old setup."
+cp -a "$backup" "$file"
+for card; do rm -f "$profiles/labw10-$card.nmconnection"; done
+systemctl restart NetworkManager
+for card; do ifup "$card"; done
+exit 1

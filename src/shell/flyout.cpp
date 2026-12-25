@@ -34,7 +34,9 @@ void Flyout::place()
     m_content->adjustSize();
     QSize s = m_content->size().boundedTo(size());
     m_content->resize(s);
-    const QPoint end(m_corner == BottomLeft ? 0 : width() - s.width(), height() - s.height());
+    const int right = width() - s.width();
+    const int x = m_corner == BottomLeft ? 0 : m_corner == BottomRight ? right : qBound(0, m_anchor - s.width() / 2, qMax(0, right));
+    const QPoint end(x, height() - s.height());
     if (m_slide->state() == QAbstractAnimation::Running)
         m_slide->setEndValue(end);
     else
@@ -50,7 +52,7 @@ void Flyout::open(QScreen *screen)
     if (screen) {
         setScreen(screen);
         windowHandle()->setScreen(screen);
-        resize(screen->size() - QSize(0, Look::barHeight));
+        setGeometry(QRect(screen->geometry().topLeft(), screen->size() - QSize(0, Look::barHeight)));
     }
     m_slide->stop();
     place();

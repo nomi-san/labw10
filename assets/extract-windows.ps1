@@ -22,7 +22,7 @@ $S = "$env:windir\System32"; $R = "$env:windir\SystemResources"
 
 # Since Windows 10 1903 most icons are in the .mun files. The DLL is the fallback for older builds.
 $files = [ordered]@{}
-foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe') {
+foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe', 'themecpl.dll', 'display.dll') {
 	$files[$n] = if (Test-Path "$R\$n.mun") { "$R\$n.mun" } else { "$S\$n" }
 }
 $files['explorer.exe'] = "$env:windir\explorer.exe"
@@ -95,4 +95,9 @@ foreach ($k in $names.Keys) {
 
 $wall = "$env:windir\Web\4K\Wallpaper\Windows\img0_3840x2160.jpg", "$env:windir\Web\Wallpaper\Windows\img0.jpg" | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($wall) { Copy-Item $wall "$Out\wallpaper.jpg" -Force; "wallpaper            $(Split-Path $wall -Leaf)" }
+# The picture that Windows Search shows in the search box today, if it has one cached
+Remove-Item "$Out\search-highlight.svg" -ErrorAction SilentlyContinue
+$pic = Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_cw5n1h2txyewy\AC\INetCache" -Recurse -Filter *.svg -Force -ErrorAction SilentlyContinue |
+	Sort-Object LastWriteTime -Descending | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 1) -match 'viewBox="0 0 240 120"' } | Select-Object -First 1
+if ($pic) { Copy-Item -LiteralPath $pic.FullName "$Out\search-highlight.svg"; "search picture       $([math]::Round($pic.Length / 1KB)) KB" }
 "done: $Out"

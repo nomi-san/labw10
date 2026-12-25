@@ -7,6 +7,7 @@
 #include "shell.h"
 #include "tasklist.h"
 #include "toplevels.h"
+#include "tray.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -15,6 +16,7 @@
 #include <QPainterPath>
 #include <QScreen>
 #include <QSettings>
+#include <QSvgRenderer>
 #include <QWindow>
 
 BarButton::BarButton(int width, QWidget *parent) : QWidget(parent) { setFixedSize(width, Look::barHeight); }
@@ -77,6 +79,19 @@ protected:
 
 class SearchBox : public QWidget
 {
+    // The "search highlights" picture, if there is one. taskbar/searchPicture can name another SVG file or be off.
+    QSvgRenderer &picture()
+    {
+        const QString want = Labw10::settings().value(QStringLiteral("taskbar/searchPicture"), Labw10::dataPath(QStringLiteral("search-highlight.svg"))).toString();
+        if (want != m_file) {
+            m_file = want;
+            m_picture.load(QFile::exists(want) ? want : QString());
+        }
+        return m_picture;
+    }
+    QString m_file;
+    QSvgRenderer m_picture;
+
 public:
     explicit SearchBox(QWidget *parent) : QWidget(parent)
     {
@@ -89,15 +104,21 @@ protected:
     {
         QPainter p(this);
         const QString typed = Shell::instance()->searchText();
-        const bool open = Shell::instance()->isSearchOpen();
+        const bool open = Shell::instance()->isOpen(Shell::Search);
         p.fillRect(rect(), Look::searchBox);
         p.fillRect(0, 0, width(), 1, open ? Labw10::accent() : Look::searchLine);
         p.fillRect(0, height() - 1, width(), 1, open ? Labw10::accent() : Look::searchLine);
-        p.drawPixmap(12, 12, Labw10::symbol(QStringLiteral("search"), 16, Look::searchText, devicePixelRatioF()));
+        // today's picture at the right end, until something is typed
+        if (!open && typed.isEmpty() && picture().isValid()) {
+            p.setClipRect(0, 1, width(), height() - 2);
+            picture().render(&p, QRectF(width() - 80, 0, 80, 40));
+            p.setClipping(false);
+        }
+        p.drawPixmap(12, 12, Labw10::symbol(QStringLiteral("search"), 16, Qt::black, devicePixelRatioF()));
         QFont f = Labw10::uiFont();
         f.setPixelSize(15);
         p.setFont(f);
-        p.setPen(typed.isEmpty() ? QColor(0x5c, 0x5c, 0x5c) : Look::searchText);
+        p.setPen(Look::searchText);
         const QRect r(40, 0, width() - 52, height() - 1);
         const QString shown = typed.isEmpty() ? tr("Type here to search") : p.fontMetrics().elidedText(typed, Qt::ElideLeft, r.width());
         p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, shown);
@@ -107,7 +128,7 @@ protected:
     void mousePressEvent(QMouseEvent *e) override
     {
         if (e->button() == Qt::LeftButton)
-            Shell::instance()->toggleSearch(screen());
+            Shell::instance()->toggle(Shell::Search, screen());
         else
             e->ignore();
     }
@@ -198,17 +219,21 @@ Taskbar::Taskbar(QScreen *screen)
     Look::panel(this, QStringLiteral("labw10-taskbar"), W::LayerTop, W::Anchors(W::AnchorBottom | W::AnchorLeft | W::AnchorRight), Look::barHeight);
     windowHandle()->setScreen(screen);
 
+    auto *tray = new TrayArea(this);
+    m_tray = tray;
+    connect(tray, &TrayArea::resized, this, &Taskbar::place);
+
     Shell *shell = Shell::instance();
-    connect(m_start, &BarButton::clicked, this, [=, this] { shell->toggleStart(m_screen); });
-    connect(m_clock, &BarButton::clicked, this, [=, this] { shell->toggleCalendar(m_screen); });
-    connect(m_action, &BarButton::clicked, this, [=, this] { shell->toggleNotifications(m_screen); });
+    connect(m_start, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::Start, m_screen); });
+    connect(m_clock, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::CalendarInfo, m_screen); });
+    connect(m_action, &BarButton::clicked, this, [=, this] { shell->toggle(Shell::NotificationList, m_screen); });
     connect(m_peek, &BarButton::clicked, this, [] { Flyout::dismissAll(); Toplevels::instance()->toggleShowDesktop(); });
     for (BarButton *b : {m_start, m_clock, m_action, m_peek})
         connect(b, &BarButton::menuRequested, this, &Taskbar::contextMenu);
     connect(shell, &Shell::openStateChanged, this, [=, this] {
-        m_start->setChecked(shell->isStartOpen());
-        m_clock->setChecked(shell->isCalendarOpen());
-        m_action->setChecked(shell->isNotificationsOpen());
+        m_start->setChecked(shell->isOpen(Shell::Start));
+        m_clock->setChecked(shell->isOpen(Shell::CalendarInfo));
+        m_action->setChecked(shell->isOpen(Shell::NotificationList));
         m_search->update();
     });
     connect(shell, &Shell::settingsChanged, this, &Taskbar::applySettings);

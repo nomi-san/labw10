@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=labw10
+Comment=Used when no Windows files were installed
+Inherits=DMZ-White,breeze,Adwaita,hicolor
+Directories=scalable/labw10
+
+[scalable/labw10]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Actions

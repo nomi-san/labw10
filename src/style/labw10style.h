@@ -11,6 +11,7 @@ public:
     QPalette standardPalette() const override;
     void polish(QPalette &pal) override;
     void polish(QApplication *app) override;
+    static void setUpApplication(); // font and icon theme
     using QWindowsVistaStyle::polish;
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override;
