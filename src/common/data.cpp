@@ -19,8 +19,8 @@ QString dataPath(const QString &name)
 
 QSettings &settings()
 {
-    static QSettings s(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                           + QStringLiteral("/labw10/labw10.conf"),
+    static QSettings s(qEnvironmentVariable("LABW10_SETTINGS",
+                                            QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/labw10/labw10.conf")),
                        QSettings::IniFormat);
     return s;
 }

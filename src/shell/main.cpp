@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "common/data.h"
+#include "loginshare.h"
 #include "shell.h"
 
 #include <QApplication>
@@ -7,6 +8,7 @@
 #include <QDBusMessage>
 #include <cstdio>
 #include <malloc.h>
+#include <string_view>
 
 static const auto service = QStringLiteral("org.labw10.Shell");
 
@@ -14,6 +16,10 @@ int main(int argc, char **argv)
 {
     if (argc > 1) { // send a command to the running shell
         QCoreApplication app(argc, argv);
+        if (std::string_view(argv[1]) == "share-login") { // the installer does this before the desktop has ever run
+            shareWithLogin();
+            return 0;
+        }
         QDBusMessage m = QDBusMessage::createMethodCall(service, QStringLiteral("/Shell"), service, QStringLiteral("Run"));
         m << QString::fromLocal8Bit(argv[1]);
         const QDBusMessage r = QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);

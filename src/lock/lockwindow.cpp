@@ -35,6 +35,8 @@ static constexpr qreal clockDark = 0.2, signInDark = 0.55;
 // The sign-in page, measured from the top of the round picture of the user
 static constexpr int faceSize = 192, middleTop = 286, boxTop = 294, capsTop = 338, boxWidth = 296, boxHeight = 36, cornerSize = 48;
 static constexpr qreal nameLine = 253.6;
+// The list of users at the lower left: where it starts, how high a row is, and the round pictures in it
+static constexpr int listLeft = 24, listBottom = 28, listTop = 36, rowHeight = 56, smallFace = 48;
 static constexpr int okWidth = 120, buttonHeight = 33, entryHeight = 40, questionWidth = 346;
 
 static QFont font(int pixels, int weight = QFont::Normal)
@@ -97,6 +99,9 @@ QList<int> LockWindow::items() const
             l << L::Choices + i;
     if (!m_lock->choices().isEmpty())
         l << L::Power;
+    if (m_lock->state() != L::Checking && m_lock->users().size() > 1)
+        for (int i = 0; i < usersShown(); ++i)
+            l << L::Users + firstUser() + i;
     if (m_lock->state() == L::Telling)
         l << L::Ok;
     if (m_lock->state() == L::Typing) {
@@ -106,6 +111,10 @@ QList<int> LockWindow::items() const
     }
     return l;
 }
+
+// With more users than there is room for, the list moves along with the selected one.
+int LockWindow::usersShown() const { return qBound(1, (height() - listTop - listBottom) / rowHeight, int(m_lock->users().size())); }
+int LockWindow::firstUser() const { return qBound(0, m_lock->user() - usersShown() / 2, int(m_lock->users().size()) - usersShown()); }
 
 QRectF LockWindow::rectOf(int item) const
 {
@@ -135,6 +144,13 @@ QRectF LockWindow::rectOf(int item) const
         return {r.right() - 13 - w, r.bottom() - 13 - buttonHeight, qreal(w), buttonHeight};
     }
     default:
+        if (item >= L::Users) {
+            qreal w = 0;
+            for (const User &u : m_lock->users())
+                w = qMax(w, widthOf(font(15), u.fullName));
+            const int row = item - L::Users - firstUser();
+            return {listLeft, qreal(height() - listBottom - rowHeight * (usersShown() - row)), qMin(qCeil(w) + 84.0, width() / 4 - 40.0), rowHeight};
+        }
         if (item >= L::Choices) {
             const QRectF r = rectOf(Menu);
             return {r.x() + 1, r.y() + 5 + entryHeight * (item - L::Choices), r.width() - 2, entryHeight};
@@ -241,6 +257,8 @@ void LockWindow::paintEvent(QPaintEvent *e)
         if (m_lock->isOpen()) {
             p.setOpacity(progress);
             paintUser(p);
+            if (m_lock->users().size() > 1)
+                paintUsers(p);
             paintMiddle(p);
             paintCorner(p);
         }
@@ -356,25 +374,62 @@ void LockWindow::paintClock(QPainter &p)
     p.setOpacity(1);
 }
 
-void LockWindow::paintUser(QPainter &p)
+// The round picture of a user, or a grey one with a symbol. kept is what was drawn for this user before.
+void LockWindow::paintFace(QPainter &p, const QRectF &circle, int user, QPixmap &kept)
 {
-    const qreal mid = width() / 2.0, dpr = devicePixelRatio();
-    const QRectF circle(mid - faceSize / 2.0, top(), faceSize, faceSize);
+    const qreal dpr = devicePixelRatio();
+    const QImage &face = m_lock->users()[user].face;
     p.setPen(Qt::NoPen);
-    if (!m_lock->face().isNull()) {
+    if (!face.isNull()) {
         p.save();
         p.translate(circle.topLeft());
-        p.setBrush(fitted(m_face, m_lock->face(), QSize(faceSize, faceSize) * dpr, dpr));
+        p.setBrush(fitted(kept, face, circle.size().toSize() * dpr, dpr));
         p.drawEllipse(QRectF(QPointF(), circle.size()));
         p.restore();
-    } else {
-        p.setBrush(QColor(0xdd, 0xdd, 0xdd, 0xb3));
-        p.drawEllipse(circle);
-        p.drawPixmap(QPointF(mid - 50, top() + 46), Labw10::symbol(QStringLiteral("user"), 100, QColor(0x40, 0x40, 0x40), dpr));
+        return;
     }
+    const qreal part = circle.width() / faceSize;
+    const int symbol = qRound(100 * part);
+    p.setBrush(QColor(0xdd, 0xdd, 0xdd, 0xb3));
+    p.drawEllipse(circle);
+    p.drawPixmap(QPointF(circle.center().x() - symbol / 2.0, circle.y() + 46 * part), Labw10::symbol(QStringLiteral("user"), symbol, QColor(0x40, 0x40, 0x40), dpr));
+}
+
+void LockWindow::paintUser(QPainter &p)
+{
+    const qreal mid = width() / 2.0;
+    if (std::exchange(m_faceOf, m_lock->user()) != m_lock->user())
+        m_face = {};
+    paintFace(p, QRectF(mid - faceSize / 2.0, top(), faceSize, faceSize), m_lock->user(), m_face);
     const QFont f = font(46, QFont::Light);
-    const QString name = QFontMetricsF(f).elidedText(m_lock->userName(), Qt::ElideRight, width() / 2.0);
+    const QString name = QFontMetricsF(f).elidedText(m_lock->users()[m_lock->user()].fullName, Qt::ElideRight, width() / 2.0);
     headline(p, f, mid, top() + nameLine, true, name);
+}
+
+// Everybody who can sign in, at the lower left. The selected one has the accent colour.
+void LockWindow::paintUsers(QPainter &p)
+{
+    const QFont f = font(15);
+    for (int i = firstUser(); i < firstUser() + usersShown(); ++i) {
+        const QRectF r = rectOf(L::Users + i);
+        const bool now = i == m_lock->user(), hot = m_hover == L::Users + i;
+        if (now) {
+            QColor c = Labw10::accent();
+            c.setAlphaF(hot ? 0.8 : 0.6);
+            p.fillRect(r, c);
+        } else if (hot) {
+            p.fillRect(r, white(m_down == L::Users + i ? 0x33 : 0x1a));
+        }
+        paintFace(p, QRectF(r.x() + 12, r.y() + 4, smallFace, smallFace), i, m_faces[i]);
+        p.setPen(Qt::white);
+        p.setFont(f);
+        p.drawText(QPointF(r.x() + 72, r.y() + 34.2), QFontMetricsF(f).elidedText(m_lock->users()[i].fullName, Qt::ElideRight, r.width() - 84 + 1));
+        if (now && m_lock->showsFocus() && m_lock->focus() == L::List) {
+            p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(r.adjusted(1, 1, -1, -1));
+        }
+    }
 }
 
 // The ring of dots that chase each other: for each dot, the angles at certain times and the curves between them

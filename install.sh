@@ -76,6 +76,7 @@ step_assets() {
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
+	sudo install -Dm644 -t "$s/labw10/login" "$HERE"/labwc/login/{rc.xml,menu.xml}
 	for v in 3.0 4.0; do
 		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v" "$HERE/gtk/gtk-$v"/*
 		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v/assets" "$HERE"/gtk/assets/*.svg
@@ -159,8 +160,13 @@ step_login() {
 	printf '[Desktop Entry]\nName=labw10\nComment=Windows 10 style desktop on labwc\nExec=%s/bin/labw10-session\nType=Application\n' "$PREFIX" |
 		sudo tee /usr/share/wayland-sessions/labw10.desktop >/dev/null
 	[ -e /etc/greetd/config.toml.before-labw10 ] || sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.before-labw10
+	# The login screen cannot look into home folders. Every user gets a folder here, and the shell copies a few settings into it.
+	getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ { print $1, $4 }' | while read -r name group; do
+		sudo install -d -o "$name" -g "$group" "/var/lib/labw10/login/$name" </dev/null
+	done
+	"$PREFIX/bin/labw10-shell" share-login
 	{
-		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "tuigreet --time --remember --asterisks --cmd %s/bin/labw10-session"\nuser = "_greetd"\n' "$PREFIX"
+		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "_greetd"\n' "$PREFIX"
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
 	sudo systemctl enable greetd >/dev/null 2>&1
@@ -180,6 +186,7 @@ step_uninstall() {
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
 	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
+	sudo rm -rf /var/lib/labw10 /var/lib/greetd/.local/state/labw10
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."
 }

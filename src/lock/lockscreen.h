@@ -4,6 +4,7 @@
 #include "networkstate.h"
 #include "secret.h"
 #include "sessionlock.h"
+#include "users.h"
 
 #include <QBitArray>
 #include <QElapsedTimer>
@@ -18,18 +19,20 @@ class QKeyEvent;
 class QProcess;
 
 // What the lock screen does. It has two pages, like Windows: the clock, and behind it the sign-in page with the password.
-// How they look is in LockWindow.
+// How they look is in LockWindow. It is also the login screen: then it signs one of the users in instead of unlocking.
 class LockScreen : public QObject
 {
     Q_OBJECT
 public:
     enum Result { Unlocked = 77, CannotLock, AlreadyLocked }; // exit codes. Any other one means that it crashed.
     enum State { Typing, Checking, Telling }; // the sign-in page shows the password box, the waiting ring or a message
-    // Everything on the sign-in page that reacts to the mouse. Choices + 1 is the second entry of the power menu, and so on.
-    enum Item { Nothing, Field, Eye, Submit, Ok, Power, Anyway, Choices };
+    // Everything on the sign-in page that reacts to the mouse or gets the focus. Choices + 1 is the second entry of the power menu,
+    // Users + 1 the second user in the list, and so on.
+    enum Item { Nothing, Field, Eye, Submit, Ok, Power, Anyway, List, Choices, Users = 100 };
     struct Choice { QString text, method, warning, anyway; };
 
-    explicit LockScreen(int ready); // a byte is written to this file as soon as the screen is locked
+    // A byte is written to the file ready as soon as the screen is locked.
+    LockScreen(int ready, bool login);
     ~LockScreen() override;
     bool start();
 
@@ -37,8 +40,8 @@ public:
     void moveTo(LockWindow *window);
     const QImage &picture() const { return m_picture; }
     bool blurs() const { return m_blurs; } // the picture on the sign-in page
-    const QImage &face() const { return m_face; } // the user's own picture, if there is one
-    QString userName() const { return m_userName; }
+    const QList<User> &users() const { return m_users; } // more than one only on the login screen
+    int user() const { return m_user; } // the one whose password is asked for
     const NetworkState &network() const { return m_network; }
 
     bool isOpen() const { return m_open; }
@@ -84,15 +87,20 @@ private:
     void choose(int index, bool confirmed);
     void nextFocus(int step);
     void setLockedHint(bool locked);
+    void selectUser(int index);
+    void signedIn();
 
+    const bool m_login;
+    QList<User> m_users;
+    int m_user = 0;
     SessionLock m_session;
     NetworkState m_network;
     CapsLock m_caps;
     Secret m_secret;
     QHash<QScreen *, LockWindow *> m_windows;
     LockWindow *m_main = nullptr;
-    QImage m_picture, m_face;
-    QString m_userName, m_message;
+    QImage m_picture;
+    QString m_message;
     QVariantAnimation m_move, m_clock;
     QTimer m_minute, m_idle, m_blink, m_frame;
     QElapsedTimer m_waiting;
@@ -102,5 +110,5 @@ private:
     State m_state = Typing;
     Item m_focus = Field;
     int m_choice = -1, m_question = -1, m_ready;
-    bool m_blurs = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
+    bool m_othersHere = true, m_blurs = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
 };

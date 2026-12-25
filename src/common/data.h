@@ -13,7 +13,7 @@ namespace Labw10 {
 // Folder with the theme images, symbols and wallpaper. LABW10_DATA overrides it, for tests.
 QString dataPath(const QString &name = {});
 
-// ~/.config/labw10/labw10.conf
+// ~/.config/labw10/labw10.conf. LABW10_SETTINGS overrides it, for the login screen and for tests.
 QSettings &settings();
 
 // Windows' default blue unless the user picked another accent colour.

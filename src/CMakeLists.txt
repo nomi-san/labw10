@@ -9,7 +9,7 @@ include(GNUInstallDirs)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 
-add_library(common STATIC common/data.cpp common/data.h)
+add_library(common STATIC common/data.cpp common/data.h common/login.h common/screens.cpp common/screens.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)

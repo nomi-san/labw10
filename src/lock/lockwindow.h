@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QHash>
 #include <QPixmap>
 #include <QRasterWindow>
 
@@ -29,9 +30,13 @@ private:
     QList<int> items() const;
     QRectF rectOf(int item) const;
     int itemAt(const QPointF &p) const;
+    int usersShown() const;
+    int firstUser() const;
     void paintPicture(QPainter &p, qreal progress);
     void paintClock(QPainter &p);
     void paintUser(QPainter &p);
+    void paintFace(QPainter &p, const QRectF &circle, int user, QPixmap &kept);
+    void paintUsers(QPainter &p);
     void paintMiddle(QPainter &p);
     void paintCorner(QPainter &p);
     void paintNetwork(QPainter &p, const QPointF &at, int size);
@@ -41,5 +46,6 @@ private:
     void prepareBlur();
 
     QPixmap m_still, m_blurred, m_face; // the picture for the clock page and for the sign-in page, and the one of the user
-    int m_hover = 0, m_down = 0;
+    QHash<int, QPixmap> m_faces; // small ones for the list of users
+    int m_hover = 0, m_down = 0, m_faceOf = -1;
 };

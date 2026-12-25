@@ -13,6 +13,7 @@ add_executable(labw10-shell
 	calendar.cpp calendar.h
 	desktop.cpp desktop.h
 	flyout.cpp flyout.h
+	loginshare.cpp loginshare.h
 	look.cpp look.h
 	network.cpp network.h
 	notifications.cpp notifications.h

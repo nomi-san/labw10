@@ -3,8 +3,11 @@
 //   a guard, which starts the lock screen again if it crashes, and swaylock if it keeps crashing
 //   labw10-lock --screen <file descriptor>, the lock screen itself
 //   labw10-lock --check, which asks PAM about one password and ends
+// labw10-lock --login is the login screen. labw10-session starts it for greetd, in a labwc of its own.
+//   labw10-lock --sign-in <user>, which signs a user in with greetd and ends
 #include "check.h"
 #include "common/data.h"
+#include "greetd.h"
 #include "lockscreen.h"
 
 #include <QGuiApplication>
@@ -21,7 +24,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static int showScreen(int argc, char **argv)
+static int showScreen(int argc, char **argv, bool login)
 {
     qputenv("QT_QPA_PLATFORM", "wayland");
     QGuiApplication app(argc, argv);
@@ -29,7 +32,7 @@ static int showScreen(int argc, char **argv)
     QGuiApplication::setQuitOnLastWindowClosed(false);
     QIcon::setThemeName(QStringLiteral("labw10"));
     Labw10::setGreyText(true);
-    LockScreen screen(argc > 2 ? std::atoi(argv[2]) : -1);
+    LockScreen screen(argc > 2 ? std::atoi(argv[2]) : -1, login);
     if (screen.start())
         return app.exec();
     std::fprintf(stderr, "labw10-lock: the screen can only be locked inside labwc or another desktop with ext-session-lock-v1\n");
@@ -92,5 +95,7 @@ int main(int argc, char **argv)
     if (mode.empty())
         return guard();
     prctl(PR_SET_DUMPABLE, 0); // other programs of the user cannot read the password from this one's memory
-    return mode == "--check" ? checkPassword() : mode == "--screen" ? showScreen(argc, argv) : 2;
+    if (mode == "--sign-in" && argc > 2)
+        return signIn(argv[2]);
+    return mode == "--check" ? checkPassword() : mode == "--screen" || mode == "--login" ? showScreen(argc, argv, mode == "--login") : 2;
 }

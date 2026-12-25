@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- labwc behind the login screen. Only that screen is visible here, and nothing else can be started. -->
+<labwc_config>
+  <theme>
+    <name>labw10</name>
+  </theme>
+  <!-- Without any entry, labwc adds its usual keys and mouse actions, such as a key for a terminal. No keyboard has F35. -->
+  <keyboard>
+    <keybind key="F35"><action name="None"/></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Root">
+      <mousebind button="Left" action="Press"><action name="None"/></mousebind>
+    </context>
+  </mouse>
+</labwc_config>

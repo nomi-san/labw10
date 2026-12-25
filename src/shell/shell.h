@@ -51,7 +51,6 @@ private:
     void removeScreen(QScreen *s);
     void pickMain();
     void applyFont();
-    void applyScreen(const QString &name);
     void createPopups();
 
     struct Desk { Taskbar *bar; Wallpaper *wallpaper; Watermark *watermark; };
@@ -59,6 +58,5 @@ private:
     QScreen *m_main = nullptr;
     Flyout *m_popups[PopupCount] = {};
     QString m_searchText, m_font;
-    QHash<QString, QString> m_screenSettings; // as they were last applied
     int m_unread = 0;
 };

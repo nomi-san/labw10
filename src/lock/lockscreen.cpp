@@ -3,24 +3,28 @@
 #include "check.h"
 #include "common/battery.h"
 #include "common/data.h"
+#include "common/login.h"
+#include "common/screens.h"
 #include "lockwindow.h"
 
 #include <QCoreApplication>
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
-#include <QImageReader>
 #include <QKeyEvent>
 #include <QProcess>
 #include <QScreen>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTime>
 #include <fcntl.h>
-#include <pwd.h>
 #include <unistd.h>
 
 static const auto login = QStringLiteral("org.freedesktop.login1");
@@ -38,20 +42,24 @@ static QImage loadPicture()
     QString file = Labw10::settings().value(QStringLiteral("lock/wallpaper")).toString();
     if (file.startsWith(u"~/"))
         file.replace(0, 1, QDir::homePath());
-    QImageReader r(file.isEmpty() ? Labw10::dataPath(QStringLiteral("lockscreen.jpg")) : file);
-    r.setAutoTransform(true);
-    return r.read();
+    return readPicture(file.isEmpty() ? Labw10::dataPath(QStringLiteral("lockscreen.jpg")) : file);
 }
 
-LockScreen::LockScreen(int ready) : m_ready(ready)
+// Who signed in last, for the next time the login screen comes
+static QString lastUserFile() { return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/last-user"); }
+
+LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? User::all() : QList<User>{User::current()}), m_ready(ready)
 {
-    const passwd *user = getpwuid(getuid());
-    m_userName = user ? QString::fromLocal8Bit(user->pw_gecos).section(u',', 0, 0) : QString();
-    if (m_userName.isEmpty() && user)
-        m_userName = QString::fromLocal8Bit(user->pw_name);
-    for (const QString &f : {QDir::homePath() + QStringLiteral("/.face"), QStringLiteral("/var/lib/AccountsService/icons/") + (user ? QString::fromLocal8Bit(user->pw_name) : QString())})
-        if (m_face.isNull())
-            m_face = QImageReader(f).read();
+    if (m_login) { // look like the desktop of the user who was here last
+        QFile f(lastUserFile());
+        const QString last = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        for (int i = 0; i < m_users.size(); ++i)
+            if (m_users[i].name == last)
+                m_user = i;
+        const QString settings = m_users.isEmpty() ? QString() : Labw10::loginFolder(m_users[m_user].name) + QStringLiteral("/labw10.conf");
+        if (QFileInfo(settings).isFile())
+            qputenv("LABW10_SETTINGS", QFile::encodeName(settings));
+    }
 
     for (QVariantAnimation *a : {&m_move, &m_clock}) {
         a->setStartValue(0.0);
@@ -83,6 +91,8 @@ LockScreen::~LockScreen() { qDeleteAll(m_windows); }
 
 bool LockScreen::start()
 {
+    if (m_users.isEmpty())
+        return false;
     m_blurs = Labw10::settings().value(QStringLiteral("lock/blur"), true).toBool();
     m_picture = loadPicture(); // before locking, so that the screen does not turn black in between
     connect(&m_session, &SessionLock::refused, this, [] { QCoreApplication::exit(AlreadyLocked); });
@@ -98,6 +108,8 @@ bool LockScreen::start()
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &LockScreen::removeScreen);
     m_minute.start(0);
     m_clock.start();
+    if (m_login)
+        return true;
 
     QDBusConnection bus = QDBusConnection::systemBus();
     bus.connect(login, QStringLiteral("/org/freedesktop/login1"), manager, QStringLiteral("PrepareForSleep"), this, SLOT(prepareForSleep(bool)));
@@ -125,6 +137,8 @@ void LockScreen::painted()
 
 void LockScreen::setLockedHint(bool locked)
 {
+    if (m_login)
+        return;
     QDBusMessage m = QDBusMessage::createMethodCall(login, QStringLiteral("/org/freedesktop/login1/session/auto"), session, QStringLiteral("SetLockedHint"));
     m << locked;
     if (locked)
@@ -135,7 +149,7 @@ void LockScreen::setLockedHint(bool locked)
 
 void LockScreen::unlock()
 {
-    if (!m_session.isLocked()) // ending now would leave a covered screen without a lock screen
+    if (!m_session.isLocked() || m_login) // ending now would leave a covered screen without a lock screen
         return;
     m_session.unlock();
     setLockedHint(false);
@@ -156,6 +170,8 @@ void LockScreen::addScreen(QScreen *screen)
 {
     if (screen->geometry().isEmpty() || screen->name().isEmpty()) // Qt's stand-in while no screen is connected
         return;
+    if (m_login) // the desktop does this for the lock screen
+        Labw10::setUpScreen(screen->name(), true);
     auto *w = new LockWindow(this);
     m_windows.insert(screen, w);
     m_session.cover(w, screen);
@@ -268,6 +284,8 @@ void LockScreen::insert(const QString &text)
 void LockScreen::nextFocus(int step)
 {
     QList<Item> order = m_state == Typing ? QList<Item>{Field, Submit} : m_state == Telling ? QList<Item>{Ok} : QList<Item>();
+    if (m_users.size() > 1 && !order.isEmpty())
+        order << List;
     if (!m_choices.isEmpty())
         order << Power;
     if (order.isEmpty())
@@ -310,7 +328,11 @@ void LockScreen::key(QKeyEvent *e)
         }
         return;
     }
-    if (k == Qt::Key_Escape) {
+    if (m_focus == List && (k == Qt::Key_Up || k == Qt::Key_Down)) {
+        selectUser(qBound(0, m_user + (k == Qt::Key_Down ? 1 : -1), int(m_users.size()) - 1));
+        m_focus = List;
+        updateAll();
+    } else if (k == Qt::Key_Escape) {
         m_state == Checking ? cancel() : close();
     } else if (k == Qt::Key_Tab || k == Qt::Key_Backtab) {
         nextFocus(k == Qt::Key_Tab ? 1 : -1);
@@ -333,7 +355,7 @@ void LockScreen::key(QKeyEvent *e)
 
 void LockScreen::activate(int item)
 {
-    if (item != Power && item != Anyway && item < Choices)
+    if (item != Power && item != Anyway && (item < Choices || item >= Users))
         dismissMenu();
     switch (item) {
     case Nothing: break;
@@ -341,13 +363,14 @@ void LockScreen::activate(int item)
     case Eye: break;
     case Submit: submit(); break;
     case Ok: cancel(); break;
+    case List: m_focus = Field; break;
     case Power:
         m_question = -1;
         m_menu = !m_menu;
         m_choice = m_menu && m_byKeyboard ? 0 : -1;
         break;
     case Anyway: choose(m_question, true); break;
-    default: choose(item - Choices, false); break;
+    default: item >= Users ? selectUser(item - Users) : choose(item - Choices, false); break;
     }
     updateAll();
 }
@@ -387,7 +410,7 @@ void LockScreen::submit()
             tell(tr("The password cannot be checked: %1").arg(p->errorString()));
         }
     });
-    p->start(QStringLiteral("/proc/self/exe"), {QStringLiteral("--check")});
+    p->start(QStringLiteral("/proc/self/exe"), m_login ? QStringList{QStringLiteral("--sign-in"), m_users[m_user].name} : QStringList{QStringLiteral("--check")});
     ::close(pipe[0]);
 }
 
@@ -395,8 +418,31 @@ void LockScreen::checked(bool right)
 {
     m_check.clear();
     if (right)
-        return unlock();
+        return m_login ? signedIn() : unlock();
     tell(m_message.isEmpty() ? tr("The password is incorrect. Try again.") : m_message);
+}
+
+// The desktop starts as soon as this program and labwc have ended. labw10-session looks for the file in the runtime folder, to
+// tell this from a login screen that did not work.
+void LockScreen::signedIn()
+{
+    for (const QString &name : {lastUserFile(), qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-signed-in")}) {
+        QDir().mkpath(name.section(u'/', 0, -2));
+        QFile f(name);
+        if (f.open(QIODevice::WriteOnly))
+            f.write(m_users[m_user].name.toUtf8());
+    }
+    QCoreApplication::exit(0);
+}
+
+void LockScreen::selectUser(int index)
+{
+    if (index < 0 || index >= m_users.size() || m_state == Checking)
+        return;
+    if (std::exchange(m_user, index) != index)
+        m_secret.clear();
+    m_selected = false;
+    cancel();
 }
 
 // ------------------------------------------------------------------------------------------------- the power menu
@@ -413,6 +459,28 @@ void LockScreen::dismissMenu()
 // Only what this user may do without another password gets into the menu.
 void LockScreen::askForChoices()
 {
+    if (m_login) { // is somebody else still signed in, at this computer or over the network?
+        auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(ask(QStringLiteral("ListSessionsEx"))), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+            w->deleteLater();
+            m_othersHere = w->isError();
+            if (w->isError())
+                return;
+            const auto list = w->reply().arguments().value(0).value<QDBusArgument>();
+            for (list.beginArray(); !list.atEnd();) {
+                QString id, name, seat, kind, terminal;
+                uint uid, process;
+                bool idle;
+                qulonglong since;
+                QDBusObjectPath path;
+                list.beginStructure();
+                list >> id >> uid >> name >> seat >> process >> kind >> terminal >> idle >> since >> path;
+                list.endStructure();
+                m_othersHere |= kind.startsWith(u"user");
+            }
+            list.endArray();
+        });
+    }
     static const Choice all[] = {
         {tr("Sleep"), QStringLiteral("Suspend"), {}, {}},
         {tr("Shut down"), QStringLiteral("PowerOff"), tr("Someone else is still using this PC. If you shut down now, they could lose unsaved work."), tr("Shut down anyway")},
@@ -441,7 +509,7 @@ void LockScreen::choose(int index, bool confirmed)
         return;
     const Choice c = m_choices[index];
     dismissMenu();
-    if (!c.warning.isEmpty() && !confirmed) {
+    if (!c.warning.isEmpty() && !confirmed && m_othersHere) {
         m_question = index;
         return;
     }

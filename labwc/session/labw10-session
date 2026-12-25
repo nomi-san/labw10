@@ -1,7 +1,42 @@
 #!/bin/sh
 # Starts the labw10 desktop. The login screen runs this.
+# "labw10-session --login" shows the login screen. greetd runs that when the computer starts and after signing out.
 # "labw10-session --reload" makes the running labwc read its settings again, for example after the font was changed.
 prefix=/opt/labw10
+
+# What the desktop and the login screen both need
+prepare() {
+	printf '\033[?25l' # no blinking cursor on the empty screen until labwc draws
+	export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+	export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+	export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
+	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
+	export PATH="$prefix/bin:$PATH"
+	if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
+		# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
+		[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
+		# Without this, the desktop can stand still for good in rare cases.
+		labw10-vmware-wake &
+	fi
+}
+
+if [ "$1" = --login ]; then
+	prepare
+	export XDG_SESSION_TYPE=wayland LANG="${LANG:-C.UTF-8}"
+	signed_in=$XDG_RUNTIME_DIR/labw10-signed-in # labw10-lock makes this file
+	trap 'stop=yes; kill "$labwc"' TERM HUP
+	for try in 1 2; do
+		rm -f "$signed_in"
+		systemd-cat -t labw10-login /opt/labwc/bin/labwc -C "$prefix/share/labw10/login" -S 'labw10-lock --login' &
+		labwc=$!
+		wait "$labwc"
+		wait "$labwc" 2>/dev/null # again, because a signal ends the first one early
+		[ ! -e "$signed_in" ] && [ -z "$stop" ] || exit 0
+	done
+	# It does not work on this computer, so take a login with text.
+	exec tuigreet --time --remember --asterisks --cmd "$prefix/bin/labw10-session"
+fi
+
 settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
 # Your own copy of the window manager settings wins over the shipped one.
 config=$settings/labwc
@@ -31,15 +66,5 @@ old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$ol
 [ -n "$GTK_THEME" ] || [ "$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)" != "'labw10'" ] || export GTK_THEME=labw10
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
 
-export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
-export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
-export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
-export PATH="$prefix/bin:$PATH"
-if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
-	# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
-	[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
-	# Without this, the desktop can stand still for good in rare cases.
-	labw10-vmware-wake &
-fi
+prepare
 exec /opt/labwc/bin/labwc -C "$config" "$@"
