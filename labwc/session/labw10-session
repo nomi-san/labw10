@@ -27,6 +27,8 @@ export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION
 # GTK programs ask for their font here. Their other settings for labw10 are in the file labw10.gschema.override.
 old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$old" != "'$font 9'" ] &&
 	gsettings set org.gnome.desktop.interface font-name "$font 9"
+# Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
+[ -n "$GTK_THEME" ] || [ "$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)" != "'labw10'" ] || export GTK_THEME=labw10
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
 
 export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -34,6 +36,8 @@ export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH
 export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
 export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
 export PATH="$prefix/bin:$PATH"
-# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
-[ -n "$WLR_RENDERER" ] || [ "$(systemd-detect-virt 2>/dev/null)" != vmware ] || export WLR_RENDERER=pixman
+if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
+	# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
+	[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
+fi
 exec /opt/labwc/bin/labwc -C "$config" "$@"

@@ -367,7 +367,7 @@ levelbar block.empty { background-color: #e6e6e6; }
 
 /* --- lists, tables, trees --------------------------------------------------------------------- */
 
-treeview.view { min-height: 17px; border-left-color: #d9d9d9; border-top-color: #d9d9d9; color: #000000; background-color: #ffffff; }
+treeview.view { min-height: 15px; border-left-color: #d9d9d9; border-top-color: #d9d9d9; color: #000000; background-color: #ffffff; }
 treeview.view:hover { background-color: #e5f3ff; }
 treeview.view:selected { color: #000000; background-color: #d9d9d9; }
 treeview.view:selected:focus, treeview.view:selected:hover, treeview.view:selected:active { background-color: #cce8ff; }
@@ -382,7 +382,7 @@ treeview.view.progressbar { border: 1px solid #bcbcbc; background-color: #06b025
 treeview.view.trough { background-color: #e6e6e6; }
 treeview.view acceleditor > label { background-color: #0078d7; }
 treeview.view header button {
-	min-height: 23px;
+	min-height: 25px;
 	margin: 0;
 	padding: 0 7px;
 	border: 0 solid #e5e5e5;

@@ -10,4 +10,5 @@ cursor-size=32
 font-name='Selawik 9'
 font-antialiasing='rgba'
 font-hinting='full'
+font-rendering='manual'
 overlay-scrolling=false

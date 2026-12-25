@@ -76,8 +76,10 @@ step_assets() {
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
-	sudo install -Dm644 -t "$s/themes/labw10/gtk-3.0" "$HERE"/gtk/{gtk.css,settings.ini}
-	sudo install -Dm644 -t "$s/themes/labw10/gtk-3.0/assets" "$HERE"/gtk/assets/*.svg
+	for v in 3.0 4.0; do
+		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v" "$HERE/gtk/gtk-$v"/*
+		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v/assets" "$HERE"/gtk/assets/*.svg
+	done
 	# Debian compiles this again whenever a package adds settings, so it also works for programs that are installed later
 	sudo install -Dm644 "$HERE/gtk/labw10.gschema.override" /usr/share/glib-2.0/schemas/90_labw10.gschema.override
 	[ ! -e /usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
