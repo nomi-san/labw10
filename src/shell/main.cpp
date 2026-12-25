@@ -6,6 +6,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <cstdio>
+#include <malloc.h>
 
 static const auto service = QStringLiteral("org.labw10.Shell");
 
@@ -29,6 +30,8 @@ int main(int argc, char **argv)
 
     // Otherwise Qt assumes that every panel is at the top left of its screen and opens menus in the wrong place.
     qputenv("QT_WAYLAND_DISABLE_FIXED_POSITIONS", "1");
+    // Large pictures go straight back to the system when they are no longer needed.
+    mallopt(M_MMAP_THRESHOLD, 512 * 1024);
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("labw10-shell"));
     QApplication::setQuitOnLastWindowClosed(false);

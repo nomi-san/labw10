@@ -21,6 +21,10 @@ Wallpaper::Wallpaper(QScreen *screen)
                            W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), -1);
     Q_UNUSED(ls)
     windowHandle()->setScreen(screen);
+    // The window itself still holds the painted wallpaper, and it is rarely painted again.
+    m_forget.setSingleShot(true);
+    m_forget.setInterval(5000);
+    connect(&m_forget, &QTimer::timeout, this, [this] { m_picture = {}; });
     reload();
 }
 
@@ -29,27 +33,31 @@ void Wallpaper::reload()
     QString file = Labw10::settings().value(QStringLiteral("wallpaper")).toString();
     if (file.startsWith(u"~/"))
         file.replace(0, 1, QDir::homePath());
-    m_image = QImage(file.isEmpty() ? Labw10::dataPath(QStringLiteral("wallpaper.jpg")) : file);
-    m_scaled = {};
+    m_file = file.isEmpty() ? Labw10::dataPath(QStringLiteral("wallpaper.jpg")) : file;
+    m_picture = {};
     update();
 }
 
-void Wallpaper::resizeEvent(QResizeEvent *) { m_scaled = {}; }
-
 void Wallpaper::paintEvent(QPaintEvent *)
 {
+    const QSize want = size() * devicePixelRatioF();
+    if (!m_file.isEmpty() && m_picture.size() != want) {
+        // Fill the screen and cut off what does not fit. The original is not kept, because a 4K picture takes 32 MB.
+        QImage i(m_file);
+        if (i.isNull()) {
+            m_file.clear(); // missing or broken: no further attempts until the settings change
+        } else {
+            i = i.scaled(want, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            m_picture = QPixmap::fromImage(i.copy(QRect(QPoint((i.width() - want.width()) / 2, (i.height() - want.height()) / 2), want)));
+            m_picture.setDevicePixelRatio(devicePixelRatioF());
+        }
+    }
     QPainter p(this);
-    if (m_image.isNull()) {
+    if (m_picture.isNull())
         p.fillRect(rect(), QColor(0x00, 0x4e, 0x8c)); // plain Windows blue
-        return;
-    }
-    if (m_scaled.isNull()) { // fill the screen and cut off what does not fit
-        const QSize want = size() * devicePixelRatioF();
-        QImage i = m_image.scaled(want, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        m_scaled = QPixmap::fromImage(i.copy(QRect(QPoint((i.width() - want.width()) / 2, (i.height() - want.height()) / 2), want)));
-        m_scaled.setDevicePixelRatio(devicePixelRatioF());
-    }
-    p.drawPixmap(0, 0, m_scaled);
+    else
+        p.drawPixmap(0, 0, m_picture);
+    m_forget.start();
 }
 
 Watermark::Watermark(QScreen *screen)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <QPixmap>
+#include <QTimer>
 #include <QWidget>
 
 // The wallpaper of one screen. Clicks go through it to labwc, which shows the desktop menu.
@@ -13,11 +14,11 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override;
-    void resizeEvent(QResizeEvent *) override;
 
 private:
-    QImage m_image;
-    QPixmap m_scaled;
+    QString m_file;
+    QPixmap m_picture; // in the size of the screen, only kept for a moment
+    QTimer m_forget;
 };
 
 // The "Activate Windows" joke. Shown on top of everything and ignores the mouse.

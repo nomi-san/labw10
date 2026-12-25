@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class QPropertyAnimation;
+class QTimer;
 
 // The window is transparent and covers the whole area above the taskbar, but only the popup itself takes
 // clicks. A click next to it goes to whatever is there. That also gets the keyboard, and so the popup closes.
@@ -38,6 +39,7 @@ protected:
 
 private:
     void focusMoved(QWindow *to);
+    void dropPictures();
 
     QWidget *m_content;
     Corner m_corner;
@@ -45,4 +47,5 @@ private:
     bool m_open = false, m_hadFocus = false;
     qint64 m_closedAt = 0;
     QPropertyAnimation *m_slide;
+    QTimer *m_drop;
 };

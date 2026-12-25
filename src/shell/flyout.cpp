@@ -2,12 +2,14 @@
 #include "flyout.h"
 #include "look.h"
 
+#include <QBackingStore>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPropertyAnimation>
 #include <QScreen>
+#include <QTimer>
 #include <QWindow>
 
 static QList<Flyout *> &flyouts()
@@ -17,7 +19,7 @@ static QList<Flyout *> &flyouts()
 }
 
 Flyout::Flyout(QWidget *content, Corner corner, const QString &scope)
-    : m_content(content), m_corner(corner), m_slide(new QPropertyAnimation(content, "pos", this))
+    : m_content(content), m_corner(corner), m_slide(new QPropertyAnimation(content, "pos", this)), m_drop(new QTimer(this))
 {
     setAttribute(Qt::WA_TranslucentBackground);
     content->setParent(this);
@@ -26,6 +28,9 @@ Flyout::Flyout(QWidget *content, Corner corner, const QString &scope)
                 W::KeyboardInteractivityOnDemand);
     m_slide->setDuration(160);
     m_slide->setEasingCurve(QEasingCurve::OutCubic);
+    m_drop->setSingleShot(true);
+    m_drop->setInterval(2000);
+    connect(m_drop, &QTimer::timeout, this, &Flyout::dropPictures);
     flyouts().append(this);
     connect(this, &QObject::destroyed, this, [this] { flyouts().removeOne(this); });
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &Flyout::focusMoved);
@@ -90,7 +95,19 @@ void Flyout::dismiss()
     m_closedAt = QDateTime::currentMSecsSinceEpoch();
     m_slide->stop();
     hide();
+    m_drop->start();
     Q_EMIT openChanged(false);
+}
+
+// Qt keeps two pictures of the window. They are as large as the screen, so give them back while the popup is closed.
+void Flyout::dropPictures()
+{
+    QBackingStore *pictures = backingStore();
+    if (m_open || !pictures)
+        return;
+    pictures->resize({1, 1});
+    pictures->beginPaint(QRect(0, 0, 1, 1)); // this is when Qt lets go of the old ones
+    pictures->endPaint();
 }
 
 void Flyout::toggle(QScreen *screen)
