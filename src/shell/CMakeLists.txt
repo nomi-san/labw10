@@ -27,7 +27,7 @@ add_executable(labw10-shell
 	main.cpp
 	apps.cpp apps.h
 	audio.cpp audio.h
-	battery.cpp battery.h
+	battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
 	desktop.cpp desktop.h
 	flyout.cpp flyout.h

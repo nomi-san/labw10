@@ -79,6 +79,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("volume-mute"), QStringLiteral("audio-volume-muted")}, {QStringLiteral("volume-0"), QStringLiteral("audio-volume-low")},
         {QStringLiteral("volume-1"), QStringLiteral("audio-volume-low")}, {QStringLiteral("volume-2"), QStringLiteral("audio-volume-medium")},
         {QStringLiteral("volume-3"), QStringLiteral("audio-volume-high")}, {QStringLiteral("wifi-4"), QStringLiteral("network-wireless-signal-excellent")},
+        {QStringLiteral("bluetooth"), QStringLiteral("network-bluetooth")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging

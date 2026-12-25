@@ -52,6 +52,7 @@ step_packages() {
 		lxqt-policykit file
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
+	! compgen -G "/sys/class/bluetooth/hci*" >/dev/null || pk+=(bluez)
 	sudo apt-get update
 	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pk[@]}"
 }

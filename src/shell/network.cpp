@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "network.h"
 #include "apps.h"
+#include "bluetooth.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"
@@ -114,7 +115,13 @@ QString Network::summary() const
 
 // -------------------------------------------------------------------------------------------------
 
-static constexpr int rowHeight = 60, openExtra = 52, askExtra = 92, footer = 76, tile = 88;
+// A cable has a taller row with a line below it. With Wi-Fi the popup always has the same height.
+static constexpr int cableHeight = 84, rowHeight = 54, statusExtra = 14, openExtra = 48, askExtra = 88, footer = 58, tileWidth = 85, tileHeight = 64, wifiHeight = 582;
+
+// y is where the list ends
+static QRect linkRect(int y) { return {12, y + 6, 260, 24}; }
+enum Tile { WifiTile, BluetoothTile };
+static QRect tileRect(int y, Tile t) { return {4 + t * (tileWidth + 4), y + footer, tileWidth, tileHeight}; }
 
 NetworkPanel::NetworkPanel() : m_password(new QLineEdit(this))
 {
@@ -128,6 +135,7 @@ NetworkPanel::NetworkPanel() : m_password(new QLineEdit(this))
                 return connectTo(r, m_password->text());
     });
     connect(Network::instance(), &Network::changed, this, &NetworkPanel::refresh);
+    connect(Bluetooth::instance(), &Bluetooth::changed, this, qOverload<>(&QWidget::update));
     refresh();
 }
 
@@ -218,13 +226,14 @@ static bool hasWifi()
 
 void NetworkPanel::place()
 {
-    int y = 8 - m_scroll;
+    const bool cable = !m_rows.isEmpty() && !m_rows.first().wifi;
+    int y = (cable ? 0 : 6) - m_scroll;
     bool ask = false;
     for (Row &r : m_rows) {
         const bool open = r.wifi && r.ssid == m_open;
-        r.rect = QRect(0, y, width(), rowHeight + (open ? (m_asking ? askExtra : openExtra) : 0));
+        r.rect = QRect(0, y, width(), !r.wifi ? cableHeight : rowHeight + (open ? statusExtra + (m_asking ? askExtra : openExtra) : r.connected || r.busy ? statusExtra : 0));
         if (open && m_asking) {
-            m_password->setGeometry(56, y + rowHeight - 2, width() - 72, 32);
+            m_password->setGeometry(48, y + rowHeight + statusExtra - 4, width() - 60, 32);
             ask = r.rect.top() >= 0;
         }
         y += r.rect.height();
@@ -237,8 +246,8 @@ void NetworkPanel::place()
     update();
 }
 
-int NetworkPanel::listHeight() const { return qBound(rowHeight + 16, m_total + 8, 520); }
-QSize NetworkPanel::sizeHint() const { return {360, listHeight() + footer + (hasWifi() ? tile + 12 : 0)}; }
+int NetworkPanel::listHeight() const { return hasWifi() ? wifiHeight - footer - tileHeight - 4 : qBound(cableHeight, m_total, 520); }
+QSize NetworkPanel::sizeHint() const { return {360, listHeight() + footer + tileHeight + 4}; }
 
 QRect NetworkPanel::button(const Row &r, int i) const { return {width() - 12 - (i + 1) * 130 - i * 4, r.rect.bottom() - 42, 130, 32}; }
 
@@ -248,8 +257,10 @@ void NetworkPanel::paintEvent(QPaintEvent *)
     p.fillRect(rect(), Look::flyout);
     const qreal dpr = devicePixelRatioF();
     QFont big = Labw10::uiFont(), small = Labw10::uiFont();
+    QFont name = big;
     big.setPixelSize(15);
-    small.setPixelSize(13);
+    name.setPixelSize(14);
+    small.setPixelSize(12);
 
     p.setClipRect(0, 0, width(), listHeight());
     if (!Network::available() || m_rows.isEmpty()) {
@@ -263,13 +274,26 @@ void NetworkPanel::paintEvent(QPaintEvent *)
             p.fillRect(r.rect, Labw10::accent().darker(150));
         else if (hover)
             p.fillRect(r.rect, Look::over(Look::flyout, 0x20));
-        p.drawPixmap(18, r.rect.y() + 18, Look::shellIcon(r.icon, 24, dpr));
-        p.setFont(big);
+        const int top = r.rect.y();
+        const bool status = !r.wifi || r.connected || r.busy || open; // other networks show only their name
+        if (!r.wifi) {
+            p.drawPixmap(11, top + 16, Look::shellIcon(r.icon, 28, dpr));
+        } else {
+            p.drawPixmap(12, top + (status ? 21 : 16), Look::shellIcon(r.icon, 24, dpr));
+            if (r.secure)
+                p.drawPixmap(11, top + (status ? 17 : 12), Labw10::symbol(QStringLiteral("lock"), 10, Qt::white, dpr));
+        }
+        const int left = r.wifi ? 48 : 50, space = width() - left - 12;
+        p.setFont(name);
         p.setPen(Qt::white);
-        Look::text(p, QRect(56, r.rect.y() + 9, width() - 68, 20), Qt::AlignLeft, p.fontMetrics().elidedText(r.name, Qt::ElideRight, width() - 68));
-        p.setFont(small);
-        p.setPen(QColor(0xc0, 0xc0, 0xc0));
-        Look::text(p, QRect(56, r.rect.y() + 30, width() - 68, 18), Qt::AlignLeft, open && !m_error.isEmpty() ? m_error : r.status);
+        Look::text(p, QRect(left, top + (!r.wifi ? 16 : status ? 12 : 16), space, 20), Qt::AlignLeft, p.fontMetrics().elidedText(r.name, Qt::ElideRight, space));
+        if (status) {
+            p.setFont(big);
+            p.setPen(QColor(0xa5, 0xa5, 0xa5));
+            Look::text(p, QRect(left, top + (!r.wifi ? 36 : 33), space, 21), Qt::AlignLeft, p.fontMetrics().elidedText(open && !m_error.isEmpty() ? m_error : r.status, Qt::ElideRight, space));
+        }
+        if (!r.wifi && &r != &m_rows.last())
+            p.fillRect(12, top + 78, width() - 24, 1, Look::flyoutLine);
         if (!open)
             continue;
         QStringList buttons;
@@ -282,10 +306,10 @@ void NetworkPanel::paintEvent(QPaintEvent *)
             p.fillRect(b, QColor(255, 255, 255, b.contains(m_mouse) ? 0x55 : 0x33));
             p.setPen(Qt::white);
             p.setFont(big);
-            Look::text(p, b.adjusted(0, -1, 0, -1), Qt::AlignHCenter, buttons[i]);
+            Look::text(p, b, Qt::AlignHCenter, buttons[i]);
         }
         if (!m_asking && !r.connected && !r.busy && r.saved.isEmpty()) {
-            const QRect box(56, r.rect.bottom() - 35, 18, 18);
+            const QRect box(48, r.rect.bottom() - 35, 18, 18);
             p.fillRect(box, m_auto ? Labw10::accent() : QColor(Qt::transparent));
             p.setPen(QPen(m_auto ? Labw10::accent() : QColor(0xc0, 0xc0, 0xc0), 2));
             p.drawRect(box.adjusted(1, 1, -1, -1));
@@ -293,27 +317,30 @@ void NetworkPanel::paintEvent(QPaintEvent *)
                 p.drawPixmap(box.x() + 3, box.y() + 3, Labw10::symbol(QStringLiteral("check"), 12, Qt::white, dpr));
             p.setPen(Qt::white);
             p.setFont(small);
-            Look::text(p, QRect(82, box.y() - 2, 130, 22), Qt::AlignLeft, tr("Connect automatically"));
+            Look::text(p, QRect(74, box.y() - 2, 130, 22), Qt::AlignLeft, tr("Connect automatically"));
         }
     }
     p.setClipping(false);
 
     const int y = listHeight();
-    const QRect link(16, y + 12, 260, 22);
+    const QRect link = linkRect(y);
     p.setFont(big);
     p.setPen(link.contains(m_mouse) ? Look::dim : Look::link);
     Look::text(p, link, Qt::AlignLeft, tr("Network settings"));
     p.setFont(small);
-    p.setPen(QColor(0xa8, 0xa8, 0xa8));
-    Look::text(p, QRect(16, y + 36, width() - 32, 20), Qt::AlignLeft, tr("Change settings, such as adding a connection."));
-    if (hasWifi()) {
-        const QRect t(4, y + footer, tile, tile);
-        const bool on = NM::isWirelessEnabled();
-        p.fillRect(t, on ? Labw10::accent() : t.contains(m_mouse) ? QColor(0x48, 0x48, 0x48) : QColor(0x33, 0x33, 0x33));
-        p.drawPixmap(t.x() + 8, t.y() + 10, Labw10::symbol(QStringLiteral("wifi-4"), 20, Qt::white, dpr));
-        p.setPen(Qt::white);
-        Look::text(p, QRect(t.x() + 8, t.bottom() - 22, t.width() - 8, 15), Qt::AlignLeft, on ? tr("Wi-Fi") : tr("Wi-Fi off"));
-    }
+    p.setPen(QColor(0xa5, 0xa5, 0xa5));
+    Look::text(p, QRect(12, y + 31, width() - 24, 15), Qt::AlignLeft, tr("Change settings, such as adding a connection."));
+    // Switches. They are blue when on, and pale when the computer has no such device.
+    const auto tile = [&](Tile which, const char *symbol, const QString &name, bool available, bool on) {
+        const QRect t = tileRect(y, which);
+        const QColor back = available && on ? Labw10::accent() : QColor(0x4c, 0x4c, 0x4c), ink = available ? QColor(Qt::white) : QColor(0x8c, 0x8c, 0x8c);
+        p.fillRect(t, available && t.contains(m_mouse) ? Look::over(back, 0x19) : back);
+        p.drawPixmap(t.x() + 4, t.y() + 8, Labw10::symbol(QLatin1StringView(symbol), 16, ink, dpr));
+        p.setPen(ink);
+        Look::text(p, QRect(t.x() + 4, t.y() + 45, t.width() - 8, 15), Qt::AlignLeft, name);
+    };
+    tile(WifiTile, "wifi-4", tr("Wi-Fi"), hasWifi(), NM::isWirelessEnabled());
+    tile(BluetoothTile, "bluetooth", tr("Bluetooth"), Bluetooth::instance()->available(), Bluetooth::instance()->enabled());
 }
 
 void NetworkPanel::deviceChanged(int state)
@@ -387,11 +414,13 @@ void NetworkPanel::mousePressEvent(QMouseEvent *e)
     const QPoint pos = e->position().toPoint();
     const int y = listHeight();
     if (pos.y() >= y) {
-        if (QRect(16, y + 12, 260, 22).contains(pos)) {
+        if (linkRect(y).contains(pos)) {
             Flyout::dismissAll();
             Apps::run(QStringLiteral("nmtui"), true);
-        } else if (hasWifi() && QRect(4, y + footer, tile, tile).contains(pos)) {
+        } else if (hasWifi() && tileRect(y, WifiTile).contains(pos)) {
             NM::setWirelessEnabled(!NM::isWirelessEnabled());
+        } else if (tileRect(y, BluetoothTile).contains(pos)) {
+            Bluetooth::instance()->setEnabled(!Bluetooth::instance()->enabled());
         }
         return;
     }
@@ -413,7 +442,7 @@ void NetworkPanel::mousePressEvent(QMouseEvent *e)
                 NM::deactivateConnection(r.active);
             else
                 return connectTo(r);
-        } else if (pos.y() > r.rect.y() + rowHeight && pos.x() < 215) {
+        } else if (pos.y() > r.rect.y() + rowHeight + statusExtra && pos.x() < 208) {
             m_auto = !m_auto;
         }
         return place();
@@ -424,6 +453,6 @@ void NetworkPanel::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPo
 
 void NetworkPanel::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_total + 8 - listHeight()));
+    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_total - listHeight()));
     place();
 }
