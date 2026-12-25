@@ -236,10 +236,13 @@ void Shell::toggle(Popup p, QScreen *screen, int anchorX)
 
 void Shell::startTyping(const QString &text)
 {
-    QScreen *screen = m_popups[Start]->screen();
-    m_popups[Start]->dismiss();
-    static_cast<SearchPanel *>(m_popups[Search]->content())->reset(text);
-    m_popups[Search]->open(screen);
+    auto *search = static_cast<SearchPanel *>(m_popups[Search]->content());
+    if (m_popups[Search]->isOpen()) { // it does not have the keyboard yet
+        search->append(text);
+        return;
+    }
+    search->reset(text);
+    m_popups[Search]->open(m_popups[Start]->screen());
 }
 
 void Shell::setSearchText(const QString &text)

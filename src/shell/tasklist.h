@@ -30,7 +30,7 @@ protected:
 private:
     void click();
     void jumpList();
-    bool m_hover = false, m_down = false;
+    bool m_hover = false, m_down = false, m_wasActive = false;
 };
 
 class TaskList : public QWidget

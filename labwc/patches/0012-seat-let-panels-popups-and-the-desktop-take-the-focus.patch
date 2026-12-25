@@ -1,0 +1,286 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 02:58:31 +0700
+Subject: [PATCH] seat: let panels, popups and the desktop take the focus
+
+A click on a panel or an open popup now deactivates the active view, as a
+click on the desktop does with the Unfocus action. The view becomes active
+again when the popup closes, and the next one does when the view itself is
+closed or minimized meanwhile.
+
+A click outside of a client's popup menu closes the menu and also acts on
+what is below. The window switcher starts at the first view when none is
+active.
+---
+ include/labwc.h        | 20 +++++++++++++++-----
+ src/cycle/cycle.c      | 18 ++++++++++--------
+ src/desktop.c          | 19 +++++++++++++++++++
+ src/input/cursor.c     | 31 ++++++++++++++++---------------
+ src/seat.c             | 29 +++++++++++++++++++++++++----
+ src/view-impl-common.c |  3 ++-
+ src/view.c             |  9 +++++++--
+ 7 files changed, 94 insertions(+), 35 deletions(-)
+
+diff --git a/include/labwc.h b/include/labwc.h
+index d8aae78..dbba50e 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -62,6 +62,12 @@ struct seat {
+ 	/* if set, views cannot receive focus */
+ 	struct wlr_layer_surface_v1 *focused_layer;
+ 
++	/*
++	 * The view that was active when a layer-shell client took the
++	 * keyboard-focus. It becomes active again when that client closes.
++	 */
++	struct view *last_active_view;
++
+ 	struct input_method_relay *input_method_relay;
+ 
+ 	/**
+@@ -224,11 +230,8 @@ struct server {
+ 	 * 'active_view' is generally the view with keyboard-focus, updated with
+ 	 * each "focus change". This view is drawn with "active" SSD coloring.
+ 	 *
+-	 * The exceptions are:
+-	 * - when a layer-shell client takes keyboard-focus in which case the
+-	 *   currently active view stays active
+-	 * - when keyboard focus is temporarily cleared for server-side
+-	 *   interactions like Move/Resize, window switcher and menus.
++	 * The exception is when keyboard focus is temporarily cleared for
++	 * server-side interactions like Move/Resize, window switcher and menus.
+ 	 *
+ 	 * Note that active_view is synced with foreign-toplevel clients.
+ 	 */
+@@ -393,6 +396,13 @@ void desktop_update_top_layer_visibility(void);
+  */
+ void desktop_focus_topmost_view(void);
+ 
++/**
++ * desktop_must_refocus() - whether the "next" view should get the focus now
++ * that @view is hidden. That is the case if @view was active, or had been
++ * until a panel was clicked.
++ */
++bool desktop_must_refocus(struct view *view);
++
+ void seat_init(void);
+ void seat_finish(void);
+ void seat_reconfigure(void);
+diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
+index c687ff4..2e0a7d4 100644
+--- a/src/cycle/cycle.c
++++ b/src/cycle/cycle.c
+@@ -167,15 +167,17 @@ cycle_begin(enum lab_cycle_dir direction,
+ 	}
+ 
+ 	struct view *active_view = server.active_view;
+-	if (active_view && active_view->cycle_link.next) {
+-		/* Select the active view if it's in the cycle list */
+-		server.cycle.selected_view = active_view;
+-	} else {
+-		/* Otherwise, select the first view in the cycle list */
+-		server.cycle.selected_view = get_first_view(&server.cycle.views);
++	bool has_active = active_view && active_view->cycle_link.next;
++	/* Start at the active view, or else at the first one in the list */
++	server.cycle.selected_view = has_active
++		? active_view : get_first_view(&server.cycle.views);
++	/*
++	 * Pre-select the next view in the given direction. With no active view,
++	 * the first one is already the one to go to.
++	 */
++	if (has_active || direction != LAB_CYCLE_DIR_FORWARD) {
++		server.cycle.selected_view = get_next_selected_view(direction);
+ 	}
+-	/* Pre-select the next view in the given direction */
+-	server.cycle.selected_view = get_next_selected_view(direction);
+ 
+ 	seat_focus_override_begin(&server.seat,
+ 		LAB_INPUT_STATE_CYCLE, LAB_CURSOR_DEFAULT);
+diff --git a/src/desktop.c b/src/desktop.c
+index 57ef9e3..a54805d 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -224,6 +224,25 @@ desktop_focus_topmost_view(void)
+ 	}
+ }
+ 
++bool
++desktop_must_refocus(struct view *view)
++{
++	struct seat *seat = &server.seat;
++	if (view == server.active_view) {
++		return true;
++	}
++	if (view != seat->last_active_view) {
++		return false;
++	}
++	if (seat->focused_layer && seat->focused_layer->current.layer
++			== ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY) {
++		/* A popup keeps the focus, and another view gets it later */
++		seat->last_active_view = desktop_topmost_focusable_view();
++		return false;
++	}
++	return true;
++}
++
+ void
+ desktop_focus_output(struct output *output)
+ {
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index a6fc638..0cb7554 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -1197,6 +1197,22 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ 		ssd_update_pressed_button(ctx.node);
+ 	}
+ 
++	/*
++	 * If we have an active popup grab (an open popup) we want to cancel
++	 * that grab whenever the user presses on anything that is not the
++	 * client itself, for example another window, a panel, the desktop or
++	 * any part of the server side decoration. The press then does the same
++	 * as without the popup.
++	 *
++	 * Note: This does not work for XWayland clients
++	 */
++	if (wlr_seat_pointer_has_grab(seat->wlr_seat)
++			&& !seat->wlr_seat->pointer_state.focused_surface
++			&& !(seat->drag.active && ctx.surface)) {
++		wlr_seat_pointer_end_grab(seat->wlr_seat);
++		cursor_update_focus();
++	}
++
+ 	/*
+ 	 * On press, set focus to a non-view surface that wants it.
+ 	 * Action processing does not run for these surfaces and thus
+@@ -1215,21 +1231,6 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ #endif
+ 	}
+ 
+-	if (ctx.type != LAB_NODE_CLIENT && ctx.type != LAB_NODE_LAYER_SURFACE
+-			&& wlr_seat_pointer_has_grab(seat->wlr_seat)) {
+-		/*
+-		 * If we have an active popup grab (an open popup) we want to
+-		 * cancel that grab whenever the user presses on anything that
+-		 * is not the client itself, for example the desktop or any
+-		 * part of the server side decoration.
+-		 *
+-		 * Note: This does not work for XWayland clients
+-		 */
+-		wlr_seat_pointer_end_grab(seat->wlr_seat);
+-		lab_set_add(&seat->bound_buttons, button);
+-		return false;
+-	}
+-
+ 	/* Bindings to the Frame context swallow mouse events if activated */
+ 	bool consumed_by_frame_context =
+ 		process_press_mousebinding(&ctx, button);
+diff --git a/src/seat.c b/src/seat.c
+index 9cbaae5..9208835 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -658,12 +658,13 @@ handle_focus_change(struct wl_listener *listener, void *data)
+ 	struct wlr_seat_keyboard_focus_change_event *event = data;
+ 	struct wlr_surface *surface = event->new_surface;
+ 	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
++	bool is_layer = surface && wlr_layer_surface_v1_try_from_wlr_surface(surface);
+ 
+ 	/*
+-	 * Prevent focus switch to non-view surface (e.g. layer-shell
+-	 * or xwayland-unmanaged) from updating view state
++	 * Prevent focus switch to other surfaces (e.g. the popup of a
++	 * layer-shell client or xwayland-unmanaged) from updating view state
+ 	 */
+-	if (surface && !view) {
++	if (surface && !view && !is_layer) {
+ 		return;
+ 	}
+ 
+@@ -675,6 +676,17 @@ handle_focus_change(struct wl_listener *listener, void *data)
+ 		return;
+ 	}
+ 
++	/*
++	 * No view is active while the user works with a panel or popup, or
++	 * after a click on the desktop. Only the former gives the focus back.
++	 */
++	if (!is_layer) {
++		seat->focused_layer = NULL;
++		seat->last_active_view = NULL;
++	} else if (server.active_view) {
++		seat->last_active_view = server.active_view;
++	}
++
+ 	if (view != server.active_view) {
+ 		if (server.active_view) {
+ 			view_set_activated(server.active_view, false);
+@@ -915,8 +927,14 @@ void
+ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
+ {
+ 	if (!layer) {
++		struct view *view = server.active_view
++			? server.active_view : seat->last_active_view;
+ 		seat->focused_layer = NULL;
+-		desktop_focus_topmost_view();
++		if (view) {
++			desktop_focus_view(view, /*raise*/ false);
++		} else {
++			seat_focus_surface(seat, NULL);
++		}
+ 		return;
+ 	}
+ 	seat_focus(seat, layer->surface, /*replace_exclusive_layer*/ true,
+@@ -990,6 +1008,9 @@ seat_focus_override_end(struct seat *seat, bool restore_focus)
+ 		}
+ 		wl_list_remove(&seat->focus_override.surface_destroy.link);
+ 		seat->focus_override.surface = NULL;
++	} else if (restore_focus && seat->last_active_view) {
++		/* The popup that had the focus has closed meanwhile */
++		desktop_focus_view(seat->last_active_view, /*raise*/ false);
+ 	}
+ 
+ 	if (restore_focus) {
+diff --git a/src/view-impl-common.c b/src/view-impl-common.c
+index 092ca55..7091326 100644
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -54,7 +54,8 @@ view_impl_unmap(struct view *view)
+ 	 * remains NULL). To avoid being left with no active view at
+ 	 * all, check for that case also.
+ 	 */
+-	if (view == server.active_view || !server.active_view) {
++	if (desktop_must_refocus(view)
++			|| (!server.active_view && !server.seat.focused_layer)) {
+ 		desktop_focus_topmost_view();
+ 	}
+ 
+diff --git a/src/view.c b/src/view.c
+index 21005f2..a9e9338 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -744,11 +744,12 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
+ 
+ 	/*
+ 	 * Need to focus a different view when:
+-	 *   - minimizing the active view
++	 *   - minimizing the active view (or the last one, if a panel was
++	 *     clicked for that)
+ 	 *   - unminimizing any mapped view
+ 	 */
+ 	*need_refocus |= (minimized ?
+-		(view == server.active_view) : view->mapped);
++		desktop_must_refocus(view) : view->mapped);
+ }
+ 
+ static void
+@@ -2532,6 +2533,10 @@ view_destroy(struct view *view)
+ 		desktop_cancel_pending_auto_raise();
+ 	}
+ 
++	if (server.seat.last_active_view == view) {
++		server.seat.last_active_view = NULL;
++	}
++
+ 	if (server.session_lock_manager->last_active_view == view) {
+ 		server.session_lock_manager->last_active_view = NULL;
+ 	}

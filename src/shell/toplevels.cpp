@@ -78,13 +78,16 @@ static const zwlr_foreign_toplevel_handle_v1_listener handleListener = {
         Toplevel *t = ToplevelsPrivate::self(d)->find(h);
         if (!t)
             return;
-        t->active = t->minimized = t->maximized = false;
+        const bool wasActive = std::exchange(t->active, false);
+        t->minimized = t->maximized = false;
         const auto *s = static_cast<const uint32_t *>(states->data);
         for (size_t i = 0; i < states->size / sizeof(uint32_t); ++i) {
             t->active |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
             t->minimized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
             t->maximized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED;
         }
+        if (wasActive && !t->active)
+            t->deactivated.start();
     },
     .done = [](void *d, auto *h) { ToplevelsPrivate::self(d)->done(h); },
     .closed = [](void *d, auto *h) { ToplevelsPrivate::self(d)->remove(h); },
@@ -177,6 +180,8 @@ Toplevel *Toplevels::active() const
             return t;
     return nullptr;
 }
+
+bool Toplevel::wasActive() const { return active || (deactivated.isValid() && !deactivated.hasExpired(100)); }
 
 void Toplevel::activate()
 {

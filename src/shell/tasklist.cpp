@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSettings>
+#include <functional>
 
 TaskButton::TaskButton(const QString &k, QWidget *parent) : QWidget(parent), key(k) {}
 
@@ -21,7 +22,7 @@ QIcon TaskButton::icon() const { return Look::appIcon(app() ? app()->icon : key)
 void TaskButton::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    const bool active = std::any_of(windows.begin(), windows.end(), [](Toplevel *t) { return t->active && !t->minimized; });
+    const bool active = m_down ? m_wasActive : std::any_of(windows.begin(), windows.end(), [](Toplevel *t) { return t->active && !t->minimized; });
     if (active)
         p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x18) : m_hover ? Look::over(Look::barActive, 0x19) : Look::barActive);
     else if (m_hover)
@@ -63,6 +64,7 @@ void TaskButton::mousePressEvent(QMouseEvent *e)
         return;
     }
     m_down = true;
+    m_wasActive = std::any_of(windows.begin(), windows.end(), std::mem_fn(&Toplevel::wasActive)); // the click itself takes the focus
     update();
 }
 
@@ -87,7 +89,7 @@ void TaskButton::click()
     } else if (windows.size() == 1) {
         Toplevel *t = windows.first();
         Preview::instance()->hideNow();
-        if (t->active && !t->minimized)
+        if (m_wasActive && !t->minimized)
             t->minimize();
         else
             t->activate();

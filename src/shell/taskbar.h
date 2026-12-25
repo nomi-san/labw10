@@ -42,7 +42,9 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
+    void enterEvent(QEnterEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
 
 private:
     void contextMenu(int x);

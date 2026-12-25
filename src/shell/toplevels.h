@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The open windows, as labwc reports them to taskbars, and pictures of their contents.
 #pragma once
+#include <QElapsedTimer>
 #include <QImage>
 #include <QList>
 #include <QObject>
@@ -14,6 +15,10 @@ class Toplevel : public QObject
 public:
     QString title, appId;
     bool active = false, minimized = false, maximized = false;
+    QElapsedTimer deactivated;
+
+    // Also true right after a click took the focus away, so that it still counts for that click.
+    bool wasActive() const;
 
     void activate();
     void minimize();

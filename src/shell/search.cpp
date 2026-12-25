@@ -41,6 +41,8 @@ void SearchPanel::reset(const QString &text)
     refresh();
 }
 
+void SearchPanel::append(const QString &text) { m_input->setText(m_input->text() + text); }
+
 void SearchPanel::refresh()
 {
     m_results = m_input->text().trimmed().isEmpty() ? Apps::instance()->mostUsed(8) : Apps::instance()->search(m_input->text(), 11);

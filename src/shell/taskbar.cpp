@@ -309,6 +309,20 @@ void Taskbar::place()
     m_tasks->setGeometry(left, 0, qMax(0, right - left), height());
 }
 
+// A click on the taskbar takes the keyboard away from the active window. The taskbar asks for that only now, because
+// labwc would otherwise also give it the keyboard when it appears.
+void Taskbar::enterEvent(QEnterEvent *)
+{
+    W::get(windowHandle())->setKeyboardInteractivity(W::KeyboardInteractivityOnDemand);
+    update(0, 0, 1, 1); // sends the change
+}
+
+void Taskbar::keyPressEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Escape)
+        Flyout::dismissAll();
+}
+
 void Taskbar::mousePressEvent(QMouseEvent *e)
 {
     Flyout::dismissAll();

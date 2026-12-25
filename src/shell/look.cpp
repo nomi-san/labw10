@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "look.h"
 #include "common/data.h"
+#include "flyout.h"
 
+#include <QCloseEvent>
 #include <QFile>
 #include <QPainter>
 #include <QPixmapCache>
@@ -137,10 +139,27 @@ public:
 
 } // namespace
 
+namespace {
+class DarkMenu : public QMenu
+{
+public:
+    using QMenu::QMenu;
+
+protected:
+    // labwc closes a menu when the click goes to another program or the desktop. The popup with that menu closes as well.
+    void closeEvent(QCloseEvent *e) override
+    {
+        if (e->spontaneous())
+            Flyout::dismissAll();
+        QMenu::closeEvent(e);
+    }
+};
+} // namespace
+
 QMenu *darkMenu(QWidget *parent, bool jumpList)
 {
     static DarkMenuStyle *const styles[] = {new DarkMenuStyle(false), new DarkMenuStyle(true)};
-    auto *m = new QMenu(parent);
+    auto *m = new DarkMenu(parent);
     m->setStyle(styles[jumpList]);
     m->setAttribute(Qt::WA_DeleteOnClose);
     return m;

@@ -3,6 +3,7 @@
 #include "look.h"
 
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPropertyAnimation>
@@ -22,11 +23,26 @@ Flyout::Flyout(QWidget *content, Corner corner, const QString &scope)
     content->setParent(this);
     using W = LayerShellQt::Window;
     Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), 0,
-                W::KeyboardInteractivityExclusive);
+                W::KeyboardInteractivityOnDemand);
     m_slide->setDuration(160);
     m_slide->setEasingCurve(QEasingCurve::OutCubic);
     flyouts().append(this);
     connect(this, &QObject::destroyed, this, [this] { flyouts().removeOne(this); });
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &Flyout::focusMoved);
+}
+
+// The previous popup stays until the next one has the keyboard, so that no window gets it in between.
+// While a window of ours has it, such as the taskbar or a menu, that window decides what happens.
+void Flyout::focusMoved(QWindow *to)
+{
+    if (!m_open)
+        return;
+    if (to && to == windowHandle()) {
+        m_hadFocus = true;
+        dismissAll(this);
+    } else if (!to && m_hadFocus) {
+        dismiss();
+    }
 }
 
 void Flyout::place()
@@ -41,14 +57,15 @@ void Flyout::place()
         m_slide->setEndValue(end);
     else
         m_content->move(end);
+    windowHandle()->setMask(QRect(end, s));
 }
 
 void Flyout::open(QScreen *screen)
 {
     if (m_open)
         return;
-    dismissAll(this);
     m_open = true;
+    m_hadFocus = false;
     if (screen) {
         setScreen(screen);
         windowHandle()->setScreen(screen);
@@ -99,12 +116,6 @@ void Flyout::paintEvent(QPaintEvent *e)
 }
 
 void Flyout::resizeEvent(QResizeEvent *) { place(); }
-
-void Flyout::mousePressEvent(QMouseEvent *e)
-{
-    if (!m_content->geometry().contains(e->position().toPoint()))
-        dismiss();
-}
 
 void Flyout::keyPressEvent(QKeyEvent *e)
 {

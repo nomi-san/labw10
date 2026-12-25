@@ -54,7 +54,7 @@
     <keybind key="W-s"><action name="Execute" command="labw10-shell search"/></keybind>
     <keybind key="W-a"><action name="Execute" command="labw10-shell notifications"/></keybind>
     <keybind key="W-l"><action name="Execute" command="labw10-shell lock"/></keybind>
-    <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
+    <keybind key="W-d"><action name="Unfocus"/><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-e"><action name="Execute" command="pcmanfm-qt"/></keybind>
     <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
     <keybind key="W-Down"><action name="Iconify"/></keybind>
@@ -106,7 +106,9 @@
       <mousebind button="Right" action="Click"><action name="ShowMenu" menu="client-menu" atCursor="yes"/></mousebind>
     </context>
     <context name="Root">
-      <mousebind button="Right" action="Press"><action name="ShowMenu" menu="root-menu"/></mousebind>
+      <mousebind button="Left" action="Press"><action name="Unfocus"/></mousebind>
+      <mousebind button="Middle" action="Press"><action name="Unfocus"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Unfocus"/><action name="ShowMenu" menu="root-menu"/></mousebind>
     </context>
   </mouse>
 </labwc_config>

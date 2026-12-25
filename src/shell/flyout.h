@@ -5,8 +5,8 @@
 
 class QPropertyAnimation;
 
-// The window is transparent and covers the whole area above the taskbar, so that a click next to the
-// popup can close it. Wayland gives a panel no other way to notice such a click.
+// The window is transparent and covers the whole area above the taskbar, but only the popup itself takes
+// clicks. A click next to it goes to whatever is there. That also gets the keyboard, and so the popup closes.
 class Flyout : public QWidget
 {
     Q_OBJECT
@@ -33,15 +33,16 @@ Q_SIGNALS:
 protected:
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
-    void mousePressEvent(QMouseEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     bool event(QEvent *) override;
 
 private:
+    void focusMoved(QWindow *to);
+
     QWidget *m_content;
     Corner m_corner;
     int m_anchor = 0;
-    bool m_open = false;
+    bool m_open = false, m_hadFocus = false;
     qint64 m_closedAt = 0;
     QPropertyAnimation *m_slide;
 };
