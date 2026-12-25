@@ -12,7 +12,23 @@ profiles=/etc/NetworkManager/system-connections
 
 say() { echo "$*"; logger -t labw10-network -- "$*"; }
 
+# option CARD NAME...: the value of the first of these options in the card's iface lines, without quotes around it
+option() {
+	awk -v card="$1" -v names="$2" '
+		/^[ \t]*(iface|auto|allow-hotplug|mapping|source|source-directory)[ \t]/ { mine = ($1 == "iface" && $2 == card); next }
+		mine && index(" " names " ", " " $1 " ") {
+			sub(/^[ \t]*[^ \t]+[ \t]+/, ""); sub(/[ \t]+$/, "")
+			if (/^".*"$/) $0 = substr($0, 2, length($0) - 2)
+			print; exit
+		}' "$file"
+}
+# text as NetworkManager wants it in a profile
+escape() { sed -e 's/\\/\\\\/g' -e 's/^ /\\s/' -e 's/;/\\;/g'; }
+
 [ -e "$backup" ] || cp -a "$file" "$backup"
+# What a failed attempt goes back to. The backup above is from the first run and may be older.
+before=$(mktemp) && cp -a "$file" "$before" || exit 1
+trap 'rm -f "$before"' EXIT
 
 n=0
 for card; do
@@ -25,12 +41,30 @@ for card; do
 		id="dhcp-client-id=ff:$(cut -d: -f3-6 "/sys/class/net/$card/address"):$(cat /var/lib/dhcpcd/duid)"
 	fi
 	umask 077
+	# Debian's installer writes the name and the password of a Wi-Fi network into the same file.
+	type=ethernet wifi=
+	if [ -d "/sys/class/net/$card/wireless" ] || [ -d "/sys/class/net/$card/phy80211" ]; then
+		type=wifi
+		name=$(option "$card" "wpa-ssid wireless-essid")
+		psk=$(option "$card" wpa-psk | escape)
+		wifi="
+[wifi]
+mode=infrastructure
+ssid=$(printf '%s\n' "$name" | escape)
+"
+		[ -z "$psk" ] || wifi="$wifi
+[wifi-security]
+key-mgmt=wpa-psk
+psk=$psk
+"
+	fi
 	cat > "$profiles/labw10-$card.nmconnection" <<P
 [connection]
 id=$name
 uuid=$(cat /proc/sys/kernel/random/uuid)
-type=ethernet
+type=$type
 interface-name=$card
+$wifi
 
 [ipv4]
 method=auto
@@ -61,7 +95,7 @@ while [ $left -gt 0 ]; do
 done
 
 say "NetworkManager could not bring up $*. Going back to the old setup."
-cp -a "$backup" "$file"
+cp -a "$before" "$file"
 for card; do rm -f "$profiles/labw10-$card.nmconnection"; done
 systemctl restart NetworkManager
 for card; do ifup "$card"; done

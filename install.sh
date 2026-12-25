@@ -52,7 +52,7 @@ step_packages() {
 		lxqt-policykit file
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
-	! compgen -G "/sys/class/bluetooth/hci*" >/dev/null || pk+=(bluez)
+	! compgen -G "/sys/class/bluetooth/hci*" >/dev/null || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
 	sudo apt-get update
 	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pk[@]}"
 }
@@ -118,19 +118,23 @@ step_network() {
 	[ $NETWORK = yes ] || { echo "left as it is"; return; }
 	local cards=() other=() name method
 	# Debian's installer puts the card into this file, and NetworkManager does not touch cards that are in it.
-	while read -r name method; do
-		case $method in
+	# It is readable by root only when there is a Wi-Fi password in it.
+	while read -r name method extra; do
+		case $method$extra in
 		dhcp) cards+=("$name") ;;
-		*) other+=("$name ($method)") ;;
+		*) other+=("$name ($method${extra:+, $extra})") ;;
 		esac
-	done < <(awk '$1 == "iface" && $2 != "lo" && $3 == "inet" { print $2, $4 }' /etc/network/interfaces | sort -u)
-	[ ${#other[@]} -eq 0 ] || echo "Not changed, because only plain DHCP can be moved safely: ${other[*]}"
+	done < <(sudo awk '
+		$1 == "iface" { name = $3 == "inet" && $2 != "lo" ? $2 : ""; if (name) how[name] = $4 }
+		name && $1 ~ /^(wpa-conf|wpa-roam|wpa-eap|wpa-identity|wireless-key[0-9]*)$/ { extra[name] = " " $1 }
+		END { for (n in how) print n, how[n] extra[n] }' /etc/network/interfaces | sort)
+	[ ${#other[@]} -eq 0 ] || echo "Not changed, because only DHCP with a normal Wi-Fi password can be moved safely: ${other[*]}"
 	[ ${#cards[@]} -gt 0 ] || { echo "nothing to do"; return; }
 	echo "Handing ${cards[*]} to NetworkManager. A remote connection will pause for a few seconds."
 	sudo install -m755 "$HERE/scripts/network-handover" /run/labw10-network-handover
 	# a separate service, so that it finishes even if this terminal loses its connection
 	if sudo systemd-run --quiet --collect --wait --unit=labw10-network sh /run/labw10-network-handover "${cards[@]}"; then
-		echo "done, address $(nmcli -g IP4.ADDRESS device show "${cards[0]}")"
+		for name in "${cards[@]}"; do echo "$name: address $(nmcli -g IP4.ADDRESS device show "$name")"; done
 	else
 		echo "That did not work. What happened: journalctl -u labw10-network -t labw10-network" >&2
 	fi
