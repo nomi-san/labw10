@@ -55,6 +55,8 @@ step_labwc() { bash "$HERE/labwc/build.sh"; }
 step_assets() {
 	say "Theme, icons, fonts and pointers"
 	local s=$PREFIX/share
+	[ -f "$ASSETS/theme/Button.json" ] ||
+		die "No Windows files in $ASSETS. Run assets/extract-windows.ps1 on a Windows 10 PC and copy the folder here."
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
@@ -62,17 +64,12 @@ step_assets() {
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
 	fc-cache -f >/dev/null
 
-	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s/labw10/icons" "$s/labw10/wallpaper.jpg"
-	if [ -f "$ASSETS/theme/theme.json" ]; then
-		echo "using Windows files from $ASSETS"
-		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
-		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
-		sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
-		[ ! -f "$ASSETS/wallpaper.jpg" ] || sudo cp "$ASSETS/wallpaper.jpg" "$s/labw10/"
-	else
-		echo "No Windows files in $ASSETS." >&2
-		die "Run assets/extract-windows.ps1 on a Windows 10 PC and copy the folder here."
-	fi
+	echo "using Windows files from $ASSETS"
+	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s/labw10/wallpaper.jpg"
+	sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
+	sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
+	sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
+	[ ! -f "$ASSETS/wallpaper.jpg" ] || sudo cp "$ASSETS/wallpaper.jpg" "$s/labw10/"
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 }
@@ -80,7 +77,7 @@ step_assets() {
 step_shell() {
 	say "Shell and Qt6 style"
 	local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build/shell
-	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" >/dev/null
+	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" ${CMAKE_EXTRA:-} >/dev/null
 	cmake --build "$b"
 	sudo cmake --install "$b" >/dev/null
 }

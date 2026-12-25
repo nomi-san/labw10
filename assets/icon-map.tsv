@@ -238,9 +238,6 @@ actions/window-close	symbol	E8BB:444444
 actions/tab-close	symbol	E8BB:444444
 actions/window-close-symbolic	symbol	E8BB:444444
 actions/application-exit	symbol	E8BB:444444
-actions/view-list-icons	symbol	E8FD:444444
-actions/view-list-details	symbol	E8EF:444444
-actions/view-list-text	symbol	E8FD:444444
 actions/view-grid	symbol	E80A:444444
 actions/view-fullscreen	symbol	E740:444444
 actions/open-menu	symbol	E700:444444
@@ -274,3 +271,9 @@ shell/volume-none	SndVolSSO.dll	125
 shell/notify-empty	explorer.exe	20101
 shell/notify-new	explorer.exe	20103
 shell/notify-quiet	explorer.exe	20102
+actions/view-list-icons	shell32.dll	63009
+actions/view-list-text	shell32.dll	62998
+actions/view-list-details	shell32.dll	63000
+actions/view-preview	shell32.dll	63008
+actions/view-list-tree	shell32.dll	62999
+actions/view-list-compact	shell32.dll	62999

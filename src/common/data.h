@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Where the installed images are, the user's settings, and the colours shared by the shell and the style.
+#pragma once
+#include <QColor>
+#include <QFont>
+#include <QPixmap>
+#include <QString>
+
+class QSettings;
+
+namespace Labw10 {
+
+// Folder with the theme images, symbols and wallpaper. LABW10_DATA overrides it, for tests.
+QString dataPath(const QString &name = {});
+
+// ~/.config/labw10/labw10.conf
+QSettings &settings();
+
+// Windows' default blue unless the user picked another accent colour.
+QColor accent();
+
+// Selawik at 9 pt with Open Sans for the letters it lacks. weight is a QFont::Weight.
+QFont uiFont(qreal points = 9, int weight = QFont::Normal);
+
+// A symbol such as "search" or "chevron-up" in the given colour, sharp at any screen scale.
+QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr = 1);
+
+} // namespace Labw10

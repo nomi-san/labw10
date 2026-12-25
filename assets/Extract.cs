@@ -87,6 +87,13 @@ public static class Res {
 
 public static class Theme {
     struct RECT { public int L, T, R, B; } struct SIZE { public int W, H; } struct MARGINS { public int L, R, T, B; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int size, width, height; public short planes, bits; public int compression, imageSize, xppm, yppm, used, important; }
+    [DllImport("gdi32")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
+    [DllImport("gdi32")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
+    [DllImport("gdi32")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32")] static extern bool GdiFlush();
     [DllImport("uxtheme", CharSet = CharSet.Unicode)] static extern IntPtr OpenThemeDataForDpi(IntPtr h, string c, uint dpi);
     [DllImport("uxtheme")] static extern int CloseThemeData(IntPtr t);
     [DllImport("uxtheme")] static extern bool IsThemePartDefined(IntPtr t, int p, int s);
@@ -94,20 +101,21 @@ public static class Theme {
     [DllImport("uxtheme")] static extern int GetThemeMargins(IntPtr t, IntPtr dc, int p, int s, int prop, IntPtr r, out MARGINS m);
     [DllImport("uxtheme")] static extern int GetThemeInt(IntPtr t, int p, int s, int prop, out int v);
     [DllImport("uxtheme")] static extern int GetThemeEnumValue(IntPtr t, int p, int s, int prop, out int v);
-    [DllImport("uxtheme")] static extern int GetThemeBool(IntPtr t, int p, int s, int prop, out int v);
     [DllImport("uxtheme")] static extern int GetThemeColor(IntPtr t, int p, int s, int prop, out int v);
-    [DllImport("uxtheme")] static extern int GetThemeSysColor(IntPtr t, int id);
+    [DllImport("uxtheme")] static extern int GetThemeTransitionDuration(IntPtr t, int p, int from, int to, int prop, out uint ms);
     [DllImport("uxtheme")] static extern int DrawThemeBackground(IntPtr t, IntPtr dc, int p, int s, ref RECT r, IntPtr clip);
 
-    static int[] Render(IntPtr t, int p, int s, int w, int h, Color bg) {
-        using (var b = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
-            using (var g = Graphics.FromImage(b)) { g.Clear(bg); var dc = g.GetHdc(); var r = new RECT { R = w, B = h }; int hr = DrawThemeBackground(t, dc, p, s, ref r, IntPtr.Zero); g.ReleaseHdc(dc); if (hr != 0) return null; }
-            return Pixels.ToArgb(b);
-        }
+    // Draws on a raw bitmap. Graphics.GetHdc() would not do: its surface does not start with our background.
+    static int[] Render(IntPtr t, int p, int s, int w, int h, int bg) {
+        var head = new BITMAPINFOHEADER { size = 40, width = w, height = -h, planes = 1, bits = 32 }; IntPtr mem;
+        var dc = CreateCompatibleDC(IntPtr.Zero); var bmp = CreateDIBSection(dc, ref head, 0, out mem, IntPtr.Zero, 0); var old = SelectObject(dc, bmp);
+        var px = new int[w * h]; for (int i = 0; i < px.Length; i++) px[i] = bg; Marshal.Copy(px, 0, mem, px.Length);
+        var r = new RECT { R = w, B = h }; int hr = DrawThemeBackground(t, dc, p, s, ref r, IntPtr.Zero); GdiFlush();
+        Marshal.Copy(mem, px, 0, px.Length); SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); return hr == 0 ? px : null;
     }
     // Drawing on black and on white shows how transparent each pixel is.
     static int[] RenderAlpha(IntPtr t, int p, int s, int w, int h) {
-        var k = Render(t, p, s, w, h, Color.Black); if (k == null) return null; var wh = Render(t, p, s, w, h, Color.White); var o = new int[w * h]; bool any = false;
+        var k = Render(t, p, s, w, h, 0); if (k == null) return null; var wh = Render(t, p, s, w, h, 0xFFFFFF); var o = new int[w * h]; bool any = false;
         for (int i = 0; i < o.Length; i++) {
             int kr = k[i] >> 16 & 255, kg = k[i] >> 8 & 255, kb = k[i] & 255, wr = wh[i] >> 16 & 255, wg = wh[i] >> 8 & 255, wb = wh[i] & 255;
             int a = 255 - Math.Max(0, Math.Min(wr - kr, Math.Min(wg - kg, wb - kb))); if (a == 0) continue; any = true;
@@ -117,44 +125,78 @@ public static class Theme {
     }
     static string Arr(params int[] v) { return "[" + string.Join(",", Array.ConvertAll(v, x => x.ToString(CultureInfo.InvariantCulture))) + "]"; }
 
-    // Writes theme.json and numbered images. Returns "<classes> classes, <entries> entries, <images> images".
+    // Properties the style asks for. The numbers are the TMT_ values from vssym32.h.
+    static readonly int[] Colors = { 3801, 3802, 3803, 3817, 3818, 3821, 3822 }, Ints = { 2403, 2411, 2412, 2415, 2416 }, Enums = { 4010 };
+
+    static string SaveImage(int[] px, int w, int h, string dir, Dictionary<string, string> images, SHA1 sha) {
+        var raw = new byte[px.Length * 4 + 8]; Buffer.BlockCopy(px, 0, raw, 8, px.Length * 4); BitConverter.GetBytes(w).CopyTo(raw, 0); BitConverter.GetBytes(h).CopyTo(raw, 4);
+        var key = Convert.ToBase64String(sha.ComputeHash(raw)); string name;
+        if (!images.TryGetValue(key, out name)) { name = (images.Count + 1).ToString("0000") + ".png"; images[key] = name; using (var b = Pixels.FromArgb(px, w, h)) b.Save(Path.Combine(dir, name), ImageFormat.Png); }
+        return name;
+    }
+
+    // Some parts draw a small symbol, such as an arrow, in the middle of a plain background with a thin
+    // edge. Cuts the symbol out so that both can be drawn at any size. Returns null if there is none.
+    const int Edge = 2;
+    static int[] CutGlyph(int[] px, int w, int h, out int gw, out int gh) {
+        gw = gh = 0; var count = new Dictionary<int, int>(); int bg = 0, most = 0;
+        for (int y = Edge; y < h - Edge; y++) for (int x = Edge; x < w - Edge; x++) { int c = px[y * w + x], n; count.TryGetValue(c, out n); count[c] = ++n; if (n > most) { most = n; bg = c; } }
+        int l = w, t = h, r = -1, b = -1;
+        for (int y = Edge; y < h - Edge; y++) for (int x = Edge; x < w - Edge; x++) if (px[y * w + x] != bg) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+        if (r < 0) return null;
+        gw = r - l + 1; gh = b - t + 1; var g = new int[gw * gh];
+        for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) { int i = y * w + x; g[(y - t) * gw + x - l] = px[i] == bg ? 0 : px[i]; px[i] = bg; }
+        return g;
+    }
+    // Windows picks a glyph by the size of the control, so draw these at the size they really have.
+    static SIZE UsualSize(string c, int part) {
+        if (c == "ScrollBar") return new SIZE { W = 17, H = 17 };
+        if (c == "Spin") return part <= 2 ? new SIZE { W = 17, H = 11 } : new SIZE { W = 11, H = 17 };
+        return new SIZE { W = 17, H = 21 };
+    }
+
+    // Writes one <class>.json per class and numbered images. Returns "<classes> classes, <entries> entries, <images> images".
     public static string Dump(string[] classes, string dir) {
-        Directory.CreateDirectory(dir); var images = new Dictionary<string, string>(); var j = new StringBuilder("{\"dpi\":96,\"classes\":{"); int nc = 0, ne = 0; var sha = SHA1.Create();
+        if (Directory.Exists(dir)) foreach (var old in Directory.GetFiles(dir)) if (old.EndsWith(".png") || old.EndsWith(".json")) File.Delete(old);
+        Directory.CreateDirectory(dir); var images = new Dictionary<string, string>(); int nc = 0, ne = 0; var sha = SHA1.Create();
         foreach (var c in classes) {
             var t = OpenThemeDataForDpi(IntPtr.Zero, c, 96); if (t == IntPtr.Zero) continue;
-            j.Append(nc++ == 0 ? "" : ",").Append("\n\"" + c + "\":{"); bool fp = true;
+            nc++; var j = new StringBuilder("{"); bool fp = true;
             for (int p = 0; p <= 120; p++) {
                 if (p > 0 && !IsThemePartDefined(t, p, 0)) continue;
                 var sb = new StringBuilder(); string first = null; bool fs = true;
-                for (int s = (p == 0 ? 0 : 1); s <= (p == 0 ? 0 : 16); s++) {
-                    var e = new StringBuilder(); int v; MARGINS m; SIZE z;
+                for (int s = (p == 0 ? 0 : 1); s <= (p == 0 ? 0 : 20); s++) {
+                    var e = new StringBuilder(); int v; MARGINS m, cm; SIZE ts, ms;
                     int bg = GetThemeEnumValue(t, p, s, 4001, out v) == 0 ? v : -1; e.Append("\"bg\":" + bg);
-                    if (GetThemeEnumValue(t, p, s, 4004, out v) == 0) e.Append(",\"st\":" + v);
-                    bool hasM = GetThemeMargins(t, IntPtr.Zero, p, s, 3601, IntPtr.Zero, out m) == 0; if (hasM) e.Append(",\"m\":" + Arr(m.L, m.T, m.R, m.B));
-                    MARGINS cm; if (GetThemeMargins(t, IntPtr.Zero, p, s, 3602, IntPtr.Zero, out cm) == 0) e.Append(",\"cm\":" + Arr(cm.L, cm.T, cm.R, cm.B));
-                    SIZE ts = new SIZE(), mn; if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 1, out z) == 0) { ts = z; e.Append(",\"ts\":" + Arr(z.W, z.H)); }
-                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 0, out mn) == 0 && (mn.W != ts.W || mn.H != ts.H)) e.Append(",\"ms\":" + Arr(mn.W, mn.H));
-                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 2, out mn) == 0 && (mn.W != ts.W || mn.H != ts.H)) e.Append(",\"ds\":" + Arr(mn.W, mn.H));
-                    for (int id = 3801; id <= 3823; id++) if (GetThemeColor(t, p, s, id, out v) == 0) e.Append(string.Format(",\"c{0}\":\"#{1:X2}{2:X2}{3:X2}\"", id, v & 255, v >> 8 & 255, v >> 16 & 255));
-                    for (int id = 2401; id <= 2440; id++) if (GetThemeInt(t, p, s, id, out v) == 0) e.Append(",\"i" + id + "\":" + v);
-                    for (int id = 4002; id <= 4015; id++) if (id != 4004 && GetThemeEnumValue(t, p, s, id, out v) == 0) e.Append(",\"e" + id + "\":" + v);
-                    for (int id = 2201; id <= 2217; id++) if (GetThemeBool(t, p, s, id, out v) == 0) e.Append(",\"b" + id + "\":" + v);
+                    int st = GetThemeEnumValue(t, p, s, 4004, out v) == 0 ? v : 1; e.Append(",\"st\":" + st);
+                    bool glyph = GetThemeEnumValue(t, p, s, 4012, out v) == 0 && v == 1;
+                    if (GetThemeMargins(t, IntPtr.Zero, p, s, 3601, IntPtr.Zero, out m) != 0) m = new MARGINS(); else e.Append(",\"m\":" + Arr(m.L, m.T, m.R, m.B));
+                    if (GetThemeMargins(t, IntPtr.Zero, p, s, 3602, IntPtr.Zero, out cm) == 0) e.Append(",\"cm\":" + Arr(cm.L, cm.T, cm.R, cm.B));
+                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 1, out ts) == 0) e.Append(",\"ts\":" + Arr(ts.W, ts.H)); else ts = new SIZE();
+                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 0, out ms) == 0) e.Append(",\"ms\":" + Arr(ms.W, ms.H));
+                    foreach (int id in Colors) if (GetThemeColor(t, p, s, id, out v) == 0) e.Append(string.Format(",\"c{0}\":\"#{1:X2}{2:X2}{3:X2}\"", id, v & 255, v >> 8 & 255, v >> 16 & 255));
+                    foreach (int id in Ints) if (GetThemeInt(t, p, s, id, out v) == 0) e.Append(",\"i" + id + "\":" + v);
+                    foreach (int id in Enums) if (GetThemeEnumValue(t, p, s, id, out v) == 0) e.Append(",\"e" + id + "\":" + v);
                     if (p > 0 && bg != 2 && bg != -1) {
                         int bs = 0; if (bg == 1) GetThemeInt(t, p, s, 2403, out bs);
                         int w = bg == 0 ? Math.Max(ts.W, 1) : 2 * bs + 4, h = bg == 0 ? Math.Max(ts.H, 1) : 2 * bs + 4;
+                        bool cut = bg == 0 && glyph && st == 1; if (cut) { var u = UsualSize(c, p); w = u.W; h = u.H; }
                         if (w <= 600 && h <= 600) { var px = RenderAlpha(t, p, s, w, h); if (px != null) {
-                            var raw = new byte[px.Length * 4 + 8]; Buffer.BlockCopy(px, 0, raw, 8, px.Length * 4); BitConverter.GetBytes(w).CopyTo(raw, 0); BitConverter.GetBytes(h).CopyTo(raw, 4);
-                            var key = Convert.ToBase64String(sha.ComputeHash(raw)); string name; if (!images.TryGetValue(key, out name)) { name = (images.Count + 1).ToString("0000") + ".png"; images[key] = name; using (var b = Pixels.FromArgb(px, w, h)) b.Save(Path.Combine(dir, name), ImageFormat.Png); }
-                            e.Append(",\"img\":\"" + name + "\""); if (bg == 1) e.Append(",\"bs\":" + bs); } }
+                            int gw = 0, gh = 0; var g = cut ? CutGlyph(px, w, h, out gw, out gh) : null; if (cut) e.Append(",\"bs\":" + Edge);
+                            e.Append(",\"img\":\"" + SaveImage(px, w, h, dir, images, sha) + "\""); if (bg == 1) e.Append(",\"bs\":" + bs);
+                            if (g != null) e.Append(",\"glyph\":\"" + SaveImage(g, gw, gh, dir, images, sha) + "\"");
+                        } }
                     }
                     var str = e.ToString(); if (s <= 1) first = str; else if (str == first) continue;
                     sb.Append(fs ? "" : ",").Append("\"" + s + "\":{" + str + "}"); fs = false; ne++;
                 }
-                j.Append(fp ? "" : ",").Append("\"" + p + "\":{" + sb + "}"); fp = false;
+                // animation length in ms when going from one state to another
+                var tr = new StringBuilder(); if (p > 0) for (int a = 1; a <= 8; a++) for (int b = 1; b <= 8; b++) { uint d; if (a != b && GetThemeTransitionDuration(t, p, a, b, 6000, out d) == 0 && d > 0) tr.Append(tr.Length == 0 ? "" : ",").Append(Arr(a, b, (int)d)); }
+                if (tr.Length > 0) sb.Append(",\"t\":[" + tr + "]");
+                j.Append(fp ? "\n" : ",\n").Append("\"" + p + "\":{" + sb + "}"); fp = false;
             }
-            j.Append("}"); CloseThemeData(t);
+            j.Append("\n}\n"); File.WriteAllText(Path.Combine(dir, c.Replace("::", ".") + ".json"), j.ToString()); CloseThemeData(t);
         }
-        j.Append("\n}}"); File.WriteAllText(Path.Combine(dir, "theme.json"), j.ToString());
         return nc + " classes, " + ne + " entries, " + images.Count + " images";
     }
 }
