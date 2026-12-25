@@ -1,0 +1,696 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "start.h"
+#include "apps.h"
+#include "common/data.h"
+#include "flyout.h"
+#include "look.h"
+#include "power.h"
+#include "scroll.h"
+#include "shell.h"
+#include "tasklist.h"
+
+#include <QApplication>
+#include <QDate>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPainter>
+#include <QPropertyAnimation>
+#include <QSaveFile>
+#include <QScrollBar>
+#include <QSettings>
+#include <QStandardPaths>
+#include <pwd.h>
+#include <unistd.h>
+
+static void go(const App *a)
+{
+    Flyout::dismissAll();
+    Apps::launch(a);
+}
+
+// Entries shared by the right-click menus of the app list and the tiles
+static void addAppEntries(QMenu *m, const App *a, qreal dpr)
+{
+    const QString id = a->id;
+    const bool bar = TaskList::isPinned(id);
+    m->addAction(Labw10::symbol(bar ? QStringLiteral("unpin") : QStringLiteral("pin"), 16, Qt::white, dpr),
+                 bar ? QObject::tr("Unpin from taskbar") : QObject::tr("Pin to taskbar"), m, [id, bar] { TaskList::setPinned(id, !bar); });
+    if (!a->actions.isEmpty())
+        m->addSeparator();
+    for (const App::Action &act : a->actions)
+        m->addAction(act.icon.isEmpty() ? QIcon() : Look::appIcon(act.icon), act.name, m, [a, act] { Flyout::dismissAll(); Apps::launchAction(a, act); });
+}
+
+static QAction *pinToStart(QMenu *m, const QString &id, qreal dpr)
+{
+    const bool on = TileArea::instance()->isPinned(id);
+    return m->addAction(Labw10::symbol(on ? QStringLiteral("unpin") : QStringLiteral("pin"), 16, Qt::white, dpr),
+                        on ? QObject::tr("Unpin from Start") : QObject::tr("Pin to Start"), m, [id, on] { TileArea::instance()->setPinned(id, !on); });
+}
+
+// --- app list ------------------------------------------------------------------------------------
+
+static constexpr int rowHeight = 36;
+
+AppList::AppList(QWidget *parent) : QWidget(parent)
+{
+    setMouseTracking(true);
+    connect(Apps::instance(), &Apps::changed, this, &AppList::reload);
+    reload();
+}
+
+void AppList::reload()
+{
+    m_rows.clear();
+    // Remember when each program was first seen, to list new ones on top for a week.
+    QSettings seen(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/apps.ini"), QSettings::IniFormat);
+    const bool first = seen.allKeys().isEmpty();
+    const QDate today = QDate::currentDate();
+    QList<std::pair<QDate, const App *>> fresh;
+    for (const App *a : Apps::instance()->all()) {
+        const QString key = QString(a->id).replace(u'/', u'-');
+        if (!seen.contains(key))
+            seen.setValue(key, first ? QString() : today.toString(Qt::ISODate));
+        const QDate d = QDate::fromString(seen.value(key).toString(), Qt::ISODate);
+        if (d.isValid() && d.daysTo(today) < 7)
+            fresh.append({d, a});
+    }
+    std::stable_sort(fresh.begin(), fresh.end(), [](const auto &x, const auto &y) { return x.first > y.first; });
+    if (!fresh.isEmpty()) {
+        m_rows.append(Row{tr("Recently added"), nullptr, false});
+        for (qsizetype i = 0; i < qMin<qsizetype>(3, fresh.size()); ++i)
+            m_rows.append(Row{{}, fresh[i].second, false});
+    }
+
+    QString letter;
+    for (const App *a : Apps::instance()->all()) {
+        const QChar c = a->name.at(0).toUpper();
+        const QString l = c.isLetter() ? QString(c.decomposition().isEmpty() ? c : c.decomposition().at(0)) : QStringLiteral("#");
+        if (l != letter)
+            m_rows.append(Row{letter = l, nullptr, false});
+        m_rows.append(Row{{}, a, std::any_of(fresh.begin(), fresh.end(), [a](const auto &f) { return f.second == a; })});
+    }
+    updateGeometry();
+    setMinimumHeight(sizeHint().height());
+    update();
+}
+
+QSize AppList::sizeHint() const { return {260, int(m_rows.size()) * rowHeight + 20}; }
+
+void AppList::paintEvent(QPaintEvent *e)
+{
+    QPainter p(this);
+    p.setFont(Labw10::uiFont());
+    const qreal dpr = devicePixelRatioF();
+    for (int i = e->rect().top() / rowHeight; i < m_rows.size() && i * rowHeight <= e->rect().bottom(); ++i) {
+        const Row &row = m_rows[i];
+        const QRect r(0, i * rowHeight + 10, width(), rowHeight);
+        if (!row.app) {
+            p.setPen(Qt::white);
+            p.drawText(r.adjusted(row.heading.size() == 1 ? 24 : 16, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, row.heading);
+            continue;
+        }
+        if (i == m_hover)
+            p.fillRect(r, Look::over(Look::flyout, i == m_down ? 0x38 : 0x20));
+        p.drawPixmap(16, r.y() + 6, Look::pixmap(Look::appIcon(row.app->icon), 24, dpr));
+        p.setPen(Qt::white);
+        const QRect text = r.adjusted(48, row.isNew ? -8 : -1, -8, row.isNew ? -8 : -1);
+        p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(row.app->name, Qt::ElideRight, text.width()));
+        if (row.isNew) {
+            p.setPen(Look::underline);
+            p.drawText(text.translated(0, 16), Qt::AlignVCenter | Qt::AlignLeft, tr("New"));
+        }
+    }
+}
+
+void AppList::mouseMoveEvent(QMouseEvent *e)
+{
+    const int i = (int(e->position().y()) - 10) / rowHeight;
+    const int h = i >= 0 && i < m_rows.size() && m_rows[i].app ? i : -1;
+    if (std::exchange(m_hover, h) != h)
+        update();
+}
+
+void AppList::mousePressEvent(QMouseEvent *e)
+{
+    mouseMoveEvent(e);
+    m_down = m_hover;
+    update();
+    if (e->button() == Qt::RightButton && m_hover >= 0) {
+        const App *a = m_rows[m_hover].app;
+        QMenu *m = Look::darkMenu(this);
+        pinToStart(m, a->id, devicePixelRatioF());
+        addAppEntries(m, a, devicePixelRatioF());
+        m->popup(e->globalPosition().toPoint());
+        m_down = -1;
+    }
+}
+
+void AppList::mouseReleaseEvent(QMouseEvent *e)
+{
+    const int i = std::exchange(m_down, -1);
+    update();
+    if (e->button() == Qt::LeftButton && i >= 0 && i == m_hover)
+        go(m_rows[i].app);
+}
+
+// --- tiles ---------------------------------------------------------------------------------------
+
+static TileArea *theTiles = nullptr;
+TileArea *TileArea::instance() { return theTiles; }
+
+static QString tilesFile() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/labw10/start.json"); }
+
+static constexpr int headerHeight = 40, firstHeader = 49;
+
+TileArea::TileArea(QWidget *parent) : QWidget(parent)
+{
+    theTiles = this;
+    setMouseTracking(true);
+    load();
+    connect(Apps::instance(), &Apps::changed, this, [this] { m_hover = m_down = m_drag = {}; place(); });
+}
+
+void TileArea::load()
+{
+    m_groups.clear();
+    QFile f(tilesFile());
+    if (f.open(QIODevice::ReadOnly)) {
+        for (const QJsonValue &g : QJsonDocument::fromJson(f.readAll()).array()) {
+            Group group{g[u"name"].toString(), {}, {}, 0};
+            for (const QJsonValue &t : g[u"tiles"].toArray())
+                group.tiles.append({t[u"id"].toString(), t[u"size"].toString() == u"small", {}});
+            m_groups.append(group);
+        }
+    } else { // first start: what the installer brought
+        Group g{QStringLiteral("Everyday"), {}, {}, 0};
+        for (const char *id : {"pcmanfm-qt", "qterminal", "featherpad"})
+            if (Apps::instance()->byId(QLatin1StringView(id)))
+                g.tiles.append({QLatin1StringView(id), false, {}});
+        m_groups.append(g);
+    }
+    place();
+}
+
+void TileArea::save() const
+{
+    QJsonArray groups;
+    for (const Group &g : m_groups) {
+        QJsonArray tiles;
+        for (const Tile &t : g.tiles)
+            tiles.append(QJsonObject{{QStringLiteral("id"), t.id}, {QStringLiteral("size"), t.small ? QStringLiteral("small") : QStringLiteral("medium")}});
+        groups.append(QJsonObject{{QStringLiteral("name"), g.name}, {QStringLiteral("tiles"), tiles}});
+    }
+    QDir().mkpath(QFileInfo(tilesFile()).path());
+    QSaveFile f(tilesFile());
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(groups).toJson());
+        f.commit();
+    }
+}
+
+void TileArea::place()
+{
+    int y = 0;
+    for (int g = 0; g < m_groups.size(); ++g) {
+        Group &group = m_groups[g];
+        const int h = g == 0 ? firstHeader : headerHeight;
+        group.header = QRect(0, y, groupWidth, h);
+        y += h;
+        QList<std::array<bool, columns>> used; // rows of cells
+        const auto fits = [&](int c, int r, int n) {
+            if (c + n > columns)
+                return false;
+            while (used.size() < r + n)
+                used.append(std::array<bool, columns>{});
+            for (int i = 0; i < n * n; ++i)
+                if (used[r + i / n][c + i % n])
+                    return false;
+            return true;
+        };
+        int rows = 0;
+        for (Tile &t : group.tiles) {
+            const int n = t.small ? 1 : 2;
+            for (int k = 0;; ++k) {
+                const int c = k % columns, r = k / columns;
+                if (!fits(c, r, n))
+                    continue;
+                for (int i = 0; i < n * n; ++i)
+                    used[r + i / n][c + i % n] = true;
+                const int size = n * cell + (n - 1) * gap;
+                t.rect = QRect(c * (cell + gap), y + r * (cell + gap), size, size);
+                rows = qMax(rows, r + n);
+                break;
+            }
+        }
+        y += rows * (cell + gap) - (rows ? gap : 0);
+        group.bottom = y;
+    }
+    setMinimumHeight(y + headerHeight);
+    updateGeometry();
+    update();
+}
+
+QSize TileArea::sizeHint() const { return {groupWidth, minimumHeight()}; }
+
+bool TileArea::isPinned(const QString &id) const
+{
+    return std::any_of(m_groups.begin(), m_groups.end(), [&](const Group &g) {
+        return std::any_of(g.tiles.begin(), g.tiles.end(), [&](const Tile &t) { return t.id.compare(id, Qt::CaseInsensitive) == 0; });
+    });
+}
+
+void TileArea::setPinned(const QString &id, bool on)
+{
+    if (on == isPinned(id))
+        return;
+    if (on) {
+        if (m_groups.isEmpty())
+            m_groups.append(Group{});
+        m_groups.last().tiles.append({id, false, {}});
+    } else {
+        for (Group &g : m_groups)
+            g.tiles.removeIf([&](const Tile &t) { return t.id.compare(id, Qt::CaseInsensitive) == 0; });
+        m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
+    }
+    m_hover = m_down = m_drag = {};
+    place();
+    save();
+}
+
+TileArea::Spot TileArea::at(const QPoint &p) const
+{
+    for (int g = 0; g < m_groups.size(); ++g)
+        for (int t = 0; t < m_groups[g].tiles.size(); ++t)
+            if (m_groups[g].tiles[t].rect.contains(p))
+                return {g, t};
+    return {};
+}
+
+// A tile whose icon is mostly dark gets a light background, as on Windows.
+static bool isDark(const QString &icon)
+{
+    static QHash<QString, bool> cache;
+    if (auto it = cache.constFind(icon); it != cache.constEnd())
+        return *it;
+    const QImage i = Look::appIcon(icon).pixmap(32, 32).toImage().convertToFormat(QImage::Format_ARGB32);
+    qint64 sum = 0, n = 0;
+    for (int y = 0; y < i.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(i.constScanLine(y));
+        for (int x = 0; x < i.width(); ++x) {
+            if (qAlpha(line[x]) > 128) {
+                sum += qMax(qRed(line[x]), qMax(qGreen(line[x]), qBlue(line[x])));
+                ++n;
+            }
+        }
+    }
+    return cache[icon] = n && sum / n < 60;
+}
+
+void TileArea::paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover, bool down) const
+{
+    const App *a = Apps::instance()->byId(t.id);
+    const QString icon = a ? a->icon : QString();
+    const bool light = isDark(icon);
+    const QRect box = down ? r.adjusted(2, 2, -2, -2) : r;
+    p.fillRect(box, light ? Look::tileLight : Look::tile);
+    const int size = t.small ? 24 : 32;
+    p.drawPixmap(box.x() + (box.width() - size) / 2, box.y() + (box.height() - size) / 2 - (t.small ? 0 : 2),
+                 Look::pixmap(Look::appIcon(icon), size, devicePixelRatioF()));
+    if (!t.small) {
+        p.setPen(light ? Qt::black : Qt::white);
+        p.setFont(Labw10::uiFont());
+        // up to two lines at the bottom
+        const QString name = a ? a->name : t.id;
+        const QRect area = box.adjusted(8, 0, -6, -6);
+        const bool two = p.fontMetrics().horizontalAdvance(name) > area.width() && name.contains(u' ');
+        if (two)
+            p.drawText(area, Qt::AlignLeft | Qt::AlignBottom | Qt::TextWordWrap, name);
+        else
+            p.drawText(area, Qt::AlignLeft | Qt::AlignBottom, p.fontMetrics().elidedText(name, Qt::ElideRight, area.width()));
+    }
+    if (hover) {
+        p.setPen(QPen(QColor(0xff, 0xff, 0xff, 0x66), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(box.adjusted(1, 1, -1, -1));
+    }
+}
+
+void TileArea::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    for (int g = 0; g < m_groups.size(); ++g) {
+        const Group &group = m_groups[g];
+        const bool hovered = g == m_headerHover && m_drag.group < 0;
+        if (!group.name.isEmpty() || hovered) {
+            p.setFont(Labw10::uiFont());
+            p.setPen(group.name.isEmpty() ? Look::dim : QColor(Qt::white));
+            p.drawText(group.header.adjusted(0, 0, 0, -12), Qt::AlignLeft | Qt::AlignBottom, group.name.isEmpty() ? tr("Name group") : group.name);
+        }
+        for (int t = 0; t < group.tiles.size(); ++t) {
+            const Spot s{g, t};
+            if (s == m_drag) { // its place is kept free while it is being moved
+                p.fillRect(group.tiles[t].rect, Look::over(Look::flyout, 0x08));
+                continue;
+            }
+            paintTile(p, group.tiles[t], group.tiles[t].rect, s == m_hover && m_drag.group < 0, s == m_down);
+        }
+    }
+    if (m_drag.group >= 0) {
+        const Tile &t = m_groups[m_drag.group].tiles[m_drag.tile];
+        p.setOpacity(0.85);
+        QRect r = t.rect;
+        r.moveCenter(m_mouse);
+        paintTile(p, t, r, true, false);
+    }
+}
+
+void TileArea::mousePressEvent(QMouseEvent *e)
+{
+    if (m_edit)
+        m_edit->clearFocus();
+    m_press = e->position().toPoint();
+    const Spot s = at(m_press);
+    if (e->button() == Qt::RightButton) {
+        if (s.group >= 0)
+            menu(s, e->globalPosition().toPoint());
+        return;
+    }
+    m_down = s;
+    update();
+}
+
+void TileArea::mouseMoveEvent(QMouseEvent *e)
+{
+    m_mouse = e->position().toPoint();
+    if (m_down.group >= 0 && m_drag.group < 0 && (m_mouse - m_press).manhattanLength() > QApplication::startDragDistance()) {
+        m_drag = std::exchange(m_down, Spot{});
+        m_hover = {};
+    }
+    if (m_drag.group >= 0) {
+        dragTo(m_mouse);
+        update();
+        return;
+    }
+    const Spot s = at(m_mouse);
+    int header = -1;
+    for (int g = 0; g < m_groups.size(); ++g)
+        if (m_groups[g].header.contains(m_mouse))
+            header = g;
+    if (!(s == m_hover) || header != m_headerHover) {
+        m_hover = s;
+        m_headerHover = header;
+        update();
+    }
+}
+
+void TileArea::dragTo(const QPoint &p)
+{
+    // Below everything: start a new group
+    const Tile moving = m_groups[m_drag.group].tiles[m_drag.tile];
+    int target = -1;
+    for (int g = 0; g < m_groups.size(); ++g)
+        if (p.y() < m_groups[g].bottom + headerHeight / 2) {
+            target = g;
+            break;
+        }
+    if (target < 0) {
+        if (m_drag.group == m_groups.size() - 1 && m_groups.last().tiles.size() == 1)
+            return; // it already has its own group at the end
+        m_groups[m_drag.group].tiles.removeAt(m_drag.tile);
+        m_groups.append(Group{QString(), {moving}, {}, 0});
+        m_drag = {int(m_groups.size()) - 1, 0};
+        place();
+        return;
+    }
+    // Take the place of the tile under the pointer, or go to the end of the group
+    int index = int(m_groups[target].tiles.size());
+    for (int t = 0; t < m_groups[target].tiles.size(); ++t) {
+        if (m_groups[target].tiles[t].rect.adjusted(0, 0, gap, gap).contains(p)) {
+            index = t;
+            break;
+        }
+    }
+    if (target == m_drag.group) {
+        if (index == m_drag.tile)
+            return;
+        if (index == m_groups[target].tiles.size())
+            --index;
+        m_groups[target].tiles.move(m_drag.tile, index);
+    } else {
+        m_groups[m_drag.group].tiles.removeAt(m_drag.tile);
+        m_groups[target].tiles.insert(index, moving);
+    }
+    m_drag = {target, index};
+    place();
+}
+
+void TileArea::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton)
+        return;
+    if (m_drag.group >= 0) {
+        m_drag = {};
+        m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
+        place();
+        save();
+        return;
+    }
+    const Spot s = std::exchange(m_down, Spot{});
+    update();
+    if (s.group >= 0 && s == at(e->position().toPoint()))
+        go(Apps::instance()->byId(m_groups[s.group].tiles[s.tile].id));
+    else if (s.group < 0 && m_headerHover >= 0)
+        rename(m_headerHover);
+}
+
+void TileArea::leaveEvent(QEvent *)
+{
+    if (m_drag.group < 0) {
+        m_hover = m_down = {};
+        m_headerHover = -1;
+        update();
+    }
+}
+
+void TileArea::rename(int g)
+{
+    delete m_edit;
+    m_edit = new QLineEdit(m_groups[g].name, this);
+    m_edit->setGeometry(m_groups[g].header.adjusted(0, m_groups[g].header.height() - 34, 0, -8));
+    m_edit->selectAll();
+    m_edit->show();
+    m_edit->setFocus();
+    connect(m_edit, &QLineEdit::editingFinished, this, [this, g] {
+        if (!m_edit)
+            return;
+        if (g < m_groups.size())
+            m_groups[g].name = m_edit->text().trimmed();
+        std::exchange(m_edit, nullptr)->deleteLater();
+        save();
+        update();
+        window()->setFocus();
+    });
+}
+
+void TileArea::menu(const Spot &s, const QPoint &globalPos)
+{
+    const Tile tile = m_groups[s.group].tiles[s.tile];
+    QMenu *m = Look::darkMenu(this);
+    pinToStart(m, tile.id, devicePixelRatioF());
+    QMenu *resize = Look::darkMenu(m);
+    resize->setAttribute(Qt::WA_DeleteOnClose, false);
+    resize->setTitle(tr("Resize"));
+    for (bool small : {true, false}) {
+        QAction *a = resize->addAction(small ? tr("Small") : tr("Medium"), this, [this, s, small, id = tile.id] {
+            if (s.group < m_groups.size() && s.tile < m_groups[s.group].tiles.size() && m_groups[s.group].tiles[s.tile].id == id) {
+                m_groups[s.group].tiles[s.tile].small = small;
+                place();
+                save();
+            }
+        });
+        a->setCheckable(true);
+        a->setChecked(small == tile.small);
+    }
+    m->addMenu(resize);
+    if (const App *a = Apps::instance()->byId(tile.id))
+        addAppEntries(m, a, devicePixelRatioF());
+    m->popup(globalPos);
+}
+
+// --- rail ----------------------------------------------------------------------------------------
+
+Rail::Rail(QWidget *parent) : QWidget(parent)
+{
+    setMouseTracking(true);
+    resize(narrow, 100);
+    const passwd *pw = getpwuid(getuid());
+    QString user = pw ? QString::fromLocal8Bit(pw->pw_gecos).section(u',', 0, 0) : QString();
+    if (user.isEmpty() && pw)
+        user = QString::fromLocal8Bit(pw->pw_name);
+
+    const auto openFolder = [](QStandardPaths::StandardLocation l) {
+        return [l] {
+            Flyout::dismissAll();
+            QString dir = QStandardPaths::writableLocation(l);
+            Apps::run(QStringLiteral("pcmanfm-qt \"%1\"").arg(QDir(dir).exists() ? dir : QDir::homePath()));
+        };
+    };
+    const auto popUp = [this](int button, const QList<std::tuple<QString, QString, std::function<void()>>> &entries) {
+        QMenu *m = Look::darkMenu(this);
+        for (const auto &[symbol, text, action] : entries)
+            m->addAction(Labw10::symbol(symbol, 16, Qt::white, devicePixelRatioF()), text, m, [action] { Flyout::dismissAll(); action(); });
+        const QRect r = rectOf(button);
+        m->popup(mapToGlobal(QPoint(0, r.top() - m->sizeHint().height())));
+    };
+    m_buttons = {
+        {QStringLiteral("user"), user, [popUp] {
+             popUp(0, {{QStringLiteral("lock"), tr("Lock"), Power::lock}, {QStringLiteral("signout"), tr("Sign out"), Power::signOut}});
+         }},
+        {QStringLiteral("download"), tr("Downloads"), openFolder(QStandardPaths::DownloadLocation)},
+        {QStringLiteral("explorer"), tr("File manager"), openFolder(QStandardPaths::HomeLocation)},
+        {QStringLiteral("settings"), tr("Settings"), [] { Flyout::dismissAll(); Shell::instance()->openSettings(); }},
+        {QStringLiteral("power"), tr("Power"), [popUp] {
+             QList<std::tuple<QString, QString, std::function<void()>>> e;
+             if (Power::canSleep())
+                 e.append({QStringLiteral("sleep"), tr("Sleep"), Power::sleep});
+             e.append({QStringLiteral("power"), tr("Shut down"), Power::shutDown});
+             e.append({QStringLiteral("restart"), tr("Restart"), Power::restart});
+             popUp(4, e);
+         }},
+    };
+    m_widen.setSingleShot(true);
+    m_widen.setInterval(900);
+    connect(&m_widen, &QTimer::timeout, this, [this] { setWide(true); });
+}
+
+QRect Rail::rectOf(int i) const
+{
+    return i < 0 ? QRect(0, 4, width(), narrow) : QRect(0, height() - (int(m_buttons.size()) - i) * narrow, width(), narrow);
+}
+
+int Rail::at(const QPoint &p) const
+{
+    for (int i = -1; i < m_buttons.size(); ++i)
+        if (rectOf(i).contains(p))
+            return i;
+    return -2;
+}
+
+void Rail::setWide(bool on)
+{
+    m_widen.stop();
+    if (m_wide == on)
+        return;
+    m_wide = on;
+    raise();
+    auto *a = new QPropertyAnimation(this, "size", this);
+    a->setDuration(120);
+    a->setEndValue(QSize(on ? wide : narrow, height()));
+    a->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void Rail::collapse()
+{
+    m_widen.stop();
+    m_wide = false;
+    m_hover = -2;
+    resize(narrow, height());
+}
+
+void Rail::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.fillRect(rect(), width() > narrow ? QColor(0x2b, 0x2b, 0x2b) : Look::flyout);
+    const qreal dpr = devicePixelRatioF();
+    for (int i = -1; i < m_buttons.size(); ++i) {
+        const QRect r = rectOf(i);
+        if (i == m_hover)
+            p.fillRect(r, Look::over(Look::flyout, 0x28));
+        if (i == 0) { // the account picture: a light circle
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0xe6, 0xe6, 0xe6));
+            p.drawEllipse(14, r.y() + 14, 20, 20);
+            p.setRenderHint(QPainter::Antialiasing, false);
+            p.drawPixmap(18, r.y() + 18, Labw10::symbol(m_buttons[i].symbol, 12, QColor(0x33, 0x33, 0x33), dpr));
+        } else {
+            p.drawPixmap(16, r.y() + 16, Labw10::symbol(i < 0 ? QStringLiteral("menu") : m_buttons[i].symbol, 16, Qt::white, dpr));
+        }
+        if (width() > narrow) {
+            p.setPen(Qt::white);
+            p.setFont(Labw10::uiFont(9, i < 0 ? QFont::DemiBold : QFont::Normal));
+            p.drawText(r.adjusted(48, -1, -8, -1), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, i < 0 ? tr("START") : m_buttons[i].text);
+        }
+    }
+}
+
+void Rail::mouseMoveEvent(QMouseEvent *e)
+{
+    const int i = at(e->position().toPoint());
+    if (std::exchange(m_hover, i) != i)
+        update();
+}
+
+void Rail::mousePressEvent(QMouseEvent *e)
+{
+    const int i = at(e->position().toPoint());
+    if (i == -1)
+        setWide(!m_wide);
+    else if (i >= 0) {
+        m_widen.stop();
+        m_buttons[i].action();
+    }
+}
+
+void Rail::enterEvent(QEnterEvent *) { m_widen.start(); }
+void Rail::leaveEvent(QEvent *) { m_hover = -2; setWide(false); update(); }
+
+// --- start menu ----------------------------------------------------------------------------------
+
+StartMenu::StartMenu() : m_rail(new Rail(this)), m_list(new ThinScroll(new AppList, this)), m_tiles(new ThinScroll(new TileArea, this))
+{
+    setFocusPolicy(Qt::StrongFocus);
+    m_rail->raise();
+}
+
+QSize StartMenu::sizeHint() const
+{
+    const int height = Labw10::settings().value(QStringLiteral("start/height"), 605).toInt();
+    return {Rail::narrow + 260 + 16 + TileArea::groupWidth + 16, qMax(300, height)};
+}
+
+void StartMenu::reset()
+{
+    m_rail->collapse();
+    m_list->verticalScrollBar()->setValue(0);
+    m_tiles->verticalScrollBar()->setValue(0);
+    setFocus();
+}
+
+void StartMenu::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.fillRect(rect(), Look::flyout);
+}
+
+void StartMenu::resizeEvent(QResizeEvent *)
+{
+    m_rail->resize(m_rail->width(), height());
+    m_list->setGeometry(Rail::narrow, 0, 260, height());
+    m_tiles->setGeometry(Rail::narrow + 260 + 16, 0, TileArea::groupWidth + 12, height());
+}
+
+void StartMenu::keyPressEvent(QKeyEvent *e)
+{
+    const QString t = e->text();
+    if (!t.isEmpty() && t.at(0).isPrint() && !(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))
+        Shell::instance()->startTyping(t); // typing in the start menu searches
+    else
+        QWidget::keyPressEvent(e);
+}

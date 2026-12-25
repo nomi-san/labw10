@@ -21,6 +21,8 @@ public:
 
     void toggleStart(QScreen *screen);
     void toggleSearch(QScreen *screen);
+    // Opens the search panel with text that was typed in the start menu.
+    void startTyping(const QString &text);
     void toggleCalendar(QScreen *screen);
     void toggleNotifications(QScreen *screen);
     void openSettings();
@@ -31,7 +33,7 @@ public:
     bool isNotificationsOpen() const;
 
     QString searchText() const { return m_searchText; }
-    void setSearchText(const QString &text);
+    void setSearchText(const QString &text); // called by the search panel
     int unread() const { return m_unread; }
     void setUnread(int n);
 

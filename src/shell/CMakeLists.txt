@@ -28,7 +28,10 @@ add_executable(labw10-shell
 	look.cpp look.h
 	power.cpp power.h
 	preview.cpp preview.h
+	scroll.cpp scroll.h
+	search.cpp search.h
 	shell.cpp shell.h
+	start.cpp start.h
 	taskbar.cpp taskbar.h
 	tasklist.cpp tasklist.h
 	toplevels.cpp toplevels.h

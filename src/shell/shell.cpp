@@ -4,6 +4,8 @@
 #include "desktop.h"
 #include "flyout.h"
 #include "power.h"
+#include "search.h"
+#include "start.h"
 #include "taskbar.h"
 #include "toplevels.h"
 
@@ -32,6 +34,11 @@ void Shell::start()
         addScreen(s);
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &Shell::addScreen);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Shell::removeScreen);
+
+    // Built now, so that they open without delay
+    watch(m_start = new Flyout(new StartMenu, Flyout::BottomLeft, QStringLiteral("labw10-start")));
+    watch(m_search = new Flyout(new SearchPanel, Flyout::BottomLeft, QStringLiteral("labw10-search")));
+    connect(m_search, &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
 
     connect(this, &Shell::settingsChanged, this, [this] {
         for (const Desk &d : std::as_const(m_desks)) {
@@ -86,8 +93,28 @@ bool Shell::isSearchOpen() const { return m_search && m_search->isOpen(); }
 bool Shell::isCalendarOpen() const { return m_calendar && m_calendar->isOpen(); }
 bool Shell::isNotificationsOpen() const { return m_notifications && m_notifications->isOpen(); }
 
-void Shell::toggleStart(QScreen *) {}
-void Shell::toggleSearch(QScreen *) {}
+void Shell::toggleStart(QScreen *screen)
+{
+    auto *menu = static_cast<StartMenu *>(m_start->content());
+    if (!isStartOpen())
+        menu->reset();
+    m_start->toggle(screen);
+}
+
+void Shell::toggleSearch(QScreen *screen)
+{
+    if (!isSearchOpen())
+        static_cast<SearchPanel *>(m_search->content())->reset({});
+    m_search->toggle(screen);
+}
+
+void Shell::startTyping(const QString &text)
+{
+    QScreen *screen = m_start->screen();
+    m_start->dismiss();
+    static_cast<SearchPanel *>(m_search->content())->reset(text);
+    m_search->open(screen);
+}
 void Shell::toggleCalendar(QScreen *) {}
 void Shell::toggleNotifications(QScreen *) {}
 

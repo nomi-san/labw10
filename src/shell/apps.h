@@ -28,6 +28,9 @@ public:
     // Best matches first.
     QList<const App *> search(const QString &text, int max = 12) const;
 
+    // What was started most often, filled up with the first programs of the list.
+    QList<const App *> mostUsed(int max) const;
+
     static bool launch(const App *app);
     static bool launchAction(const App *app, const App::Action &action);
     // Runs a command line written like Exec= in a .desktop file.

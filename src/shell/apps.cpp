@@ -204,5 +204,25 @@ bool Apps::run(const QString &exec, bool terminal, const QString &dir)
     return p.startDetached();
 }
 
-bool Apps::launch(const App *app) { return app && run(app->exec, app->terminal, app->path); }
+static QSettings &usage()
+{
+    static QSettings s(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/usage.ini"), QSettings::IniFormat);
+    return s;
+}
+
+QList<const App *> Apps::mostUsed(int max) const
+{
+    QList<const App *> l = m_sorted;
+    std::stable_sort(l.begin(), l.end(), [](const App *a, const App *b) { return usage().value(a->id).toInt() > usage().value(b->id).toInt(); });
+    return l.mid(0, max);
+}
+
+bool Apps::launch(const App *app)
+{
+    if (!app)
+        return false;
+    usage().setValue(app->id, usage().value(app->id).toInt() + 1);
+    return run(app->exec, app->terminal, app->path);
+}
+
 bool Apps::launchAction(const App *app, const App::Action &action) { return app && run(action.exec, app->terminal, app->path); }
