@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the labw10 desktop. The login screen runs this.
+prefix=/opt/labw10
+export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
+export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
+export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
+export PATH="$prefix/bin:$PATH"
+# Your own copy of the window manager settings wins over the shipped one.
+config="${XDG_CONFIG_HOME:-$HOME/.config}/labw10/labwc"
+[ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
+exec /opt/labwc/bin/labwc -C "$config" "$@"
