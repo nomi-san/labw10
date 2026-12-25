@@ -16,6 +16,7 @@ window manager. The shell is written from scratch in C++ and Qt 6.
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
+- **Lock screen** with its own picture, the large clock, and a sign-in page with a power menu.
 - **Qt 6 programs** in the Windows 10 style. A file manager, a terminal and a text editor come with it.
 - **An "Activate Windows" watermark**, or "Activate Linux". It is a joke and it is off by default.
 
@@ -27,7 +28,7 @@ a desktop is best. The installer adds about 500 Debian packages, most of them fo
 ### 1. Get the real look (optional)
 
 This repository contains no files from Windows. If you have a Windows 10 PC, a script can collect the icons, control
-images, mouse pointers and wallpaper from it, for your own use:
+images, mouse pointers and pictures for the desktop and the lock screen from it, for your own use:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File assets\extract-windows.ps1 -SegoeUI
@@ -83,7 +84,11 @@ file. Some options are also in the taskbar's right-click menu.
 | `[taskbar]` | `search` | `true` shows the search box |
 | | `screen` | the screen with the tray, such as `DP-1` |
 | `[tray]` | `showAll` | `false` hides icons behind an arrow |
+| `[lock]` | `wallpaper` | another picture for the lock screen |
+| | `blur` | `false` keeps that picture sharp while you type the password |
 | `[power]` | `lockOnSleep` | `true` locks the screen before sleep |
+
+The sign-in page of the lock screen shows your own picture if you save one as `~/.face`.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy.
@@ -109,16 +114,18 @@ the copy.
 - searching for files, and icons on the desktop
 - switching between keyboard layouts
 - window animations
-- a lock screen and a login screen in the Windows 10 style
-- a matching style for GTK programs
+- a login screen in the Windows 10 style, for the start of the computer
+- a complete style for GTK programs: so far they get our window buttons, square corners and font
 
 ## How it is built
 
 | Folder | Contents |
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper |
+| `src/lock` | the lock screen, a small program of its own |
 | `src/style` | the style for Qt 6 programs |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
+| `gtk` | window buttons and corners for GTK programs |
 | `assets` | the script for Windows files, and the font Selawik |
 | `tests` | small helpers for trying things out |
 
