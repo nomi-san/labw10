@@ -1,0 +1,9 @@
+[Default Applications]
+inode/directory=pcmanfm-qt.desktop
+text/plain=featherpad.desktop
+text/markdown=featherpad.desktop
+text/x-log=featherpad.desktop
+application/x-shellscript=featherpad.desktop
+application/json=featherpad.desktop
+application/xml=featherpad.desktop
+x-scheme-handler/terminal=qterminal.desktop

@@ -1,4 +1,7 @@
-# Started by labwc once the desktop is up. The shell is restarted if it ever crashes.
-systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP QT_PLUGIN_PATH QT_STYLE_OVERRIDE QT_QPA_PLATFORM XCURSOR_PATH XCURSOR_THEME XCURSOR_SIZE XDG_DATA_DIRS 2>/dev/null
-dbus-update-activation-environment --all 2>/dev/null
-(while labw10-shell; [ $? -ne 0 ]; do sleep 1; done) &
+# Started by labwc once the desktop is up.
+dbus-update-activation-environment --systemd --all 2>/dev/null
+xdg-user-dirs-update 2>/dev/null
+# asks for the password when a program needs administrator rights
+lxqt-policykit-agent 2>/dev/null &
+# The shell is restarted if it ever crashes, for as long as this labwc is running.
+(while kill -0 "$LABWC_PID" 2>/dev/null; do labw10-shell && break; sleep 1; done) &

@@ -47,6 +47,7 @@ step_packages() {
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim wlr-randr
 		xdg-utils xdg-user-dirs libglib2.0-bin
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower
+		lxqt-policykit file
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 	sudo apt-get update
@@ -62,6 +63,7 @@ step_assets() {
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
+	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
 	fc-cache -f >/dev/null
 
@@ -117,13 +119,16 @@ step_network() {
 
 step_login() {
 	say "Login screen"
+	local mine=no
+	dpkg -s greetd >/dev/null 2>&1 || mine=yes
 	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd tuigreet
+	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10
 	sudo install -d /usr/share/wayland-sessions
 	printf '[Desktop Entry]\nName=labw10\nComment=Windows 10 style desktop on labwc\nExec=%s/bin/labw10-session\nType=Application\n' "$PREFIX" |
 		sudo tee /usr/share/wayland-sessions/labw10.desktop >/dev/null
 	[ -e /etc/greetd/config.toml.before-labw10 ] || sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.before-labw10
 	{
-		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "tuigreet --time --remember --cmd %s/bin/labw10-session"\nuser = "_greetd"\n' "$PREFIX"
+		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "tuigreet --time --remember --asterisks --cmd %s/bin/labw10-session"\nuser = "_greetd"\n' "$PREFIX"
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
 	sudo systemctl enable greetd >/dev/null 2>&1
@@ -133,6 +138,11 @@ step_login() {
 step_uninstall() {
 	say "Removing labw10"
 	[ ! -e /etc/greetd/config.toml.before-labw10 ] || sudo mv /etc/greetd/config.toml.before-labw10 /etc/greetd/config.toml
+	if [ -e /etc/greetd/installed-by-labw10 ]; then
+		sudo rm /etc/greetd/installed-by-labw10
+		sudo systemctl disable greetd >/dev/null 2>&1
+		echo "The computer starts to Debian's text login again."
+	fi
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/selawik
@@ -144,4 +154,7 @@ for s in ${STEPS//,/ }; do
 	declare -F "step_$s" >/dev/null || die "unknown step $s"
 	"step_$s"
 done
-say "Done"
+case $STEPS in
+*login*) say "Done. Restart the computer to get to the new desktop: sudo reboot" ;;
+*) say "Done" ;;
+esac

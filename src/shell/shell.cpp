@@ -13,6 +13,7 @@
 #include "search.h"
 #include "start.h"
 #include "taskbar.h"
+#include "tasklist.h"
 #include "toplevels.h"
 #include "tray.h"
 
@@ -56,12 +57,25 @@ void Shell::start()
             d.watermark->reload();
         }
     });
-    // edits to the settings file apply at once
+    // There is no settings window, so the file lists every setting with its current value.
     QSettings &cfg = Labw10::settings();
-    if (!QFile::exists(cfg.fileName())) {
-        cfg.setValue(QStringLiteral("watermark"), QStringLiteral("off"));
-        cfg.sync();
-    }
+    const std::pair<const char *, QVariant> defaults[] = {
+        {"accent", QStringLiteral("#0078d7")},
+        {"wallpaper", QString()}, // empty: the one that was installed
+        {"watermark", QStringLiteral("off")}, // off, windows, linux
+        {"terminal", QStringLiteral("qterminal")},
+        {"clock/time", QStringLiteral("h:mm AP")},
+        {"clock/date", QStringLiteral("M/d/yy")},
+        {"start/height", 605},
+        {"taskbar/pinned", TaskList::pinned()},
+        {"taskbar/search", true},
+        {"taskbar/searchPicture", Labw10::dataPath(QStringLiteral("search-highlight.svg"))},
+        {"tray/showAll", true},
+    };
+    for (const auto &[key, value] : defaults)
+        if (!cfg.contains(QLatin1StringView(key)))
+            cfg.setValue(QLatin1StringView(key), value);
+    cfg.sync();
     // Editors often replace the file instead of changing it, so watch the folder as well.
     auto *w = new QFileSystemWatcher({cfg.fileName(), QFileInfo(cfg.fileName()).path()}, this);
     auto *later = new QTimer(this);
