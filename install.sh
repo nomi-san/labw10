@@ -3,6 +3,7 @@
 #
 #   ./install.sh                      install everything
 #   ./install.sh --assets <folder>    folder made by assets/extract-windows.ps1 (default: .local/extracted)
+#   ./install.sh --font <name>        use another installed font than Selawik, such as "Segoe UI" from the folder above
 #   ./install.sh --autologin          log in automatically instead of showing the login screen
 #   ./install.sh --no-apps            leave out the file manager, terminal and text editor
 #   ./install.sh --keep-network       do not hand the network card to NetworkManager; the network popup stays empty
@@ -14,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PREFIX=/opt/labw10
 ASSETS=$HERE/.local/extracted
 STEPS=packages,labwc,assets,shell,network,login
-APPS=yes AUTOLOGIN=no NETWORK=yes
+APPS=yes AUTOLOGIN=no NETWORK=yes FONT=
 
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -22,12 +23,13 @@ die() { echo "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	--assets) ASSETS=$(realpath "${2:?--assets needs a folder}"); shift ;;
+	--font) FONT=${2:?--font needs a name}; shift ;;
 	--only) STEPS=${2:?--only needs a list of steps}; shift ;;
 	--no-apps) APPS=no ;;
 	--keep-network) NETWORK=no ;;
 	--autologin) AUTOLOGIN=yes ;;
 	--uninstall) STEPS=uninstall ;;
-	-h | --help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
+	-h | --help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 0 ;;
 	*) die "unknown option $1, see --help" ;;
 	esac
 	shift
@@ -56,6 +58,17 @@ step_packages() {
 
 step_labwc() { bash "$HERE/labwc/build.sh"; }
 
+# Writes the font into this user's settings.
+choose_font() {
+	fc-list -q "$1" || die "The font $1 is not installed. For Segoe UI, run assets/extract-windows.ps1 -SegoeUI on a Windows 10 PC and copy the folder here."
+	local f=${XDG_CONFIG_HOME:-$HOME/.config}/labw10/labw10.conf
+	mkdir -p "$(dirname "$f")"
+	[ -s "$f" ] || echo '[General]' >"$f"
+	grep -q '^\[General\]' "$f" || sed -i '1i [General]' "$f"
+	sed -i -e '/^font=/d' -e "/^\[General\]/a font=$1" "$f"
+	echo "font: $1"
+}
+
 step_assets() {
 	say "Theme, icons, fonts and pointers"
 	local s=$PREFIX/share
@@ -65,7 +78,12 @@ step_assets() {
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
+	if compgen -G "$ASSETS/fonts/*.ttf" >/dev/null; then # Segoe UI, if extract-windows.ps1 was told to copy it
+		sudo install -Dm644 -t /usr/local/share/fonts/segoe-ui "$ASSETS"/fonts/*.ttf
+	fi
+	sudo install -Dm644 -t /etc/fonts/conf.d "$HERE/assets/fonts/60-labw10.conf"
 	fc-cache -f >/dev/null
+	[ -z "$FONT" ] || choose_font "$FONT"
 
 	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpaper.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
@@ -145,7 +163,7 @@ step_uninstall() {
 	fi
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
-	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/selawik
+	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."
 }

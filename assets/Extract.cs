@@ -97,6 +97,7 @@ public static class Theme {
     [DllImport("gdi32")] static extern bool GdiFlush();
     [DllImport("uxtheme", CharSet = CharSet.Unicode)] static extern IntPtr OpenThemeDataForDpi(IntPtr h, string c, uint dpi);
     [DllImport("uxtheme")] static extern int CloseThemeData(IntPtr t);
+    [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("uxtheme")] static extern bool IsThemePartDefined(IntPtr t, int p, int s);
     [DllImport("uxtheme")] static extern int GetThemePartSize(IntPtr t, IntPtr dc, int p, int s, IntPtr r, int e, out SIZE z);
     [DllImport("uxtheme")] static extern int GetThemeMargins(IntPtr t, IntPtr dc, int p, int s, int prop, IntPtr r, out MARGINS m);
@@ -138,30 +139,40 @@ public static class Theme {
 
     // Some parts draw a small symbol, such as an arrow, in the middle of a plain background with a thin
     // edge. Cuts the symbol out so that both can be drawn at any size. Returns null if there is none.
-    const int Edge = 2;
-    static int[] CutGlyph(int[] px, int w, int h, out int gw, out int gh) {
-        gw = gh = 0; var count = new Dictionary<int, int>(); int bg = 0, most = 0;
-        for (int y = Edge; y < h - Edge; y++) for (int x = Edge; x < w - Edge; x++) { int c = px[y * w + x], n; count.TryGetValue(c, out n); count[c] = ++n; if (n > most) { most = n; bg = c; } }
-        int l = w, t = h, r = -1, b = -1;
-        for (int y = Edge; y < h - Edge; y++) for (int x = Edge; x < w - Edge; x++) if (px[y * w + x] != bg) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    static int[] CutGlyph(int[] px, int w, int h, int Edge, out int gw, out int gh) {
+        gw = gh = 0; var bg = new int[h]; int l = w, t = h, r = -1, b = -1;
+        for (int y = Edge; y < h - Edge; y++) { // the background can be a gradient, so every row has its own colour
+            var count = new Dictionary<int, int>(); int most = 0;
+            for (int x = Edge; x < w - Edge; x++) { int c = px[y * w + x], n; count.TryGetValue(c, out n); count[c] = ++n; if (n > most) { most = n; bg[y] = c; } }
+            for (int x = Edge; x < w - Edge; x++) if (px[y * w + x] != bg[y]) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+        }
         if (r < 0) return null;
         gw = r - l + 1; gh = b - t + 1; var g = new int[gw * gh];
-        for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) { int i = y * w + x; g[(y - t) * gw + x - l] = px[i] == bg ? 0 : px[i]; px[i] = bg; }
+        for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) { int i = y * w + x; g[(y - t) * gw + x - l] = px[i] == bg[y] ? 0 : px[i]; px[i] = bg[y]; }
         return g;
     }
     // Windows picks a glyph by the size of the control, so draw these at the size they really have.
-    static SIZE UsualSize(string c, int part) {
-        if (c == "ScrollBar") return new SIZE { W = 17, H = 17 };
-        if (c == "Spin") return part <= 2 ? new SIZE { W = 17, H = 11 } : new SIZE { W = 11, H = 17 };
-        return new SIZE { W = 17, H = 21 };
+    static SIZE UsualSize(string c, int part, int dpi) {
+        int w = c == "Spin" && part > 2 ? 11 : 17, h = c == "ScrollBar" ? 17 : c == "Spin" ? (part <= 2 ? 11 : 17) : 21;
+        return new SIZE { W = Scaled(w, dpi), H = Scaled(h, dpi) };
+    }
+    static int Scaled(int v, int dpi) { return (v * dpi + 48) / 96; }
+
+    // Windows only has the drawings of a scale at hand while a screen uses that scale. Otherwise it quietly answers with
+    // the ones for 100%, where a check box is 13 px wide.
+    public static bool HasScale(int dpi) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4)); // per monitor; other programs never get more than 100%
+        var t = OpenThemeDataForDpi(IntPtr.Zero, "Button", (uint)dpi); if (t == IntPtr.Zero) return false;
+        SIZE z; bool ok = GetThemePartSize(t, IntPtr.Zero, 3, 1, IntPtr.Zero, 1, out z) == 0 && (dpi == 96 || z.W > 13); CloseThemeData(t); return ok;
     }
 
-    // Writes one <class>.json per class and numbered images. Returns "<classes> classes, <entries> entries, <images> images".
-    public static string Dump(string[] classes, string dir) {
+    // Writes one <class>.json per class and numbered images, as Windows draws them at that DPI (96 is 100%).
+    // Returns "<classes> classes, <entries> entries, <images> images".
+    public static string Dump(string[] classes, string dir, int dpi) {
         if (Directory.Exists(dir)) foreach (var old in Directory.GetFiles(dir)) if (old.EndsWith(".png") || old.EndsWith(".json")) File.Delete(old);
-        Directory.CreateDirectory(dir); var images = new Dictionary<string, string>(); int nc = 0, ne = 0; var sha = SHA1.Create();
+        Directory.CreateDirectory(dir); int Edge = Scaled(2, dpi); var images = new Dictionary<string, string>(); int nc = 0, ne = 0; var sha = SHA1.Create();
         foreach (var c in classes) {
-            var t = OpenThemeDataForDpi(IntPtr.Zero, c, 96); if (t == IntPtr.Zero) continue;
+            var t = OpenThemeDataForDpi(IntPtr.Zero, c, (uint)dpi); if (t == IntPtr.Zero) continue;
             nc++; var j = new StringBuilder("{"); bool fp = true;
             for (int p = 0; p <= 120; p++) {
                 if (p > 0 && !IsThemePartDefined(t, p, 0)) continue;
@@ -181,9 +192,9 @@ public static class Theme {
                     if (p > 0 && bg != 2 && bg != -1) {
                         int bs = 0; if (bg == 1) GetThemeInt(t, p, s, 2403, out bs);
                         int w = bg == 0 ? Math.Max(ts.W, 1) : 2 * bs + 4, h = bg == 0 ? Math.Max(ts.H, 1) : 2 * bs + 4;
-                        bool cut = bg == 0 && glyph && st == 1; if (cut) { var u = UsualSize(c, p); w = u.W; h = u.H; }
+                        bool cut = bg == 0 && glyph && st == 1; if (cut) { var u = UsualSize(c, p, dpi); w = u.W; h = u.H; }
                         if (w <= 600 && h <= 600) { var px = RenderAlpha(t, p, s, w, h); if (px != null) {
-                            int gw = 0, gh = 0; var g = cut ? CutGlyph(px, w, h, out gw, out gh) : null; if (cut) e.Append(",\"bs\":" + Edge);
+                            int gw = 0, gh = 0; var g = cut ? CutGlyph(px, w, h, Edge, out gw, out gh) : null; if (cut) e.Append(",\"bs\":" + Edge);
                             e.Append(",\"img\":\"" + SaveImage(px, w, h, dir, images, sha) + "\""); if (bg == 1) e.Append(",\"bs\":" + bs);
                             if (g != null) e.Append(",\"glyph\":\"" + SaveImage(g, gw, gh, dir, images, sha) + "\"");
                         } }

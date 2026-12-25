@@ -4,15 +4,16 @@ Collects the Windows 10 images that labw10 needs: icons, theme images, symbols, 
 Run it on a Windows 10 PC. It only reads Windows files and writes to -Out. Nothing needs installing.
 The files belong to Microsoft (or to whoever made your cursor set). Use them on your own machines and do not publish them.
 
-    powershell -ExecutionPolicy Bypass -File extract-windows.ps1 [-Out <folder>] [-Raw] [-MyPointers]
+    powershell -ExecutionPolicy Bypass -File extract-windows.ps1 [-Out <folder>] [-Raw] [-MyPointers] [-SegoeUI]
 
 -MyPointers uses the mouse pointers set on this PC instead of the Windows 10 default ones.
+-SegoeUI also copies the font Segoe UI. labw10 uses the open font Selawik unless you choose Segoe UI in its settings.
 -Raw also saves every icon found, for browsing. Without it only the icons listed in icon-map.tsv are saved.
 #>
-param([string]$Out = "$PSScriptRoot\..\.local\extracted", [switch]$Raw, [switch]$MyPointers)
+param([string]$Out = "$PSScriptRoot\..\.local\extracted", [switch]$Raw, [switch]$MyPointers, [switch]$SegoeUI)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -eq 'Core') {   # the drawing libraries used here come with Windows PowerShell
-	$a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Out', $Out); if ($Raw) { $a += '-Raw' }; if ($MyPointers) { $a += '-MyPointers' }
+	$a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Out', $Out); if ($Raw) { $a += '-Raw' }; if ($MyPointers) { $a += '-MyPointers' }; if ($SegoeUI) { $a += '-SegoeUI' }
 	& powershell.exe @a; exit $LASTEXITCODE
 }
 Add-Type -AssemblyName System.Drawing
@@ -54,7 +55,14 @@ if (Test-Path "$PSScriptRoot\icon-map.tsv") {
 	"mapped icons         $done, missing: $(if ($missing) { $missing -join '; ' } else { 'none' })"
 }
 
-"theme                $([Theme]::Dump(@('Button','ComboBox','Edit','Header','ListBox','ListView','Menu','Progress','Rebar','ScrollBar','Spin','Static','Status','Tab','TaskDialog','Toolbar','Tooltip','TrackBar','TreeView','Window','DWMWindow','Explorer::TreeView','Explorer::ListView','ItemsView::ListView','ItemsView::Header'), "$Out\theme"))"
+# The theme images for 100% and for the larger scales that a screen of this PC uses right now. To get the others too, set a
+# screen to 125%, 150%, 200% or 300% and run this again.
+$classes = @('Button','ComboBox','Edit','Header','ListBox','ListView','Menu','Progress','Rebar','ScrollBar','Spin','Static','Status','Tab','TaskDialog','Toolbar','Tooltip','TrackBar','TreeView','Window','DWMWindow','Explorer::TreeView','Explorer::ListView','ItemsView::ListView','ItemsView::Header')
+foreach ($dpi in 96, 120, 144, 192, 288) {
+	$d = if ($dpi -eq 96) { "$Out\theme" } else { "$Out\theme\$dpi" }
+	if ([Theme]::HasScale($dpi)) { 'theme at {0,3}%        {1}' -f ($dpi / 0.96), [Theme]::Dump($classes, $d, $dpi) }
+	elseif (!(Test-Path "$d\Button.json")) { 'theme at {0,3}%        no screen of this PC uses this scale, so the 100% images will be enlarged' -f ($dpi / 0.96) }
+}
 
 $glyphs = [ordered]@{
 	menu = 0xE700; search = 0xE721; settings = 0xE713; power = 0xE7E8; user = 0xE77B; document = 0xE8A5; picture = 0xE8B9; download = 0xE896; folder = 0xE8B7; explorer = 0xEC50
@@ -66,7 +74,7 @@ $glyphs = [ordered]@{
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93
-foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, @(10, 12, 16, 20, 24, 32, 40, 48), "$Out\glyphs") }
+foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, @(10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 48, 60, 72, 96), "$Out\glyphs") }
 "symbols              $($glyphs.Count)"
 
 # The "Windows Default" pointers, or with -MyPointers the ones this PC uses.
@@ -92,6 +100,12 @@ foreach ($k in $names.Keys) {
 }
 [IO.File]::WriteAllText("$Out\cursors\index.theme", "[Icon Theme]`nName=labw10`nComment=Windows 10 pointers`n")
 "pointers             $n of $($names.Count)"
+
+if ($SegoeUI) {
+	[void](New-Item -ItemType Directory -Force "$Out\fonts")
+	$f = 'segoeui', 'segoeuib', 'segoeuii', 'segoeuiz', 'segoeuil', 'seguili', 'segoeuisl', 'seguisli', 'seguisb', 'seguisbi', 'seguibl', 'seguibli' | ForEach-Object { "$env:windir\Fonts\$_.ttf" } | Where-Object { Test-Path $_ }
+	Copy-Item $f "$Out\fonts" -Force; "Segoe UI             $(@($f).Count) files"
+}
 
 $wall = "$env:windir\Web\4K\Wallpaper\Windows\img0_3840x2160.jpg", "$env:windir\Web\Wallpaper\Windows\img0.jpg" | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($wall) { Copy-Item $wall "$Out\wallpaper.jpg" -Force; "wallpaper            $(Split-Path $wall -Leaf)" }
