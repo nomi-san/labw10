@@ -8,6 +8,7 @@
 
 #include "vistastyle_p.h"
 #include "vistaanimation_p.h"
+#include "common/data.h"
 
 #include <qapplication.h>
 #include <qcombobox.h>
@@ -3140,7 +3141,7 @@ void QWindowsVistaStyle::drawComplexControl(ComplexControl control, const QStyle
                 d->drawBackground(ftheme);
             }
             if (sub & SC_SpinBoxUp) {
-                theme.rect = proxy()->subControlRect(CC_SpinBox, option, SC_SpinBoxUp, widget).adjusted(0, 0, 0, 1);
+                theme.rect = proxy()->subControlRect(CC_SpinBox, option, SC_SpinBoxUp, widget);
                 partId = SPNP_UP;
                 if (!(sb->stepEnabled & QAbstractSpinBox::StepUpEnabled) || !(flags & State_Enabled))
                     stateId = UPS_DISABLED;
@@ -3802,7 +3803,7 @@ void QWindowsVistaStyle::polish(QWidget *widget)
         else if (qobject_cast<QCommandLinkButton*>(widget)) {
             widget->setProperty("_qt_usingVistaStyle", true);
             QFont buttonFont = widget->font();
-            buttonFont.setFamilies(QStringList{QLatin1String("Selawik")});
+            buttonFont.setFamilies(Labw10::uiFont().families());
             widget->setFont(buttonFont);
             QPalette pal = widget->palette();
             pal.setColor(QPalette::Active, QPalette::ButtonText, QColor(21, 28, 85));

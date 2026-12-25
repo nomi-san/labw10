@@ -2,6 +2,7 @@
 #include "labw10style.h"
 #include "common/data.h"
 
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMenu>
@@ -90,13 +91,37 @@ void Labw10Style::drawPrimitive(PrimitiveElement element, const QStyleOption *op
     QWindowsVistaStyle::drawPrimitive(element, option, painter, widget);
 }
 
+// Windows puts text a little higher than the exact middle, which is where Qt puts it. The numbers here and below were
+// measured on Windows 10 at 100% scale.
+void Labw10Style::drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const
+{
+    const auto moved = [&](auto copy, int x, int y) {
+        copy.rect.translate(x, y);
+        QWindowsVistaStyle::drawControl(element, &copy, painter, widget);
+    };
+    if (auto *button = qstyleoption_cast<const QStyleOptionButton *>(option); button && element == CE_PushButtonLabel)
+        return moved(*button, 0, -1);
+    if (auto *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option); combo && element == CE_ComboBoxLabel)
+        return moved(*combo, -1, -1);
+    if (auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && element == CE_TabBarTabLabel)
+        return moved(*tab, 0, tab->state & State_Selected ? -2 : -1);
+    QWindowsVistaStyle::drawControl(element, option, painter, widget);
+}
+
+QRect Labw10Style::subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl part, const QWidget *widget) const
+{
+    const QRect r = QWindowsVistaStyle::subControlRect(control, option, part, widget);
+    return control == CC_GroupBox && part == SC_GroupBoxLabel ? r.translated(0, -1) : r;
+}
+
 QRect Labw10Style::subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const
 {
     const QRect r = QWindowsVistaStyle::subElementRect(element, option, widget);
     switch (element) {
-    // Selawik sits lower in its line than Segoe UI does
-    case SE_CheckBoxContents: case SE_RadioButtonContents: return r.translated(-1, -1);
-    case SE_LineEditContents: return r.translated(0, -1);
+    case SE_CheckBoxContents: return r.translated(-1, -2);
+    case SE_RadioButtonContents: return r.translated(-2, -1);
+    case SE_LineEditContents: // the text field inside a spin box has no frame of its own
+        return widget && qobject_cast<const QAbstractSpinBox *>(widget->parentWidget()) ? r.translated(-1, -3) : r.translated(0, -2);
     default: return r;
     }
 }
@@ -127,12 +152,12 @@ int Labw10Style::styleHint(StyleHint hint, const QStyleOption *option, const QWi
     }
 }
 
-// A line of Segoe UI is 1.33 em high and a line of Selawik only 1.2 em. This is the difference in pixels.
+// Windows gives a line of text 1.33 em. Selawik takes less and Qt's Segoe UI a little more. This is the difference in pixels.
 static int missingLineHeight(const QStyleOption *option, const QWidget *widget)
 {
     const QFont font = widget ? widget->font() : QApplication::font();
     const int px = font.pixelSize() > 0 ? font.pixelSize() : qRound(font.pointSizeF() * 96 / 72);
-    return qBound(0, qRound(px * 1.33) - option->fontMetrics.height(), 4);
+    return qBound(-4, qRound(px * 1.33) - option->fontMetrics.height(), 4);
 }
 
 QSize Labw10Style::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
@@ -164,8 +189,8 @@ QSize Labw10Style::sizeFromContents(ContentsType type, const QStyleOption *optio
             QSize s = QWindowsVistaStyle::sizeFromContents(type, option, content, widget);
             if (item->menuItemType == QStyleOptionMenuItem::Separator)
                 return {s.width(), item->text.isEmpty() ? 7 : s.height()};
-            // Windows keeps room for shortcuts even in menus that have none
-            return s + QSize(item->reservedShortcutWidth > 0 ? 17 : 30, 0);
+            // Windows keeps room for shortcuts even in menus that have none. A row is 22 px high.
+            return s + QSize(item->reservedShortcutWidth > 0 ? 17 : 30, singleLine ? missingLineHeight(option, widget) - 1 : 0);
         }
         break;
     default:

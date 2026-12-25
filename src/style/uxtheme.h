@@ -11,7 +11,11 @@ class QPainter;
 
 namespace Ux {
 
+struct Class;
+
 struct State {
+    const Class *owner = nullptr;
+    int key = 0;         // part << 8 | state
     int background = -1; // 0 image, 1 border and fill, 2 nothing
     int sizing = 1;      // 0 true size, 1 stretch, 2 tile
     QMargins sizingMargins, contentMargins;
@@ -24,12 +28,14 @@ struct State {
 };
 
 struct Class {
+    QString name, folder;
     QHash<int, State> states;     // part << 8 | state
     QHash<int, int> transitions;  // part << 16 | from << 8 | to, in ms
 };
 
 bool available();
-const Class *open(const QString &name);
+// dpi is 96 for 100% scale. The style works out sizes with the 96 DPI numbers. Only draw() uses the others.
+const Class *open(const QString &name, int dpi = 96);
 const State *state(const Class *c, int part, int state);
 void draw(QPainter *painter, const State &s, const QRect &rect, bool border = true, bool content = true);
 

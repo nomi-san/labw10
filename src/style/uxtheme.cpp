@@ -40,16 +40,19 @@ static State parse(const QJsonObject &o)
     return s;
 }
 
-const Class *open(const QString &name)
+const Class *open(const QString &name, int dpi)
 {
-    static QHash<QString, const Class *> cache;
-    if (auto it = cache.constFind(name); it != cache.constEnd())
+    static QHash<std::pair<QString, int>, const Class *> cache;
+    if (auto it = cache.constFind({name, dpi}); it != cache.constEnd())
         return *it;
 
     Class *c = nullptr;
-    QFile f(Labw10::dataPath(QStringLiteral("theme/%1.json").arg(name)));
+    const QString folder = Labw10::dataPath(dpi == 96 ? QStringLiteral("theme/") : QStringLiteral("theme/%1/").arg(dpi));
+    QFile f(folder + name + QStringLiteral(".json"));
     if (f.open(QIODevice::ReadOnly)) {
         c = new Class; // lives as long as the program
+        c->name = name;
+        c->folder = folder;
         const QJsonObject parts = QJsonDocument::fromJson(f.readAll()).object();
         for (auto p = parts.begin(); p != parts.end(); ++p) {
             const int part = p.key().toInt();
@@ -59,12 +62,15 @@ const Class *open(const QString &name)
                     for (const QJsonValue &t : s.value().toArray())
                         c->transitions.insert(part << 16 | t[0].toInt() << 8 | t[1].toInt(), t[2].toInt());
                 } else {
-                    c->states.insert(part << 8 | s.key().toInt(), parse(s.value().toObject()));
+                    State state = parse(s.value().toObject());
+                    state.owner = c;
+                    state.key = part << 8 | s.key().toInt();
+                    c->states.insert(state.key, state);
                 }
             }
         }
     }
-    cache.insert(name, c);
+    cache.insert({name, dpi}, c);
     return c;
 }
 
@@ -86,32 +92,35 @@ const State *state(const Class *c, int part, int state)
     return nullptr;
 }
 
-static const QPixmap &load(const QString &file, QPixmap &slot)
+static const QPixmap &load(const State &s, const QString &file, QPixmap &slot)
 {
     if (slot.isNull() && !file.isEmpty())
-        slot.load(Labw10::dataPath(QStringLiteral("theme/") + file));
+        slot.load(s.owner->folder + file);
     return slot;
 }
 
-void draw(QPainter *painter, const State &s, const QRect &r, bool border, bool content)
+// Draws into r. factor is how much the pictures have to be resized for the scale of the screen.
+static void drawPieces(QPainter *painter, const State &s, const QRect &r, qreal factor, bool border, bool content)
 {
-    const QPixmap &pm = load(s.image, s.imagePixmap);
+    const QPixmap &pm = load(s, s.image, s.imagePixmap);
     if (pm.isNull() || r.isEmpty())
         return;
+    const auto sized = [factor](const QSize &z) { return QSize(qRound(z.width() * factor), qRound(z.height() * factor)); };
+    const auto centred = [&r](const QSize &z) { return QRect(r.topLeft() + QPoint((r.width() - z.width()) / 2, (r.height() - z.height()) / 2), z); };
 
     if (s.sizing == 0) { // true size: centred, and only ever made smaller
-        QSize size = pm.size();
-        if (size.width() > r.width() || size.height() > r.height())
+        QSize size = sized(pm.size());
+        // At 150% a 13 px box gets 19 or 20 pixels for a 20 px picture. That is rounding, not a lack of room.
+        const int slack = painter->device()->devicePixelRatio() > 1 ? 1 : 0;
+        if (size.width() > r.width() + slack || size.height() > r.height() + slack)
             size.scale(r.size(), Qt::KeepAspectRatio);
-        QRect target(QPoint(), size);
-        target.moveTopLeft(r.topLeft() + QPoint((r.width() - size.width()) / 2, (r.height() - size.height()) / 2));
-        painter->drawPixmap(target, pm);
+        painter->drawPixmap(centred(size), pm);
         return;
     }
 
     // Nine pieces: the corners keep their size, the rest stretches.
     const QMargins m = s.sizingMargins;
-    int l = m.left(), t = m.top(), rt = m.right(), b = m.bottom();
+    int l = qRound(m.left() * factor), t = qRound(m.top() * factor), rt = qRound(m.right() * factor), b = qRound(m.bottom() * factor);
     if (l + rt > r.width()) { const int sum = l + rt; l = r.width() * l / sum; rt = r.width() - l; }
     if (t + b > r.height()) { const int sum = t + b; t = r.height() * t / sum; b = r.height() - t; }
     const int dx[] = {r.x(), r.x() + l, r.x() + r.width() - rt, r.x() + r.width()};
@@ -133,10 +142,51 @@ void draw(QPainter *painter, const State &s, const QRect &r, bool border, bool c
         }
     }
     if (content) {
-        const QPixmap &g = load(s.glyph, s.glyphPixmap);
-        if (!g.isNull())
-            painter->drawPixmap(r.x() + (r.width() - g.width()) / 2, r.y() + (r.height() - g.height()) / 2, g);
+        const QPixmap &g = load(s, s.glyph, s.glyphPixmap);
+        if (!g.isNull()) {
+            QRect to = centred(sized(g.size()));
+            // the upper button of a spin box has a margin above it, which moves the middle half a pixel down
+            if (s.owner->name == u"Spin" && s.key >> 8 == 1)
+                to.moveTop(r.y() + (r.height() - to.height() + 1) / 2);
+            painter->drawPixmap(to, g);
+        }
     }
+}
+
+// Windows has its own drawings for larger scales. Finds the smallest one that is large enough.
+static const State &forScale(const State &s, qreal scale, qreal &factor)
+{
+    static constexpr int all[] = {120, 144, 192, 288};
+    for (int dpi : all) {
+        if (dpi < qRound(96 * scale) && dpi != all[std::size(all) - 1])
+            continue;
+        if (const State *larger = state(open(s.owner->name, dpi), s.key >> 8, s.key & 255)) {
+            factor = 96 * scale / dpi;
+            return *larger;
+        }
+    }
+    factor = scale; // the files were extracted for 100% only
+    return s;
+}
+
+void draw(QPainter *painter, const State &s, const QRect &r, bool border, bool content)
+{
+    const QTransform device = painter->deviceTransform();
+    const qreal scale = device.m11();
+    if (device.type() > QTransform::TxScale || scale <= 1.01) {
+        drawPieces(painter, s, r, 1, border, content);
+        return;
+    }
+    // Work in the pixels of the screen, so that no edge falls between two of them.
+    qreal factor = 1;
+    const State &larger = forScale(s, scale, factor);
+    const QRectF d = device.mapRect(QRectF(r));
+    painter->save();
+    painter->setWorldTransform(device.inverted() * painter->worldTransform());
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, !qFuzzyCompare(factor, 1));
+    drawPieces(painter, larger, QRect(QPoint(qRound(d.left()), qRound(d.top())), QPoint(qRound(d.right()) - 1, qRound(d.bottom()) - 1)),
+               factor, border, content);
+    painter->restore();
 }
 
 } // namespace Ux

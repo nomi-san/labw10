@@ -31,15 +31,31 @@ QColor accent()
     return c.isValid() ? c : QColor(0x00, 0x78, 0xd7);
 }
 
+QString fontName()
+{
+    const QString name = settings().value(QStringLiteral("font")).toString().trimmed();
+    return name.isEmpty() ? QStringLiteral("Selawik") : name;
+}
+
+static bool greyText = false;
+void setGreyText(bool on) { greyText = on; }
+
 QFont uiFont(qreal points, int weight)
 {
-    // Selawik's light and semilight weights are separate families
-    const QString family = weight < 350 ? QStringLiteral("Selawik Light")
-        : weight < QFont::Normal        ? QStringLiteral("Selawik Semilight")
-                                        : QStringLiteral("Selawik");
+    // The light and semilight weights of Selawik and Segoe UI are separate families
+    const QString suffix = weight < 350 ? QStringLiteral(" Light") : weight < QFont::Normal ? QStringLiteral(" Semilight") : QString();
+    QStringList families;
+    for (const QString &name : {fontName(), QStringLiteral("Selawik")}) {
+        families << name + suffix;
+        if (!suffix.isEmpty())
+            families << name;
+    }
+    families.removeDuplicates();
     QFont f;
-    f.setFamilies({family, QStringLiteral("Open Sans"), QStringLiteral("Noto Sans")});
+    f.setFamilies(families << QStringLiteral("Open Sans") << QStringLiteral("Noto Sans"));
     f.setPointSizeF(points);
+    if (greyText)
+        f.setStyleStrategy(QFont::NoSubpixelAntialias);
     if (weight >= QFont::Normal)
         f.setWeight(QFont::Weight(weight));
     return f;
@@ -77,15 +93,16 @@ QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
     if (QPixmapCache::find(key, &pm))
         return pm;
 
-    // the nearest stored size that is large enough
+    // the nearest stored size that is large enough, or else the largest one
+    static constexpr int sizes[] = {10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 48, 60, 72, 96};
+    const auto file = [&name](int s) { return dataPath(QStringLiteral("glyphs/%1-%2.png").arg(name).arg(s)); };
     const int want = qRound(size * dpr);
     QImage mask;
-    for (int s : {10, 12, 16, 20, 24, 32, 40, 48}) {
-        if (s >= want || s == 48) {
-            mask.load(dataPath(QStringLiteral("glyphs/%1-%2.png").arg(name).arg(s)));
+    for (int s : sizes)
+        if (s >= want && mask.load(file(s)))
             break;
-        }
-    }
+    for (auto s = std::rbegin(sizes); mask.isNull() && s != std::rend(sizes); ++s)
+        mask.load(file(*s));
     if (mask.isNull())
         mask = standIn(name, want);
     if (mask.isNull())

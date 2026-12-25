@@ -19,7 +19,12 @@ QSettings &settings();
 // Windows' default blue unless the user picked another accent colour.
 QColor accent();
 
-// Selawik at 9 pt with Open Sans for the letters it lacks. weight is a QFont::Weight.
+// The font named in the settings, which is Selawik unless the user picked another one, with Selawik and Open Sans
+// for the letters it lacks. weight is a QFont::Weight.
+QString fontName();
+// The taskbar and its popups smooth the edges of text in grey. Programs use the colours of the screen's pixels as well.
+// Windows does the same. The shell turns this on for all of its fonts.
+void setGreyText(bool on);
 QFont uiFont(qreal points = 9, int weight = QFont::Normal);
 
 // A symbol such as "search" or "chevron-up" in the given colour, sharp at any screen scale.
