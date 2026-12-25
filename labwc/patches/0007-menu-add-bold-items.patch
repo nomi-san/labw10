@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 00:30:58 +0700
+Subject: [PATCH] menu: add bold items
+
+---
+ include/menu/menu.h |  2 ++
+ src/menu/menu.c     | 50 +++++++++++++++++++++++++++++++++++++--------
+ 2 files changed, 43 insertions(+), 9 deletions(-)
+
+diff --git a/include/menu/menu.h b/include/menu/menu.h
+index 0d53d1a..3763b84 100644
+--- a/include/menu/menu.h
++++ b/include/menu/menu.h
+@@ -38,6 +38,8 @@ struct menuitem {
+ 	bool selectable;
+ 	bool disabled;
+ 	enum menuitem_condition condition;
++	enum menuitem_condition bold_condition;
++	bool bold;
+ 	bool use_markup;
+ 	enum menuitem_type type;
+ 	int native_width;
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 160a3a4..6b75188 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -231,6 +231,7 @@ item_create(struct menu *menu, const char *text, const char *icon_name, bool sho
+ 	menuitem->parent = menu;
+ 	menuitem->selectable = true;
+ 	menuitem->type = LAB_MENU_ITEM;
++	menuitem->bold_condition = LAB_MENU_DISABLED;
+ 	menuitem->arrow = show_arrow ? "›" : NULL;
+ 	item_parse_accelerator(menuitem, text);
+ 	unescape_underscores(menuitem->text);
+@@ -253,6 +254,16 @@ item_create(struct menu *menu, const char *text, const char *icon_name, bool sho
+ 	return menuitem;
+ }
+ 
++static struct font
++item_font(struct menuitem *item)
++{
++	struct font font = rc.font_menuitem;
++	if (item->bold) {
++		font.weight = PANGO_WEIGHT_BOLD;
++	}
++	return font;
++}
++
+ static struct wlr_scene_tree *
+ item_create_scene_for_state(struct menuitem *item, float *text_color,
+ 	float *bg_color)
+@@ -309,8 +320,9 @@ item_create_scene_for_state(struct menuitem *item, float *text_color,
+ 	/* Create label */
+ 	struct scaled_font_buffer *label_buffer = scaled_font_buffer_create(tree);
+ 	assert(label_buffer);
++	struct font font = item_font(item);
+ 	scaled_font_buffer_update_markup(label_buffer, item->text, label_max_width,
+-		&rc.font_menuitem, text_color, bg_color, item->use_markup);
++		&font, text_color, bg_color, item->use_markup);
+ 	/* Vertically center and left-align label */
+ 	int x = theme->menu_items_padding_x + icon_width;
+ 	int y = (theme->menu_item_height - label_buffer->height) / 2;
+@@ -586,8 +598,8 @@ menu_create_scene(struct menu *menu)
+ }
+ 
+ /*
+- * <item enabled=""> can be "yes", "no", "maximized" or "!maximized". The last
+- * two depend on the window that the menu was opened for.
++ * <item enabled=""> and <item bold=""> can be "yes", "no", "maximized" or
++ * "!maximized". The last two depend on the window that the menu was opened for.
+  */
+ static enum menuitem_condition
+ parse_condition(const char *enabled)
+@@ -601,10 +613,19 @@ parse_condition(const char *enabled)
+ 	} else if (!strcasecmp(enabled, "!maximized")) {
+ 		return LAB_MENU_IF_NOT_MAXIMIZED;
+ 	}
+-	wlr_log(WLR_ERROR, "invalid value for <item enabled>: %s", enabled);
++	wlr_log(WLR_ERROR, "invalid condition in <item>: %s", enabled);
+ 	return LAB_MENU_ENABLED;
+ }
+ 
++/* Whether a condition is met. The last two values depend on the window. */
++static bool
++condition_met(enum menuitem_condition condition, bool maximized)
++{
++	return condition == LAB_MENU_ENABLED
++		|| (condition == LAB_MENU_IF_MAXIMIZED && maximized)
++		|| (condition == LAB_MENU_IF_NOT_MAXIMIZED && !maximized);
++}
++
+ /* Disable items that do not apply to the window, and redraw if that changed */
+ static void
+ update_disabled_items(struct menu *menu)
+@@ -614,15 +635,15 @@ update_disabled_items(struct menu *menu)
+ 	bool changed = false;
+ 	struct menuitem *item;
+ 	wl_list_for_each(item, &menu->menuitems, link) {
+-		if (item->condition != LAB_MENU_IF_MAXIMIZED
+-				&& item->condition != LAB_MENU_IF_NOT_MAXIMIZED) {
++		if (item->type != LAB_MENU_ITEM) {
+ 			continue;
+ 		}
+-		bool disabled =
+-			(item->condition == LAB_MENU_IF_MAXIMIZED) != maximized;
+-		changed |= disabled != item->disabled;
++		bool disabled = !condition_met(item->condition, maximized);
++		bool bold = condition_met(item->bold_condition, maximized);
++		changed |= disabled != item->disabled || bold != item->bold;
+ 		item->disabled = disabled;
+ 		item->selectable = !disabled;
++		item->bold = bold;
+ 	}
+ 
+ 	if (changed && menu->scene_tree) {
+@@ -652,6 +673,7 @@ fill_item(struct menu *menu, xmlNode *node)
+ 	char *icon_name = (char *)xmlGetProp(node, (xmlChar *)"icon");
+ 	char *enabled = (char *)xmlGetProp(node, (xmlChar *)"enabled");
+ 	char *shortcut = (char *)xmlGetProp(node, (xmlChar *)"shortcut");
++	char *bold = (char *)xmlGetProp(node, (xmlChar *)"bold");
+ 	if (!label) {
+ 		wlr_log(WLR_ERROR, "missing label in <item>");
+ 		goto out;
+@@ -664,6 +686,15 @@ fill_item(struct menu *menu, xmlNode *node)
+ 	item->condition = parse_condition(enabled);
+ 	item->disabled = item->condition == LAB_MENU_DISABLED;
+ 	item->selectable = !item->disabled;
++	if (bold) {
++		item->bold_condition = parse_condition(bold);
++		item->bold = item->bold_condition == LAB_MENU_ENABLED;
++		/* leave room for the bold text, which is wider */
++		struct font font = rc.font_menuitem;
++		font.weight = PANGO_WEIGHT_BOLD;
++		item->native_width = MAX(item->native_width,
++			font_width(&font, label));
++	}
+ 	lab_xml_expand_dotted_attributes(node);
+ 	append_parsed_actions(node, &item->actions);
+ 
+@@ -672,6 +703,7 @@ out:
+ 	xmlFree(icon_name);
+ 	xmlFree(enabled);
+ 	xmlFree(shortcut);
++	xmlFree(bold);
+ }
+ 
+ static void
