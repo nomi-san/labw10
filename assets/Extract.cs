@@ -1,0 +1,220 @@
+// Helpers for extract-windows.ps1. Must compile with the C# 5 compiler in Windows PowerShell 5.1.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+
+public static class Pixels {
+    public static Bitmap FromArgb(int[] px, int w, int h) {
+        var b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        var d = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        Marshal.Copy(px, 0, d.Scan0, w * h); b.UnlockBits(d); return b;
+    }
+    public static int[] ToArgb(Bitmap b) {
+        var px = new int[b.Width * b.Height];
+        var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        Marshal.Copy(d.Scan0, px, 0, px.Length); b.UnlockBits(d); return px;
+    }
+    // One image of an .ico, .cur or icon resource: a PNG, or a bitmap followed by a 1-bit mask.
+    public static int[] Decode(byte[] f, int o, int len, out int w, out int h) {
+        if (f[o] == 0x89 && f[o + 1] == 0x50) {
+            using (var ms = new MemoryStream(f, o, len)) using (var src = new Bitmap(ms)) using (var b = src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppArgb)) { w = b.Width; h = b.Height; return ToArgb(b); }
+        }
+        int hs = BitConverter.ToInt32(f, o), bpp = BitConverter.ToUInt16(f, o + 14), used = BitConverter.ToInt32(f, o + 32);
+        w = BitConverter.ToInt32(f, o + 4); h = BitConverter.ToInt32(f, o + 8) / 2;
+        int colors = bpp <= 8 ? (used != 0 ? used : 1 << bpp) : 0, pal = o + hs, bits = pal + colors * 4;
+        int stride = (w * bpp + 31) / 32 * 4, mask = bits + stride * h, mstride = (w + 31) / 32 * 4;
+        var px = new int[w * h]; bool alpha = false;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int row = bits + (h - 1 - y) * stride, c;
+            if (bpp == 32) { c = BitConverter.ToInt32(f, row + x * 4); if ((c >> 24) != 0) alpha = true; }
+            else if (bpp == 24) c = f[row + x * 3] | f[row + x * 3 + 1] << 8 | f[row + x * 3 + 2] << 16;
+            else { int i = bpp == 8 ? f[row + x] : bpp == 4 ? (f[row + x / 2] >> (x % 2 == 0 ? 4 : 0)) & 15 : (f[row + x / 8] >> (7 - x % 8)) & 1; c = BitConverter.ToInt32(f, pal + i * 4) & 0xFFFFFF; }
+            px[y * w + x] = c;
+        }
+        if (!alpha) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int m = mask + (h - 1 - y) * mstride + x / 8; bool clear = m < o + len && ((f[m] >> (7 - x % 8)) & 1) == 1;
+            px[y * w + x] = clear ? 0 : px[y * w + x] | unchecked((int)0xFF000000);
+        }
+        return px;
+    }
+}
+
+public static class Res {
+    delegate bool NameProc(IntPtr m, IntPtr t, IntPtr n, IntPtr l);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryExW(string f, IntPtr r, uint fl);
+    [DllImport("kernel32")] static extern bool FreeLibrary(IntPtr m);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool EnumResourceNamesW(IntPtr m, IntPtr t, NameProc p, IntPtr l);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool EnumResourceNamesW(IntPtr m, string t, NameProc p, IntPtr l);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr FindResourceW(IntPtr m, IntPtr n, IntPtr t);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr FindResourceW(IntPtr m, IntPtr n, string t);
+    [DllImport("kernel32")] static extern IntPtr LoadResource(IntPtr m, IntPtr r);
+    [DllImport("kernel32")] static extern IntPtr LockResource(IntPtr r);
+    [DllImport("kernel32")] static extern int SizeofResource(IntPtr m, IntPtr r);
+
+    static byte[] Bytes(IntPtr m, IntPtr r) {
+        if (r == IntPtr.Zero) return null;
+        var b = new byte[SizeofResource(m, r)]; Marshal.Copy(LockResource(LoadResource(m, r)), b, 0, b.Length); return b;
+    }
+    static string NameOf(IntPtr n) { long v = n.ToInt64(); return v >> 16 == 0 ? v.ToString() : Marshal.PtrToStringUni(n); }
+
+    // Saves the best version of every size in every icon group: <dir>/<group>/<size>.png
+    public static int Icons(string file, string dir, HashSet<string> only) {
+        var m = LoadLibraryExW(file, IntPtr.Zero, 0x22); if (m == IntPtr.Zero) return 0; int n = 0;
+        EnumResourceNamesW(m, (IntPtr)14, (a, t, name, l) => {
+            var group = NameOf(name); if (only != null && !only.Contains(group)) return true;
+            var g = Bytes(m, FindResourceW(m, name, t)); int count = BitConverter.ToUInt16(g, 4); var best = new Dictionary<int, int[]>();
+            for (int i = 0; i < count; i++) { int e = 6 + i * 14, size = g[e] == 0 ? 256 : g[e], bpp = BitConverter.ToUInt16(g, e + 6), id = BitConverter.ToUInt16(g, e + 12); if (!best.ContainsKey(size) || best[size][0] < bpp) best[size] = new[] { bpp, id }; }
+            Directory.CreateDirectory(Path.Combine(dir, group));
+            foreach (var kv in best) { var f = Bytes(m, FindResourceW(m, (IntPtr)kv.Value[1], (IntPtr)3)); if (f == null) continue; int w, h; int[] px;
+                try { px = Pixels.Decode(f, 0, f.Length, out w, out h); } catch (Exception) { continue; }
+                using (var b = Pixels.FromArgb(px, w, h)) b.Save(Path.Combine(dir, group, w + ".png"), ImageFormat.Png); n++; }
+            return true; }, IntPtr.Zero);
+        FreeLibrary(m); return n;
+    }
+    // Saves PNG images stored under a named resource type, such as explorer.exe's IMAGE entries.
+    public static int Images(string file, string type, string dir) {
+        var m = LoadLibraryExW(file, IntPtr.Zero, 0x22); if (m == IntPtr.Zero) return 0; int n = 0; Directory.CreateDirectory(dir);
+        EnumResourceNamesW(m, type, (a, t, name, l) => { var b = Bytes(m, FindResourceW(m, name, type)); if (b != null && b.Length > 8 && b[0] == 0x89 && b[1] == 0x50) { File.WriteAllBytes(Path.Combine(dir, NameOf(name) + ".png"), b); n++; } return true; }, IntPtr.Zero);
+        FreeLibrary(m); return n;
+    }
+}
+
+public static class Theme {
+    struct RECT { public int L, T, R, B; } struct SIZE { public int W, H; } struct MARGINS { public int L, R, T, B; }
+    [DllImport("uxtheme", CharSet = CharSet.Unicode)] static extern IntPtr OpenThemeDataForDpi(IntPtr h, string c, uint dpi);
+    [DllImport("uxtheme")] static extern int CloseThemeData(IntPtr t);
+    [DllImport("uxtheme")] static extern bool IsThemePartDefined(IntPtr t, int p, int s);
+    [DllImport("uxtheme")] static extern int GetThemePartSize(IntPtr t, IntPtr dc, int p, int s, IntPtr r, int e, out SIZE z);
+    [DllImport("uxtheme")] static extern int GetThemeMargins(IntPtr t, IntPtr dc, int p, int s, int prop, IntPtr r, out MARGINS m);
+    [DllImport("uxtheme")] static extern int GetThemeInt(IntPtr t, int p, int s, int prop, out int v);
+    [DllImport("uxtheme")] static extern int GetThemeEnumValue(IntPtr t, int p, int s, int prop, out int v);
+    [DllImport("uxtheme")] static extern int GetThemeBool(IntPtr t, int p, int s, int prop, out int v);
+    [DllImport("uxtheme")] static extern int GetThemeColor(IntPtr t, int p, int s, int prop, out int v);
+    [DllImport("uxtheme")] static extern int GetThemeSysColor(IntPtr t, int id);
+    [DllImport("uxtheme")] static extern int DrawThemeBackground(IntPtr t, IntPtr dc, int p, int s, ref RECT r, IntPtr clip);
+
+    static int[] Render(IntPtr t, int p, int s, int w, int h, Color bg) {
+        using (var b = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
+            using (var g = Graphics.FromImage(b)) { g.Clear(bg); var dc = g.GetHdc(); var r = new RECT { R = w, B = h }; int hr = DrawThemeBackground(t, dc, p, s, ref r, IntPtr.Zero); g.ReleaseHdc(dc); if (hr != 0) return null; }
+            return Pixels.ToArgb(b);
+        }
+    }
+    // Drawing on black and on white shows how transparent each pixel is.
+    static int[] RenderAlpha(IntPtr t, int p, int s, int w, int h) {
+        var k = Render(t, p, s, w, h, Color.Black); if (k == null) return null; var wh = Render(t, p, s, w, h, Color.White); var o = new int[w * h]; bool any = false;
+        for (int i = 0; i < o.Length; i++) {
+            int kr = k[i] >> 16 & 255, kg = k[i] >> 8 & 255, kb = k[i] & 255, wr = wh[i] >> 16 & 255, wg = wh[i] >> 8 & 255, wb = wh[i] & 255;
+            int a = 255 - Math.Max(0, Math.Min(wr - kr, Math.Min(wg - kg, wb - kb))); if (a == 0) continue; any = true;
+            o[i] = a << 24 | Math.Min(255, (kr * 255 + a / 2) / a) << 16 | Math.Min(255, (kg * 255 + a / 2) / a) << 8 | Math.Min(255, (kb * 255 + a / 2) / a);
+        }
+        return any ? o : null;
+    }
+    static string Arr(params int[] v) { return "[" + string.Join(",", Array.ConvertAll(v, x => x.ToString(CultureInfo.InvariantCulture))) + "]"; }
+
+    // Writes theme.json and numbered images. Returns "<classes> classes, <entries> entries, <images> images".
+    public static string Dump(string[] classes, string dir) {
+        Directory.CreateDirectory(dir); var images = new Dictionary<string, string>(); var j = new StringBuilder("{\"dpi\":96,\"classes\":{"); int nc = 0, ne = 0; var sha = SHA1.Create();
+        foreach (var c in classes) {
+            var t = OpenThemeDataForDpi(IntPtr.Zero, c, 96); if (t == IntPtr.Zero) continue;
+            j.Append(nc++ == 0 ? "" : ",").Append("\n\"" + c + "\":{"); bool fp = true;
+            for (int p = 0; p <= 120; p++) {
+                if (p > 0 && !IsThemePartDefined(t, p, 0)) continue;
+                var sb = new StringBuilder(); string first = null; bool fs = true;
+                for (int s = (p == 0 ? 0 : 1); s <= (p == 0 ? 0 : 16); s++) {
+                    var e = new StringBuilder(); int v; MARGINS m; SIZE z;
+                    int bg = GetThemeEnumValue(t, p, s, 4001, out v) == 0 ? v : -1; e.Append("\"bg\":" + bg);
+                    if (GetThemeEnumValue(t, p, s, 4004, out v) == 0) e.Append(",\"st\":" + v);
+                    bool hasM = GetThemeMargins(t, IntPtr.Zero, p, s, 3601, IntPtr.Zero, out m) == 0; if (hasM) e.Append(",\"m\":" + Arr(m.L, m.T, m.R, m.B));
+                    MARGINS cm; if (GetThemeMargins(t, IntPtr.Zero, p, s, 3602, IntPtr.Zero, out cm) == 0) e.Append(",\"cm\":" + Arr(cm.L, cm.T, cm.R, cm.B));
+                    SIZE ts = new SIZE(), mn; if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 1, out z) == 0) { ts = z; e.Append(",\"ts\":" + Arr(z.W, z.H)); }
+                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 0, out mn) == 0 && (mn.W != ts.W || mn.H != ts.H)) e.Append(",\"ms\":" + Arr(mn.W, mn.H));
+                    if (GetThemePartSize(t, IntPtr.Zero, p, s, IntPtr.Zero, 2, out mn) == 0 && (mn.W != ts.W || mn.H != ts.H)) e.Append(",\"ds\":" + Arr(mn.W, mn.H));
+                    for (int id = 3801; id <= 3823; id++) if (GetThemeColor(t, p, s, id, out v) == 0) e.Append(string.Format(",\"c{0}\":\"#{1:X2}{2:X2}{3:X2}\"", id, v & 255, v >> 8 & 255, v >> 16 & 255));
+                    for (int id = 2401; id <= 2440; id++) if (GetThemeInt(t, p, s, id, out v) == 0) e.Append(",\"i" + id + "\":" + v);
+                    for (int id = 4002; id <= 4015; id++) if (id != 4004 && GetThemeEnumValue(t, p, s, id, out v) == 0) e.Append(",\"e" + id + "\":" + v);
+                    for (int id = 2201; id <= 2217; id++) if (GetThemeBool(t, p, s, id, out v) == 0) e.Append(",\"b" + id + "\":" + v);
+                    if (p > 0 && bg != 2 && bg != -1) {
+                        int bs = 0; if (bg == 1) GetThemeInt(t, p, s, 2403, out bs);
+                        int w = bg == 0 ? Math.Max(ts.W, 1) : 2 * bs + 4, h = bg == 0 ? Math.Max(ts.H, 1) : 2 * bs + 4;
+                        if (w <= 600 && h <= 600) { var px = RenderAlpha(t, p, s, w, h); if (px != null) {
+                            var raw = new byte[px.Length * 4 + 8]; Buffer.BlockCopy(px, 0, raw, 8, px.Length * 4); BitConverter.GetBytes(w).CopyTo(raw, 0); BitConverter.GetBytes(h).CopyTo(raw, 4);
+                            var key = Convert.ToBase64String(sha.ComputeHash(raw)); string name; if (!images.TryGetValue(key, out name)) { name = (images.Count + 1).ToString("0000") + ".png"; images[key] = name; using (var b = Pixels.FromArgb(px, w, h)) b.Save(Path.Combine(dir, name), ImageFormat.Png); }
+                            e.Append(",\"img\":\"" + name + "\""); if (bg == 1) e.Append(",\"bs\":" + bs); } }
+                    }
+                    var str = e.ToString(); if (s <= 1) first = str; else if (str == first) continue;
+                    sb.Append(fs ? "" : ",").Append("\"" + s + "\":{" + str + "}"); fs = false; ne++;
+                }
+                j.Append(fp ? "" : ",").Append("\"" + p + "\":{" + sb + "}"); fp = false;
+            }
+            j.Append("}"); CloseThemeData(t);
+        }
+        j.Append("\n}}"); File.WriteAllText(Path.Combine(dir, "theme.json"), j.ToString());
+        return nc + " classes, " + ne + " entries, " + images.Count + " images";
+    }
+}
+
+public static class Glyphs {
+    public static void Tinted(string font, int code, int rgb, int s, string file) {
+        using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) {
+            using (var g = Graphics.FromImage(b)) using (var f = new Font(font, s, FontStyle.Regular, GraphicsUnit.Pixel)) using (var br = new SolidBrush(Color.FromArgb(255, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255))) {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.DrawString(char.ConvertFromUtf32(code), f, br, 0, 0, StringFormat.GenericTypographic);
+            }
+            b.Save(file, ImageFormat.Png);
+        }
+    }
+
+    // White symbols on a transparent background, one file per size, to be coloured when drawn.
+    public static void Save(string font, int code, string name, int[] sizes, string dir) {
+        Directory.CreateDirectory(dir);
+        foreach (var s in sizes) using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) {
+            using (var g = Graphics.FromImage(b)) using (var f = new Font(font, s, FontStyle.Regular, GraphicsUnit.Pixel)) {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.DrawString(char.ConvertFromUtf32(code), f, Brushes.White, 0, 0, StringFormat.GenericTypographic);
+            }
+            b.Save(Path.Combine(dir, name + "-" + s + ".png"), ImageFormat.Png);
+        }
+    }
+}
+
+public static class Cursors {
+    class Frame { public int Size, W, H, X, Y, Delay; public int[] Px; }
+
+    static void ReadCur(byte[] f, int o, int len, int delay, List<Frame> into) {
+        int n = BitConverter.ToUInt16(f, o + 4);
+        for (int i = 0; i < n; i++) { int e = o + 6 + i * 16, w, h; var px = Pixels.Decode(f, o + BitConverter.ToInt32(f, e + 12), BitConverter.ToInt32(f, e + 8), out w, out h);
+            into.Add(new Frame { Size = w, W = w, H = h, X = Math.Min(BitConverter.ToUInt16(f, e + 4), w - 1), Y = Math.Min(BitConverter.ToUInt16(f, e + 6), h - 1), Delay = delay, Px = px }); }
+    }
+    static List<Frame> Read(string file) {
+        var f = File.ReadAllBytes(file); var o = new List<Frame>();
+        if (Encoding.ASCII.GetString(f, 0, 4) != "RIFF") { ReadCur(f, 0, f.Length, 0, o); return o; }
+        var icons = new List<int[]>(); int[] rate = null, seq = null; int steps = 0, jif = 10;
+        Action<int, int> walk = null; walk = (p, end) => { while (p + 8 <= end) {
+            var id = Encoding.ASCII.GetString(f, p, 4); int len = BitConverter.ToInt32(f, p + 4), d = p + 8;
+            if (id == "LIST") walk(d + 4, d + len);
+            else if (id == "anih") { steps = BitConverter.ToInt32(f, d + 8); jif = BitConverter.ToInt32(f, d + 28); }
+            else if (id == "rate" || id == "seq ") { var a = new int[len / 4]; Buffer.BlockCopy(f, d, a, 0, a.Length * 4); if (id == "rate") rate = a; else seq = a; }
+            else if (id == "icon") icons.Add(new[] { d, len });
+            p = d + len + (len & 1); } };
+        walk(12, f.Length); if (steps == 0) steps = icons.Count;
+        for (int s = 0; s < steps; s++) { int k = seq != null && s < seq.Length ? seq[s] : s; if (k < icons.Count) ReadCur(f, icons[k][0], icons[k][1], Math.Max(1, (rate != null && s < rate.Length ? rate[s] : jif) * 1000 / 60), o); }
+        return o;
+    }
+    // The format is described in the Xcursor(3) manual page. Pixels are premultiplied.
+    public static int Convert(string file, string[] targets) {
+        var fr = Read(file); fr.Sort((a, b) => a.Size.CompareTo(b.Size) != 0 ? a.Size.CompareTo(b.Size) : 0);
+        // List.Sort is not stable, so put animation frames back in reading order.
+        var ordered = new List<Frame>(); var src = Read(file); var sizes = new SortedSet<int>(); foreach (var x in src) sizes.Add(x.Size); foreach (var z in sizes) foreach (var x in src) if (x.Size == z) ordered.Add(x);
+        var ms = new MemoryStream(); var w = new BinaryWriter(ms); w.Write(0x72756358u); w.Write(16u); w.Write(0x10000u); w.Write((uint)ordered.Count);
+        uint pos = 16 + 12 * (uint)ordered.Count;
+        foreach (var x in ordered) { w.Write(0xFFFD0002u); w.Write((uint)x.Size); w.Write(pos); pos += 36 + 4 * (uint)(x.W * x.H); }
+        foreach (var x in ordered) { w.Write(36u); w.Write(0xFFFD0002u); w.Write((uint)x.Size); w.Write(1u); w.Write((uint)x.W); w.Write((uint)x.H); w.Write((uint)x.X); w.Write((uint)x.Y); w.Write((uint)x.Delay);
+            foreach (var c in x.Px) { int a = c >> 24 & 255; w.Write((uint)(a << 24 | (c >> 16 & 255) * a / 255 << 16 | (c >> 8 & 255) * a / 255 << 8 | (c & 255) * a / 255)); } }
+        var bytes = ms.ToArray(); foreach (var t in targets) File.WriteAllBytes(t, bytes); return ordered.Count;
+    }
+}
