@@ -240,11 +240,8 @@ void Toasts::refresh()
         hide();
         return;
     }
-    setFixedSize(toastWidth + toastGap, y - toastGap);
-    if (!isVisible()) {
-        windowHandle()->setScreen(Shell::instance()->mainScreen());
-        show();
-    }
+    Look::placePanel(this, Shell::instance()->mainScreen(), {toastWidth + toastGap, y - toastGap});
+    show();
     if (!underMouse())
         m_tick.start();
     update();

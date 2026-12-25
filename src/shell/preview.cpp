@@ -71,14 +71,11 @@ void Preview::popUp()
         return;
     const int width = qMin(int(m_items.size()) * cardWidth, m_screen->size().width());
     const int left = qBound(0, m_anchor - width / 2, m_screen->size().width() - width);
-    setFixedSize(width, cardHeight);
-    LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
     if (isVisible() && windowHandle()->screen() != m_screen) // the pointer went to the taskbar of another screen
         hide();
-    if (!isVisible()) {
-        windowHandle()->setScreen(m_screen);
-        show();
-    }
+    Look::placePanel(this, m_screen, {width, cardHeight});
+    LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
+    show();
     refresh();
     m_live.start();
     update();

@@ -36,6 +36,16 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
     return ls;
 }
 
+void placePanel(QWidget *w, QScreen *screen, const QSize &size)
+{
+    if (screen && !w->isVisible()) {
+        w->setScreen(screen);
+        w->windowHandle()->setScreen(screen);
+    }
+    w->setFixedSize(size);
+    w->windowHandle()->resize(size);
+}
+
 namespace {
 
 // Without the & marks of keyboard shortcuts. && stands for a real &.

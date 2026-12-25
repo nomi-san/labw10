@@ -37,6 +37,10 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
                             LayerShellQt::Window::Anchors anchors, int exclusiveZone = 0,
                             LayerShellQt::Window::KeyboardInteractivity keyboard = LayerShellQt::Window::KeyboardInteractivityNone);
 
+// Puts a hidden panel on a screen and gives it a fixed size. Moving to another screen resets the size of the window, but
+// not that of the widget, so the size has to be set again afterwards.
+void placePanel(QWidget *w, QScreen *screen, const QSize &size);
+
 // The dark right-click menu of the taskbar and the start menu.
 QMenu *darkMenu(QWidget *parent);
 // A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.

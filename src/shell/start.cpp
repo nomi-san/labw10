@@ -298,7 +298,7 @@ static bool isDark(const QString &icon)
     static QHash<QString, bool> cache;
     if (auto it = cache.constFind(icon); it != cache.constEnd())
         return *it;
-    const QImage i = Look::appIcon(icon).pixmap(32, 32).toImage().convertToFormat(QImage::Format_ARGB32);
+    const QImage i = Look::appIcon(icon).pixmap(QSize(32, 32), 1.0).toImage().convertToFormat(QImage::Format_ARGB32);
     qint64 sum = 0, n = 0;
     for (int y = 0; y < i.height(); ++y) {
         const auto *line = reinterpret_cast<const QRgb *>(i.constScanLine(y));
