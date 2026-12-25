@@ -12,6 +12,11 @@ prepare() {
 	export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
 	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
 	export PATH="$prefix/bin:$PATH"
+	# the keyboard layout that was chosen while Debian was installed
+	if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/default/keyboard ]; then
+		. /etc/default/keyboard
+		export XKB_DEFAULT_MODEL="$XKBMODEL" XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+	fi
 	if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
 		# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
 		[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
