@@ -6,6 +6,8 @@ settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
 # Your own copy of the window manager settings wins over the shipped one.
 config=$settings/labwc
 [ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
+font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
+[ -n "$font" ] && fc-list -q "$font" || font=Selawik
 
 # labwc takes the font of the window titles from rc.xml only. So it gets a folder with links to the files above, and with
 # another font than Selawik, a changed copy of rc.xml.
@@ -14,16 +16,19 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	rm -rf "$run"
 	mkdir -p "$run"
 	ln -s "$config"/* "$run/"
-	font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
-	if [ -n "$font" ] && [ "$font" != Selawik ] && fc-list -q "$font"; then
+	if [ "$font" != Selawik ]; then
 		rm "$run/rc.xml"
 		sed "s|<name>Selawik</name>|<name>$font</name>|" "$config/rc.xml" >"$run/rc.xml"
 	fi
 	config=$run
 fi
-[ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
 
 export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
+# GTK programs ask for their font here. Their other settings for labw10 are in the file labw10.gschema.override.
+old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$old" != "'$font 9'" ] &&
+	gsettings set org.gnome.desktop.interface font-name "$font 9"
+[ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
+
 export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10

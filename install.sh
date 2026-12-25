@@ -76,6 +76,10 @@ step_assets() {
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
+	sudo install -Dm644 -t "$s/themes/labw10/gtk-3.0" "$HERE/gtk/gtk.css"
+	# Debian compiles this again whenever a package adds settings, so it also works for programs that are installed later
+	sudo install -Dm644 "$HERE/gtk/labw10.gschema.override" /usr/share/glib-2.0/schemas/90_labw10.gschema.override
+	[ ! -e /usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
@@ -101,7 +105,7 @@ step_assets() {
 		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme dmz-cursor-theme
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 	fi
-	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg
+	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 }
 
@@ -169,6 +173,8 @@ step_uninstall() {
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf
+	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override
+	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."
 }

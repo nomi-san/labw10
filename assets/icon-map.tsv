@@ -234,7 +234,6 @@ actions/list-add	symbol	E710:444444
 actions/list-remove	symbol	E738:444444
 actions/window-close	symbol	E8BB:444444
 actions/tab-close	symbol	E8BB:444444
-actions/window-close-symbolic	symbol	E8BB:444444
 actions/application-exit	symbol	E8BB:444444
 actions/view-grid	symbol	E80A:444444
 actions/view-fullscreen	symbol	E740:444444

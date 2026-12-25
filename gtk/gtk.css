@@ -1,0 +1,54 @@
+/* GTK 3 programs that draw their own title bar, such as Firefox. They get the square corners, the thin border and the window
+   buttons of Windows 10. Everything else looks as GTK draws it by default. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+/* around the window */
+decoration,
+decoration:backdrop {
+	margin: 10px;
+	border-radius: 0;
+	box-shadow: 0 0 0 1px #707070, 0 2px 10px 1px rgba(0, 0, 0, 0.38);
+}
+decoration:backdrop { box-shadow: 0 0 0 1px #aaaaaa, 0 2px 8px rgba(0, 0, 0, 0.24); }
+.maximized decoration, .fullscreen decoration, .tiled decoration { margin: 0; box-shadow: none; }
+
+/* the title bar */
+.titlebar, headerbar,
+.background .titlebar, .background .titlebar:backdrop,
+window headerbar:first-child, window headerbar:first-child:backdrop, window headerbar:last-child, window headerbar:last-child:backdrop,
+window separator:first-child + headerbar, window separator:first-child + headerbar:backdrop,
+window stack headerbar:first-child, window stack headerbar:first-child:backdrop,
+window stack headerbar:last-child, window stack headerbar:last-child:backdrop,
+messagedialog .titlebar, messagedialog.csd.background, messagedialog.csd decoration,
+messagedialog.csd .dialog-action-area button:first-child, messagedialog.csd .dialog-action-area button:last-child,
+.csd menu, .csd .menu, .csd .context-menu, .csd.popup decoration, tooltip.csd decoration,
+popover.background, .csd popover.background { border-radius: 0; }
+headerbar { padding: 0 0 0 6px; }
+.titlebar:not(headerbar), headerbar, .titlebar:not(headerbar):backdrop, headerbar:backdrop {
+	background: #f0f0f0;
+	border-color: #d9d9d9;
+	box-shadow: none;
+}
+
+/* minimize, maximize and close, with the colours of labw10's other windows */
+button.titlebutton:not(.appmenu),
+headerbar button.titlebutton:not(.appmenu),
+.titlebar button.titlebutton:not(.appmenu) {
+	min-width: 46px;
+	min-height: 30px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	color: #000000;
+	text-shadow: none;
+	-gtk-icon-shadow: none;
+	transition: none;
+}
+button.titlebutton:not(.appmenu):backdrop { color: #999999; }
+button.titlebutton:not(.appmenu):hover { background-color: rgba(0, 0, 0, 0.1); color: #000000; }
+button.titlebutton:not(.appmenu):active { background-color: rgba(0, 0, 0, 0.2); color: #000000; }
+button.titlebutton.close:hover { background-color: #e81123; color: #ffffff; }
+button.titlebutton.close:active { background-color: #f1707a; color: #ffffff; }

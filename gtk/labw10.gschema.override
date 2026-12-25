@@ -1,0 +1,10 @@
+# What GTK programs use inside labw10 unless the user chose something else. Other desktops on this computer are not affected.
+[org.gnome.desktop.wm.preferences:labw10]
+button-layout='appmenu:minimize,maximize,close'
+
+[org.gnome.desktop.interface:labw10]
+gtk-theme='labw10'
+icon-theme='labw10'
+cursor-theme='labw10'
+cursor-size=32
+font-name='Selawik 9'
