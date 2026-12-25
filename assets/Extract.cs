@@ -159,11 +159,11 @@ public static class Theme {
     static int Scaled(int v, int dpi) { return (v * dpi + 48) / 96; }
 
     // Windows only has the drawings of a scale at hand while a screen uses that scale. Otherwise it quietly answers with
-    // the ones for 100%, where a check box is 13 px wide.
+    // smaller ones. A check box shows which: it is 13 px wide at 100% and grows with the scale.
     public static bool HasScale(int dpi) {
         SetThreadDpiAwarenessContext(new IntPtr(-4)); // per monitor; other programs never get more than 100%
         var t = OpenThemeDataForDpi(IntPtr.Zero, "Button", (uint)dpi); if (t == IntPtr.Zero) return false;
-        SIZE z; bool ok = GetThemePartSize(t, IntPtr.Zero, 3, 1, IntPtr.Zero, 1, out z) == 0 && (dpi == 96 || z.W > 13); CloseThemeData(t); return ok;
+        SIZE z; bool ok = GetThemePartSize(t, IntPtr.Zero, 3, 1, IntPtr.Zero, 1, out z) == 0 && z.W * 100 >= 13 * dpi * 100 / 96 - 50; CloseThemeData(t); return ok;
     }
 
     // Writes one <class>.json per class and numbered images, as Windows draws them at that DPI (96 is 100%).

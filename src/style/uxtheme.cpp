@@ -153,20 +153,22 @@ static void drawPieces(QPainter *painter, const State &s, const QRect &r, qreal 
     }
 }
 
-// Windows has its own drawings for larger scales. Finds the smallest one that is large enough.
+// Windows has its own drawings for larger scales. Finds the smallest one that is large enough, or else the largest one.
+// Which ones there are depends on the screens of the PC they were taken from.
 static const State &forScale(const State &s, qreal scale, qreal &factor)
 {
-    static constexpr int all[] = {120, 144, 192, 288};
-    for (int dpi : all) {
-        if (dpi < qRound(96 * scale) && dpi != all[std::size(all) - 1])
-            continue;
+    const State *best = &s;
+    int found = 96;
+    for (int dpi : {120, 144, 192, 288}) {
+        if (found >= qRound(96 * scale))
+            break;
         if (const State *larger = state(open(s.owner->name, dpi), s.key >> 8, s.key & 255)) {
-            factor = 96 * scale / dpi;
-            return *larger;
+            best = larger;
+            found = dpi;
         }
     }
-    factor = scale; // the files were extracted for 100% only
-    return s;
+    factor = 96 * scale / found;
+    return *best;
 }
 
 void draw(QPainter *painter, const State &s, const QRect &r, bool border, bool content)
