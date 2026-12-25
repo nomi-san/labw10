@@ -48,6 +48,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override;
+    void hideEvent(QHideEvent *) override { drop(); }
 
 private:
     struct Tile { QString id; bool small = false; QRect rect; };
@@ -58,7 +59,9 @@ private:
     void save() const;
     void place();
     Spot at(const QPoint &p) const;
+    void lift(const Spot &s);
     void dragTo(const QPoint &p);
+    void drop();
     void rename(int group);
     void menu(const Spot &s, const QPoint &globalPos);
     void paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover, bool down) const;
@@ -68,6 +71,7 @@ private:
     QPoint m_press, m_mouse;
     int m_headerHover = -1;
     QLineEdit *m_edit = nullptr;
+    QWidget *m_lifted = nullptr;
 };
 
 // The narrow column of buttons on the left. It widens to show their names.

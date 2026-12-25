@@ -173,7 +173,7 @@ TileArea::TileArea(QWidget *parent) : QWidget(parent)
     theTiles = this;
     setMouseTracking(true);
     load();
-    connect(Apps::instance(), &Apps::changed, this, [this] { m_hover = m_down = m_drag = {}; place(); });
+    connect(Apps::instance(), &Apps::changed, this, [this] { drop(); m_hover = m_down = {}; place(); });
 }
 
 void TileArea::load()
@@ -269,6 +269,7 @@ void TileArea::setPinned(const QString &id, bool on)
 {
     if (on == isPinned(id))
         return;
+    drop();
     if (on) {
         if (m_groups.isEmpty())
             m_groups.append(Group{});
@@ -278,7 +279,7 @@ void TileArea::setPinned(const QString &id, bool on)
             g.tiles.removeIf([&](const Tile &t) { return t.id.compare(id, Qt::CaseInsensitive) == 0; });
         m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
     }
-    m_hover = m_down = m_drag = {};
+    m_hover = m_down = {};
     place();
     save();
 }
@@ -356,13 +357,6 @@ void TileArea::paintEvent(QPaintEvent *)
             paintTile(p, group.tiles[t], group.tiles[t].rect, s == m_hover && m_drag.group < 0, s == m_down);
         }
     }
-    if (m_drag.group >= 0) {
-        const Tile &t = m_groups[m_drag.group].tiles[m_drag.tile];
-        p.setOpacity(0.85);
-        QRect r = t.rect;
-        r.moveCenter(m_mouse);
-        paintTile(p, t, r, true, false);
-    }
 }
 
 void TileArea::mousePressEvent(QMouseEvent *e)
@@ -383,12 +377,12 @@ void TileArea::mousePressEvent(QMouseEvent *e)
 void TileArea::mouseMoveEvent(QMouseEvent *e)
 {
     m_mouse = e->position().toPoint();
-    if (m_down.group >= 0 && m_drag.group < 0 && (m_mouse - m_press).manhattanLength() > QApplication::startDragDistance()) {
-        m_drag = std::exchange(m_down, Spot{});
-        m_hover = {};
-    }
+    if (m_down.group >= 0 && m_drag.group < 0 && (m_mouse - m_press).manhattanLength() > QApplication::startDragDistance())
+        lift(std::exchange(m_down, Spot{}));
     if (m_drag.group >= 0) {
-        dragTo(m_mouse);
+        m_lifted->move(mapTo(window(), m_mouse) - m_lifted->rect().center());
+        if (rect().contains(m_mouse)) // over the app list, the tiles stay as they are
+            dragTo(m_mouse);
         update();
         return;
     }
@@ -402,6 +396,54 @@ void TileArea::mouseMoveEvent(QMouseEvent *e)
         m_headerHover = header;
         update();
     }
+}
+
+// The tile under the pointer. It belongs to the whole window, because the scroll area would cut it off at its edges.
+void TileArea::lift(const Spot &s)
+{
+    class Lifted : public QWidget
+    {
+    public:
+        Lifted(const QPixmap &pm, QWidget *parent) : QWidget(parent), m_picture(pm)
+        {
+            setAttribute(Qt::WA_TransparentForMouseEvents);
+            resize(pm.deviceIndependentSize().toSize());
+        }
+
+    protected:
+        void paintEvent(QPaintEvent *) override
+        {
+            QPainter p(this);
+            p.setOpacity(0.85);
+            p.drawPixmap(0, 0, m_picture);
+        }
+
+    private:
+        const QPixmap m_picture;
+    };
+    m_drag = s;
+    m_hover = {};
+    const Tile &t = m_groups[s.group].tiles[s.tile];
+    const qreal dpr = devicePixelRatioF();
+    QPixmap pm((QSizeF(t.rect.size()) * dpr).toSize());
+    pm.setDevicePixelRatio(dpr);
+    QPainter p(&pm);
+    paintTile(p, t, QRect(QPoint(), t.rect.size()), true, false);
+    p.end();
+    m_lifted = new Lifted(pm, window());
+    m_lifted->show();
+}
+
+void TileArea::drop()
+{
+    if (m_drag.group < 0)
+        return;
+    m_lifted->hide();
+    std::exchange(m_lifted, nullptr)->deleteLater(); // not now: when the start menu closes, it is going through its children
+    m_drag = {};
+    m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
+    place();
+    save();
 }
 
 void TileArea::dragTo(const QPoint &p)
@@ -450,10 +492,7 @@ void TileArea::mouseReleaseEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton)
         return;
     if (m_drag.group >= 0) {
-        m_drag = {};
-        m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
-        place();
-        save();
+        drop();
         return;
     }
     const Spot s = std::exchange(m_down, Spot{});
