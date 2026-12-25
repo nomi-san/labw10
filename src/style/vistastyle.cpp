@@ -2594,7 +2594,7 @@ void QWindowsVistaStyle::drawComplexControl(ComplexControl control, const QStyle
                     if (v == slider->maximum + 1 && interval == 1)
                         break;
                     const int v_ = qMin(v, slider->maximum);
-                    int tickLength = (v_ == slider->minimum || v_ >= slider->maximum) ? 4 : 3;
+                    int tickLength = (v_ == slider->minimum || v_ >= slider->maximum) ? 3 : 2; // labw10: one less, as on Windows 10
                     pos = QStyle::sliderPositionFromValue(slider->minimum, slider->maximum,
                                                           v_, available) + fudge;
                     if (slider->orientation == Qt::Horizontal) {
@@ -3948,7 +3948,7 @@ void QWindowsVistaStyle::polish(QPalette &pal)
              d->groupBoxTextColorDisabled = pal.color(QPalette::Disabled, QPalette::ButtonText).rgb();
         // Where does this color come from?
         //GetThemeColor(theme.handle(), TKP_TICS, TSS_NORMAL, TMT_COLOR, &cref);
-        d->sliderTickColor = qRgb(165, 162, 148);
+        d->sliderTickColor = qRgb(0xc4, 0xc4, 0xc4);
         d->hasInitColors = true;
     }
 

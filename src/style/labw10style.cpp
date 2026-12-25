@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QProxyStyle>
+#include <QSlider>
 #include <QStyleOption>
 #include <QStylePlugin>
 
@@ -126,6 +127,8 @@ QRect Labw10Style::subElementRect(SubElement element, const QStyleOption *option
     }
 }
 
+static constexpr int sliderThickness = 21; // the thumb is 19 px long, with a pixel on each side
+
 int Labw10Style::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
 {
     switch (metric) {
@@ -136,6 +139,11 @@ int Labw10Style::pixelMetric(PixelMetric metric, const QStyleOption *option, con
     case PM_TitleBarHeight: return 22;
     case PM_MdiSubWindowFrameWidth: return 4;
     case PM_TabBarTabHSpace: return 14;
+    case PM_SliderThickness: return sliderThickness;
+    case PM_SliderControlThickness: // with ticks, the thumb sits at the edge and the ticks follow right after it
+        if (auto *s = qstyleoption_cast<const QStyleOptionSlider *>(option); s && s->tickPosition != QSlider::NoTicks)
+            return qMin(sliderThickness, s->orientation == Qt::Horizontal ? s->rect.height() : s->rect.width());
+        return QWindowsVistaStyle::pixelMetric(metric, option, widget);
     default: return QWindowsVistaStyle::pixelMetric(metric, option, widget);
     }
 }
