@@ -2,14 +2,16 @@
    buttons of Windows 10. Everything else looks as GTK draws it by default. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
 
-/* around the window */
+/* Around the window. Programs count the shadow as part of the window's size. So the one of inactive windows has the same shape
+   and only another colour, and nothing is faded. Otherwise the window would change its size with every click. */
 decoration,
 decoration:backdrop {
 	margin: 10px;
 	border-radius: 0;
 	box-shadow: 0 0 0 1px #707070, 0 2px 10px 1px rgba(0, 0, 0, 0.38);
+	transition: none;
 }
-decoration:backdrop { box-shadow: 0 0 0 1px #aaaaaa, 0 2px 8px rgba(0, 0, 0, 0.24); }
+decoration:backdrop { box-shadow: 0 0 0 1px #aaaaaa, 0 2px 10px 1px rgba(0, 0, 0, 0.22); }
 .maximized decoration, .fullscreen decoration, .tiled decoration { margin: 0; box-shadow: none; }
 
 /* the title bar */
