@@ -93,6 +93,17 @@ The sign-in page of the lock screen shows your own picture if you save one as `~
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy.
 
+### Programs that draw their own title bar
+
+Some programs draw their window buttons themselves. This gives them the ones of labw10:
+
+| Program | What to do |
+| --- | --- |
+| Firefox | nothing |
+| Chromium from Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
+| Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
+| VS Code | the setting `"window.titleBarStyle": "native"` |
+
 ## Keyboard shortcuts
 
 | Keys | Action |

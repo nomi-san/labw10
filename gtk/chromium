@@ -1,0 +1,9 @@
+# Debian's Chromium reads this file when it starts. It uses the look of GTK programs only on desktops that it knows. Inside
+# labw10 it is told Xfce as a second name, so that new profiles get labw10's window buttons and square corners.
+case $XDG_CURRENT_DESKTOP in
+labw10*)
+	export XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP:XFCE"
+	# on Xfce it would also look for another place to keep passwords in
+	export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
+	;;
+esac

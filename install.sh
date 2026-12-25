@@ -80,6 +80,7 @@ step_assets() {
 	# Debian compiles this again whenever a package adds settings, so it also works for programs that are installed later
 	sudo install -Dm644 "$HERE/gtk/labw10.gschema.override" /usr/share/glib-2.0/schemas/90_labw10.gschema.override
 	[ ! -e /usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
+	sudo install -Dm644 "$HERE/gtk/chromium" /etc/chromium.d/labw10
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
@@ -174,7 +175,7 @@ step_uninstall() {
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
-	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override
+	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."
