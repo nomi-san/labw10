@@ -17,7 +17,7 @@ window manager. The shell is written from scratch in C++ and Qt 6.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Lock screen** with its own picture, the large clock, and a sign-in page with a power menu.
-- **Qt 6 programs** in the Windows 10 style. A file manager, a terminal and a text editor come with it.
+- **Qt 6 and GTK 3 programs** in the Windows 10 style. A file manager, a terminal and a text editor come with it.
 - **An "Activate Windows" watermark**, or "Activate Linux". It is a joke and it is off by default.
 
 ## Install
@@ -126,7 +126,7 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 - switching between keyboard layouts
 - window animations
 - a login screen in the Windows 10 style, for the start of the computer
-- a complete style for GTK programs: so far they get our window buttons, square corners and font
+- a style for GTK 4 programs: they keep their own look
 
 ## How it is built
 
@@ -136,7 +136,7 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 | `src/lock` | the lock screen, a small program of its own |
 | `src/style` | the style for Qt 6 programs |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
-| `gtk` | window buttons and corners for GTK programs |
+| `gtk` | the look of GTK 3 programs, written in CSS |
 | `assets` | the script for Windows files, and the font Selawik |
 | `tests` | small helpers for trying things out |
 
