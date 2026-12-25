@@ -7,7 +7,8 @@ window frames, and a matching style for Qt 6 and GTK programs. It runs on Waylan
 window manager. The shell is written from scratch in C++ and Qt 6.
 
 > **Status:** young. It is developed and tested in a virtual machine. Wi-Fi, Bluetooth, battery and brightness have only
-> been tested with simulated hardware so far. Reports from real computers are very welcome.
+> been tested with simulated hardware so far. Reports from real computers are very welcome. The messages of the desktop
+> help with that: `journalctl -b -t labw10 -t labw10-login`
 
 ## What you get
 
@@ -16,7 +17,7 @@ window manager. The shell is written from scratch in C++ and Qt 6.
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
-- **Lock screen** with its own picture, the large clock, and a sign-in page with a power menu.
+- **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
 - **Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
 - **An "Activate Windows" watermark**, or "Activate Linux". It is a joke and it is off by default.
@@ -65,7 +66,8 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
 
 - labwc and newer versions of the libraries it needs go to `/opt/labwc`, and labw10 goes to `/opt/labw10`. No Debian
   package is replaced.
-- The computer starts to a small login screen (greetd with tuigreet).
+- The computer starts to the login screen of labw10. The service greetd runs it. If it does not work on your computer, a
+  login with text takes its place.
 - NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that fails, the
   old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
 
@@ -85,11 +87,17 @@ file. Some options are also in the taskbar's right-click menu.
 | `[taskbar]` | `search` | `true` shows the search box |
 | | `screen` | the screen with the tray, such as `DP-1` |
 | `[tray]` | `showAll` | `false` hides icons behind an arrow |
-| `[lock]` | `wallpaper` | another picture for the lock screen |
+| `[lock]` | `wallpaper` | another picture for the lock and login screen |
 | | `blur` | `false` keeps that picture sharp while you type the password |
 | `[power]` | `lockOnSleep` | `true` locks the screen before sleep |
 
-The sign-in page of the lock screen shows your own picture if you save one as `~/.face`.
+The sign-in page shows your own picture if you save one as `~/.face`.
+
+The login screen looks like the desktop of the user who signed in last. For that, the desktop keeps a copy of a few
+settings and pictures in `/var/lib/labw10/login`. After adding a user to the computer, run `./install.sh --only login`
+once, so that this user gets a folder there too.
+
+The keyboard layout is the one you chose while installing Debian. It is in `/etc/default/keyboard`.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy.
@@ -130,14 +138,13 @@ again.
 - searching for files, and icons on the desktop
 - switching between keyboard layouts
 - window animations
-- a login screen in the Windows 10 style, for the start of the computer
 
 ## How it is built
 
 | Folder | Contents |
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper |
-| `src/lock` | the lock screen, a small program of its own |
+| `src/lock` | the login and lock screen, a small program of its own |
 | `src/style` | the style for Qt 6 programs |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
