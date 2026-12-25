@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 00:20:54 +0700
+Subject: [PATCH] menu: add fixed item height and padding
+
+---
+ docs/labwc-theme.5.scd |  9 +++++++++
+ include/theme.h        |  2 ++
+ src/menu/menu.c        |  9 ++++++---
+ src/theme.c            | 14 ++++++++++++++
+ 4 files changed, 31 insertions(+), 3 deletions(-)
+
+diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
+index dce48bd..dcfe41e 100644
+--- a/docs/labwc-theme.5.scd
++++ b/docs/labwc-theme.5.scd
+@@ -268,6 +268,15 @@ all are supported.
+ 	Vertical padding of menu text entries in pixels.
+ 	Default is 4.
+ 
++*menu.padding.height*
++	Space above the first and below the last menu entry in pixels.
++	Default is 0.
++
++*menu.items.height*
++	Height of menu entries in pixels, whatever the font. It is never less
++	than the height of a line of text. Default is 0, which means the height
++	of the font plus the vertical padding.
++
+ *menu.items.bg.color*
+ 	Background color of inactive menu items. Default is #fcfbfa.
+ 
+diff --git a/include/theme.h b/include/theme.h
+index 8b20953..041cc2c 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -154,6 +154,8 @@ struct theme {
+ 
+ 	int menu_items_padding_x;
+ 	int menu_items_padding_y;
++	int menu_items_height; /* 0: follows the font */
++	int menu_padding_height;
+ 	float menu_items_bg_color[4];
+ 	float menu_items_text_color[4];
+ 	float menu_items_active_bg_color[4];
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 87624ec..160a3a4 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -554,7 +554,7 @@ menu_create_scene(struct menu *menu)
+ 	menu->size.width = MIN(menu->size.width, theme->menu_max_width);
+ 
+ 	/* Update all items for the new size */
+-	int item_y = theme->menu_border_width;
++	int item_y = theme->menu_border_width + theme->menu_padding_height;
+ 	wl_list_for_each(item, &menu->menuitems, link) {
+ 		assert(!item->tree);
+ 		switch (item->type) {
+@@ -569,12 +569,14 @@ menu_create_scene(struct menu *menu)
+ 			break;
+ 		}
+ 	}
+-	menu->size.height = item_y + theme->menu_border_width;
++	menu->size.height = item_y + theme->menu_padding_height
++		+ theme->menu_border_width;
+ 
+ 	struct lab_scene_rect_options opts = {
+ 		.border_colors = (float *[1]) {theme->menu_border_color},
+ 		.nr_borders = 1,
+ 		.border_width = theme->menu_border_width,
++		.bg_color = theme->menu_items_bg_color,
+ 		.width = menu->size.width,
+ 		.height = menu->size.height,
+ 	};
+@@ -904,7 +906,8 @@ get_item_anchor_rect(struct theme *theme, struct menuitem *item)
+ 	int menu_x = menu->scene_tree->node.x;
+ 	int menu_y = menu->scene_tree->node.y;
+ 	int overlap_x = theme->menu_overlap_x + theme->menu_border_width;
+-	int overlap_y = theme->menu_overlap_y - theme->menu_border_width;
++	int overlap_y = theme->menu_overlap_y - theme->menu_border_width
++		- theme->menu_padding_height;
+ 	return (struct wlr_box) {
+ 		.x = menu_x + overlap_x,
+ 		.y = menu_y + item->tree->node.y + overlap_y,
+diff --git a/src/theme.c b/src/theme.c
+index fb9e961..2f219b0 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -632,6 +632,8 @@ theme_builtin(struct theme *theme)
+ 
+ 	theme->menu_items_padding_x = 7;
+ 	theme->menu_items_padding_y = 4;
++	theme->menu_items_height = 0;
++	theme->menu_padding_height = 0;
+ 	parse_hexstr("#fcfbfa", theme->menu_items_bg_color);
+ 	parse_hexstr("#000000", theme->menu_items_text_color);
+ 	parse_hexstr("#e1dedb", theme->menu_items_active_bg_color);
+@@ -979,6 +981,14 @@ entry(struct theme *theme, const char *key, const char *value)
+ 		theme->menu_items_padding_y = get_int_if_positive(
+ 			value, "menu.items.padding.y");
+ 	}
++	if (match_glob(key, "menu.padding.height")) {
++		theme->menu_padding_height = get_int_if_positive(
++			value, "menu.padding.height");
++	}
++	if (match_glob(key, "menu.items.height")) {
++		theme->menu_items_height = get_int_if_positive(
++			value, "menu.items.height");
++	}
+ 	if (match_glob(key, "menu.items.bg.color")) {
+ 		parse_color(value, theme->menu_items_bg_color);
+ 	}
+@@ -1760,6 +1770,10 @@ post_processing(struct theme *theme)
+ 
+ 	theme->menu_item_height = font_height(&rc.font_menuitem)
+ 		+ 2 * theme->menu_items_padding_y;
++	if (theme->menu_items_height > 0) {
++		theme->menu_item_height = MAX(theme->menu_items_height,
++			font_height(&rc.font_menuitem));
++	}
+ 
+ 	theme->menu_header_height = font_height(&rc.font_menuheader)
+ 		+ 2 * theme->menu_items_padding_y;

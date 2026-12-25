@@ -35,7 +35,10 @@ menu.items.active.text.color: #000000
 # needs patch 0003; ignored by unpatched labwc
 menu.items.disabled.text.color: #6d6d6d
 menu.items.padding.x: 9
-menu.items.padding.y: 4
+menu.items.padding.y: 3
+# these two need patch 0006; unpatched labwc makes the rows as high as the font needs
+menu.items.height: 22
+menu.padding.height: 2
 menu.separator.width: 1
 menu.separator.padding.width: 3
 menu.separator.padding.height: 3
