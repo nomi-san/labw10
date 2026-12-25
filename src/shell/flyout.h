@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // A popup that belongs to the taskbar, such as the start menu or the calendar.
 #pragma once
 #include <QWidget>

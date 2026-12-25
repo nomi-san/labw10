@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Sizes and colours of the Windows 10 shell, measured on Windows 10 22H2 at 100% scale, and small helpers.
 #pragma once
 #include <LayerShellQt/window.h>

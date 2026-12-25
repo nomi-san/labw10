@@ -1,5 +1,5 @@
 // Copyright (C) 2016 The Qt Company Ltd.
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 //
 // The Windows Vista to 10 widget style of Qt, for Linux.
 // Taken from Qt 6.8.2 (qtbase/src/plugins/styles/modernwindows), which offers it under

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // A stand-in for the few functions of Windows' uxtheme.dll that the ported Qt style calls.
 // It answers from the images and numbers collected by assets/extract-windows.ps1.
 #pragma once

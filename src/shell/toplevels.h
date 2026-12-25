@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // The open windows, as labwc reports them to taskbars, and pictures of their contents.
 #pragma once
 #include <QImage>

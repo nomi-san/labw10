@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Part, state and property numbers of the Windows theme engine that the style uses.
 #pragma once
 

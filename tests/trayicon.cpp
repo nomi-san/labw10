@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // A tray icon with a menu, for testing the taskbar. Prints what the user does with it.
 #include <QtWidgets>
 

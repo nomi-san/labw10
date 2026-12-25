@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // The same window as the Windows sample used for the reference screenshots, built with Qt.
 // Set LABW10_STYLE_SHOT=<file> to save a picture of the window's contents and quit.
 #include <QtWidgets>

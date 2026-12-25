@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Where the installed images are, the user's settings, and the colours shared by the shell and the style.
 #pragma once
 #include <QColor>

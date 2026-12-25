@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Ties the parts together: which popups are open, what was typed into the search box, and the commands
 // that key bindings send with "labw10-shell <command>".
 #pragma once
