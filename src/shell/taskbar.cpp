@@ -9,9 +9,13 @@
 #include "toplevels.h"
 #include "tray.h"
 
+#include <QApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
+#include <QInputMethodEvent>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -97,7 +101,17 @@ public:
     explicit SearchBox(QWidget *parent) : QWidget(parent)
     {
         setFixedSize(Look::searchWidth, Look::barHeight);
+        setCursor(Qt::IBeamCursor);
+        setFocusPolicy(Qt::ClickFocus);
+        setAttribute(Qt::WA_InputMethodEnabled);
         connect(Shell::instance(), &Shell::searchTextChanged, this, qOverload<>(&QWidget::update));
+        // The panel that opens gives the pointer its normal shape again.
+        connect(qApp, &QGuiApplication::focusWindowChanged, this, [this] {
+            if (underMouse()) {
+                unsetCursor();
+                setCursor(Qt::IBeamCursor);
+            }
+        });
     }
 
 protected:
@@ -105,7 +119,7 @@ protected:
     {
         QPainter p(this);
         const QString typed = Shell::instance()->searchText();
-        const bool open = Shell::instance()->isOpen(Shell::Search, screen());
+        const bool open = isOpen();
         p.fillRect(rect(), Look::searchBox);
         for (const QRect &line : {QRect(0, 0, width(), 1), QRect(0, height() - 1, width(), 1), QRect(0, 0, 1, height()), QRect(width() - 1, 0, 1, height())})
             p.fillRect(line, open ? Labw10::accent() : Look::searchLine);
@@ -116,24 +130,108 @@ protected:
             p.setClipping(false);
         }
         p.drawPixmap(12, 12, Labw10::symbol(QStringLiteral("search"), 16, Qt::black, devicePixelRatioF()));
-        QFont f = Labw10::uiFont();
-        f.setPixelSize(15);
-        f.setStyleStrategy(QFont::PreferDefault); // the only text here that Windows smooths with colour
-        p.setFont(f);
+        p.setFont(textFont());
         p.setPen(Look::searchText);
-        const QRect r(40, 0, width() - 52, height() + 1);
-        const QString shown = typed.isEmpty() ? tr("Type here to search") : p.fontMetrics().elidedText(typed, Qt::ElideLeft, r.width());
-        Look::text(p, r, Qt::AlignLeft, shown);
-        if (open) // the caret
-            p.fillRect(40 + (typed.isEmpty() ? 0 : p.fontMetrics().horizontalAdvance(shown) + 1), 11, 1, 18, Look::searchText);
+        const QRect area(textLeft, 0, width() - 52, height() + 1);
+        if (typed.isEmpty()) {
+            Look::text(p, area, Qt::AlignLeft, tr("Type here to search"));
+            if (open)
+                p.fillRect(textLeft, 11, 1, 18, Look::searchText);
+            return;
+        }
+        // The text itself is in the search panel, which usually has the keyboard. A long one moves so that the caret stays visible.
+        const QLineEdit *in = Shell::instance()->searchInput();
+        const int caret = xOf(in->cursorPosition());
+        m_shift = qBound(qMax(0, caret - area.width() + 1), m_shift, qMin(caret, qMax(0, xOf(int(typed.size())) - area.width() + 1)));
+        const QRect line = area.adjusted(-m_shift, 0, 0, 0);
+        p.setClipRect(area);
+        Look::text(p, line, Qt::AlignLeft, typed);
+        if (in->hasSelectedText()) {
+            const int from = xOf(in->selectionStart()), to = xOf(in->selectionEnd());
+            const QRect marked = QRect(line.x() + from, 10, to - from, 20) & area;
+            p.fillRect(marked, Look::selection);
+            p.setClipRect(marked);
+            p.setPen(Qt::white);
+            Look::text(p, line, Qt::AlignLeft, typed);
+        } else if (open) {
+            p.fillRect(line.x() + caret, 11, 1, 18, Look::searchText);
+        }
     }
+
     void mousePressEvent(QMouseEvent *e) override
     {
-        if (e->button() == Qt::LeftButton)
+        if (e->button() != Qt::LeftButton) {
+            e->ignore();
+        } else if (!isOpen()) {
             Shell::instance()->toggle(Shell::Search, screen());
+        } else if (m_doubleClick.isValid() && !m_doubleClick.hasExpired(QApplication::doubleClickInterval())) { // the third click
+            Shell::instance()->searchInput()->selectAll();
+        } else {
+            QLineEdit *in = Shell::instance()->searchInput();
+            const int at = indexAt(e->position().x());
+            m_anchor = !(e->modifiers() & Qt::ShiftModifier) ? at : !in->hasSelectedText() ? in->cursorPosition()
+                     : in->cursorPosition() == in->selectionStart() ? in->selectionEnd() : in->selectionStart();
+            in->setSelection(m_anchor, at - m_anchor);
+        }
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (m_anchor >= 0 && isOpen())
+            Shell::instance()->searchInput()->setSelection(m_anchor, indexAt(e->position().x()) - m_anchor);
+    }
+    void mouseReleaseEvent(QMouseEvent *) override { m_anchor = -1; }
+    void mouseDoubleClickEvent(QMouseEvent *e) override // selects the word
+    {
+        if (e->button() != Qt::LeftButton || !isOpen())
+            return;
+        const QString t = Shell::instance()->searchText();
+        int from = indexAt(e->position().x()), to = from;
+        while (from > 0 && !t[from - 1].isSpace())
+            --from;
+        while (to < t.size() && !t[to].isSpace())
+            ++to;
+        Shell::instance()->searchInput()->setSelection(from, to - from);
+        m_doubleClick.start();
+    }
+
+    // A click here gives the keyboard to the taskbar. What is typed still belongs to the search panel.
+    void keyPressEvent(QKeyEvent *e) override
+    {
+        if (isOpen())
+            QCoreApplication::sendEvent(Shell::instance()->searchInput(), e);
         else
             e->ignore();
     }
+    void inputMethodEvent(QInputMethodEvent *e) override
+    {
+        if (isOpen())
+            QCoreApplication::sendEvent(Shell::instance()->searchInput(), e);
+    }
+    QVariant inputMethodQuery(Qt::InputMethodQuery q) const override
+    {
+        return isOpen() ? Shell::instance()->searchInput()->inputMethodQuery(q) : QWidget::inputMethodQuery(q);
+    }
+
+private:
+    static constexpr int textLeft = 40;
+    bool isOpen() const { return Shell::instance()->isOpen(Shell::Search, screen()); }
+    static QFont textFont()
+    {
+        QFont f = Labw10::uiFont();
+        f.setPixelSize(15);
+        f.setStyleStrategy(QFont::PreferDefault); // the only text here that Windows smooths with colour
+        return f;
+    }
+    int xOf(int index) const { return QFontMetrics(textFont()).horizontalAdvance(Shell::instance()->searchText().left(index)); }
+    int indexAt(double x) const
+    {
+        int i = 0;
+        for (const int n = int(Shell::instance()->searchText().size()); i < n && (xOf(i) + xOf(i + 1)) / 2.0 < x - textLeft + m_shift; ++i) { }
+        return i;
+    }
+
+    int m_shift = 0, m_anchor = -1;
+    QElapsedTimer m_doubleClick;
 };
 
 // Takes the place of the search box on the other screens

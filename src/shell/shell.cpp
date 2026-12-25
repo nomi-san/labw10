@@ -245,6 +245,8 @@ void Shell::startTyping(const QString &text)
     m_popups[Search]->open(m_popups[Start]->screen());
 }
 
+QLineEdit *Shell::searchInput() const { return static_cast<SearchPanel *>(m_popups[Search]->content())->input(); }
+
 void Shell::setSearchText(const QString &text)
 {
     if (std::exchange(m_searchText, text) != text)

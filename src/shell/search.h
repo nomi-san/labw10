@@ -14,6 +14,7 @@ public:
     QSize sizeHint() const override { return {640, 520}; }
     void reset(const QString &text);
     void append(const QString &text);
+    QLineEdit *input() const { return m_input; }
 
 protected:
     void paintEvent(QPaintEvent *) override;

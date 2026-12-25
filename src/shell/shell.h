@@ -32,6 +32,7 @@ public:
 
     QString searchText() const { return m_searchText; }
     void setSearchText(const QString &text); // called by the search panel
+    class QLineEdit *searchInput() const;
     int unread() const { return m_unread; }
     void setUnread(int n);
 
@@ -42,7 +43,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void settingsChanged();
     void openStateChanged();
-    void searchTextChanged();
+    void searchTextChanged(); // or its caret or selection
     void unreadChanged();
 
 private:

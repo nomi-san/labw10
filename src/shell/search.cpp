@@ -26,6 +26,8 @@ SearchPanel::SearchPanel() : m_input(new QLineEdit(this))
         Shell::instance()->setSearchText(t);
         refresh();
     });
+    connect(m_input, &QLineEdit::cursorPositionChanged, Shell::instance(), &Shell::searchTextChanged);
+    connect(m_input, &QLineEdit::selectionChanged, Shell::instance(), &Shell::searchTextChanged);
     connect(m_input, &QLineEdit::returnPressed, this, [this] {
         if (!m_entries.isEmpty())
             m_entries.first().action();
@@ -41,7 +43,7 @@ void SearchPanel::reset(const QString &text)
     refresh();
 }
 
-void SearchPanel::append(const QString &text) { m_input->setText(m_input->text() + text); }
+void SearchPanel::append(const QString &text) { m_input->insert(text); }
 
 void SearchPanel::refresh()
 {
