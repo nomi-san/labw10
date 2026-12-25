@@ -39,5 +39,7 @@ export PATH="$prefix/bin:$PATH"
 if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
 	# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
 	[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
+	# Without this, the desktop can stand still for good in rare cases.
+	labw10-vmware-wake &
 fi
 exec /opt/labwc/bin/labwc -C "$config" "$@"

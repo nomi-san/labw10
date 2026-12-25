@@ -36,6 +36,7 @@ endfunction()
 add_subdirectory(style)
 add_subdirectory(shell)
 add_subdirectory(lock)
+add_subdirectory(session)
 
 option(LABW10_TESTS "Build the test programs" OFF)
 if(LABW10_TESTS)
