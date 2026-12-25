@@ -64,3 +64,13 @@ osd.window-switcher.style-thumbnail.item.active.bg.color: #1f1f1f
 osd.window-switcher.style-thumbnail.item.icon.size: 24
 osd.window-switcher.preview.border.width: 1
 osd.window-switcher.preview.border.color: #707070
+
+# Where a dragged window will go: a pane of glass with a dark and a light line around it and a soft shadow.
+# Measured on Windows 10. The shadow and the growth need patch 0009; unpatched labwc ignores them.
+snapping.overlay.*.bg.enabled: yes
+snapping.overlay.*.border.enabled: yes
+snapping.overlay.*.border.width: 1
+snapping.overlay.*.bg.color: #ffffff0d
+snapping.overlay.*.border.color: #0000003d,#ffffff26,#ffffff00
+snapping.overlay.shadow.width: 8
+snapping.overlay.growth.duration: 167

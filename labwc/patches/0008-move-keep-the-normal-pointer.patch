@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 00:30:58 +0700
+Subject: [PATCH] move: keep the normal pointer
+
+---
+ src/interactive.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/interactive.c b/src/interactive.c
+index dcea0c0..c33385b 100644
+--- a/src/interactive.c
++++ b/src/interactive.c
+@@ -120,7 +120,7 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
+ 		/* Prevent region snapping when just moving via A-Left mousebind */
+ 		seat->region_prevent_snap = keyboard_get_all_modifiers(seat);
+ 
+-		cursor_shape = LAB_CURSOR_GRAB;
++		cursor_shape = LAB_CURSOR_DEFAULT;
+ 		break;
+ 	case LAB_INPUT_STATE_RESIZE: {
+ 		if (view->shaded || view->fullscreen) {

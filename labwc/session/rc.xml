@@ -24,10 +24,22 @@
     <followMouse>no</followMouse>
     <raiseOnFocus>no</raiseOnFocus>
   </focus>
+  <!-- Windows move freely and do not stick to edges. A maximized one comes loose after a few pixels. -->
+  <resistance>
+    <screenEdgeStrength>0</screenEdgeStrength>
+    <windowEdgeStrength>0</windowEdgeStrength>
+    <unSnapThreshold>4</unSnapThreshold>
+    <unMaximizeThreshold>4</unMaximizeThreshold>
+  </resistance>
+  <!-- The preview shows shortly after the pointer touches the edge. Between two screens it waits a little longer, because
+       the pointer often just passes. -->
   <snapping>
-    <range inner="10" outer="10"/>
+    <range inner="10" outer="2"/>
     <cornerRange>50</cornerRange>
     <topMaximize>yes</topMaximize>
+    <!-- needs patch 0010: dropping a window on the taskbar does nothing special -->
+    <bottomEdge>no</bottomEdge>
+    <overlay><enabled>yes</enabled><delay inner="250" outer="150"/></overlay>
   </snapping>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>

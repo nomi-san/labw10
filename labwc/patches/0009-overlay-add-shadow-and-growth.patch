@@ -1,0 +1,310 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 00:34:44 +0700
+Subject: [PATCH] overlay: add shadow and growth
+
+---
+ docs/labwc-theme.5.scd |   8 +++
+ include/overlay.h      |   8 +++
+ include/theme.h        |   2 +
+ src/overlay.c          | 150 +++++++++++++++++++++++++++++++++++++++--
+ src/theme.c            |  10 +++
+ 5 files changed, 173 insertions(+), 5 deletions(-)
+
+diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
+index dcfe41e..330f16c 100644
+--- a/docs/labwc-theme.5.scd
++++ b/docs/labwc-theme.5.scd
+@@ -444,6 +444,14 @@ all are supported.
+ 	edge. Default is no for hardware-based renderer and yes for
+ 	software-based renderers.
+ 
++*snapping.overlay.shadow.width*
++	Width in pixels of a soft shadow around the overlay. The overlay gets
++	smaller by this amount on each side. Default is 0.
++
++*snapping.overlay.growth.duration*
++	Time in milliseconds in which the overlay grows from the dragged window
++	to its place. Default is 0, which shows it there at once.
++
+ *snapping.overlay.region.bg.color*
+ 	Color of a filled rectangle shown as an overlay when a window is snapped
+ 	to a region. Default is #8080b380.
+diff --git a/include/overlay.h b/include/overlay.h
+index a7911f3..aae7778 100644
+--- a/include/overlay.h
++++ b/include/overlay.h
+@@ -2,12 +2,20 @@
+ #ifndef LABWC_OVERLAY_H
+ #define LABWC_OVERLAY_H
+ 
++#include <stdint.h>
++#include <wlr/util/box.h>
+ #include "common/edge.h"
+ 
+ struct seat;
+ 
+ struct overlay {
+ 	struct lab_scene_rect *rect;
++	struct lab_scene_rect *shadow; /* child of rect, can be NULL */
++
++	/* The overlay grows from one box to another */
++	struct wlr_box from, to, box;
++	int64_t start_ms;
++	struct wl_event_source *growth;
+ 
+ 	/* Represents currently shown or delayed overlay */
+ 	struct {
+diff --git a/include/theme.h b/include/theme.h
+index 041cc2c..0a3b91c 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -219,6 +219,8 @@ struct theme {
+ 
+ 	struct theme_snapping_overlay
+ 		snapping_overlay_region, snapping_overlay_edge;
++	int snapping_overlay_shadow_width;
++	int snapping_overlay_growth_ms;
+ 
+ 	/* magnifier */
+ 	float mag_border_color[4];
+diff --git a/src/overlay.c b/src/overlay.c
+index a89d7d5..573d739 100644
+--- a/src/overlay.c
++++ b/src/overlay.c
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "overlay.h"
+ #include <assert.h>
++#include <math.h>
++#include <time.h>
+ #include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_output_layout.h>
+ #include <wlr/types/wlr_scene.h>
+@@ -9,17 +11,127 @@
+ #include "labwc.h"
+ #include "output.h"
+ #include "regions.h"
++#include "ssd.h"
+ #include "theme.h"
+ #include "view.h"
+ 
++#define SHADOW_MAX 32
++#define GROWTH_INTERVAL_MS 8
++
++static int64_t
++now_ms(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++/* Lines of falling darkness around the overlay, drawn in its margin */
++static void
++add_shadow(struct overlay *overlay, int width)
++{
++	if (width <= 0) {
++		return;
++	}
++	width = MIN(width, SHADOW_MAX);
++	float colors[SHADOW_MAX][4] = {0};
++	float *lines[SHADOW_MAX];
++	for (int i = 0; i < width; i++) {
++		/* the first line is the outermost one */
++		colors[i][3] = 0.24f * powf(0.87f, width - i);
++		lines[i] = colors[i];
++	}
++	struct lab_scene_rect_options opts = {
++		.border_colors = lines,
++		.nr_borders = width,
++		.border_width = 1,
++	};
++	overlay->shadow = lab_scene_rect_create(overlay->rect->tree, &opts);
++	wlr_scene_node_set_position(&overlay->shadow->tree->node, -width, -width);
++}
++
++static void
++set_box(struct overlay *overlay, struct wlr_box box)
++{
++	overlay->box = box;
++	lab_scene_rect_set_size(overlay->rect, box.width, box.height);
++	if (overlay->shadow) {
++		int margin = overlay->shadow->nr_borders;
++		lab_scene_rect_set_size(overlay->shadow,
++			box.width + 2 * margin, box.height + 2 * margin);
++	}
++	wlr_scene_node_set_position(&overlay->rect->tree->node, box.x, box.y);
++}
++
++/*
++ * Fast at first and then slowing down: the cubic bezier curve
++ * (0.1, 0.9) (0.2, 1.0), solved for the time x.
++ */
++static double
++ease(double x)
++{
++	double lo = 0, hi = 1, s = x;
++	for (int i = 0; i < 12; i++) {
++		s = (lo + hi) / 2;
++		double r = 1 - s;
++		double at = 0.3 * r * r * s + 0.6 * r * s * s + s * s * s;
++		if (at < x) {
++			lo = s;
++		} else {
++			hi = s;
++		}
++	}
++	double r = 1 - s;
++	return 2.7 * r * r * s + 3 * r * s * s + s * s * s;
++}
++
++static int
++handle_growth(void *data)
++{
++	struct overlay *overlay = data;
++	double x = (double)(now_ms() - overlay->start_ms)
++		/ rc.theme->snapping_overlay_growth_ms;
++	if (x >= 1) {
++		set_box(overlay, overlay->to);
++		return 0;
++	}
++	double p = ease(x);
++	struct wlr_box *a = &overlay->from, *b = &overlay->to;
++	int left = a->x + lround((b->x - a->x) * p);
++	int top = a->y + lround((b->y - a->y) * p);
++	int right = a->x + a->width
++		+ lround((b->x + b->width - a->x - a->width) * p);
++	int bottom = a->y + a->height
++		+ lround((b->y + b->height - a->y - a->height) * p);
++	set_box(overlay, (struct wlr_box){
++		.x = left,
++		.y = top,
++		.width = right - left,
++		.height = bottom - top,
++	});
++	wl_event_source_timer_update(overlay->growth, GROWTH_INTERVAL_MS);
++	return 0;
++}
++
+ static void
+ show_overlay(struct seat *seat, struct theme_snapping_overlay *overlay_theme,
+-		struct wlr_box *box)
++		struct wlr_box *target)
+ {
+ 	struct view *view = server.grabbed_view;
+ 	assert(view);
+ 	assert(!seat->overlay.rect);
+ 
++	/* Leave room for the shadow */
++	int margin = MIN(rc.theme->snapping_overlay_shadow_width, SHADOW_MAX);
++	struct wlr_box *box = &seat->overlay.to;
++	*box = *target;
++	if (box->width > 4 * margin && box->height > 4 * margin) {
++		box->x += margin;
++		box->y += margin;
++		box->width -= 2 * margin;
++		box->height -= 2 * margin;
++	}
++
+ 	struct lab_scene_rect_options opts = {
+ 		.width = box->width,
+ 		.height = box->height,
+@@ -57,7 +169,32 @@ show_overlay(struct seat *seat, struct theme_snapping_overlay *overlay_theme,
+ 	} else {
+ 		wlr_scene_node_place_below(node, &view->scene_tree->node);
+ 	}
+-	wlr_scene_node_set_position(node, box->x, box->y);
++	add_shadow(&seat->overlay, margin);
++
++	if (rc.theme->snapping_overlay_growth_ms > 0) {
++		if (wlr_box_empty(&seat->overlay.from)) {
++			seat->overlay.from = ssd_max_extents(view);
++		}
++		seat->overlay.start_ms = now_ms();
++		seat->overlay.growth = wl_event_loop_add_timer(
++			server.wl_event_loop, handle_growth, &seat->overlay);
++		handle_growth(&seat->overlay);
++	} else {
++		set_box(&seat->overlay, *box);
++	}
++}
++
++/* Removes the overlay, but lets the next one grow from where it was */
++static bool
++replace_overlay(struct seat *seat)
++{
++	bool visible = seat->overlay.rect;
++	struct wlr_box box = seat->overlay.box;
++	overlay_finish(seat);
++	if (visible) {
++		seat->overlay.from = box;
++	}
++	return visible;
+ }
+ 
+ static void
+@@ -66,7 +203,7 @@ show_region_overlay(struct seat *seat, struct region *region)
+ 	if (region == seat->overlay.active.region) {
+ 		return;
+ 	}
+-	overlay_finish(seat);
++	replace_overlay(seat);
+ 	seat->overlay.active.region = region;
+ 
+ 	struct wlr_box geo = view_get_region_snap_box(NULL, region);
+@@ -121,7 +258,7 @@ show_edge_overlay(struct seat *seat, enum lab_edge edge1, enum lab_edge edge2,
+ 			&& seat->overlay.active.output == output) {
+ 		return;
+ 	}
+-	overlay_finish(seat);
++	bool visible = replace_overlay(seat);
+ 	seat->overlay.active.edge = edge;
+ 	seat->overlay.active.output = output;
+ 
+@@ -132,7 +269,7 @@ show_edge_overlay(struct seat *seat, enum lab_edge edge1, enum lab_edge edge2,
+ 		delay = rc.snap_overlay_delay_outer;
+ 	}
+ 
+-	if (delay > 0) {
++	if (delay > 0 && !visible) {
+ 		if (!seat->overlay.timer) {
+ 			seat->overlay.timer = wl_event_loop_add_timer(
+ 				server.wl_event_loop,
+@@ -178,5 +315,8 @@ overlay_finish(struct seat *seat)
+ 	if (seat->overlay.timer) {
+ 		wl_event_source_remove(seat->overlay.timer);
+ 	}
++	if (seat->overlay.growth) {
++		wl_event_source_remove(seat->overlay.growth);
++	}
+ 	seat->overlay = (struct overlay){0};
+ }
+diff --git a/src/theme.c b/src/theme.c
+index 2f219b0..e28b58a 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -698,6 +698,8 @@ theme_builtin(struct theme *theme)
+ 		theme->snapping_overlay_edge.border_enabled = false;
+ 	}
+ 
++	theme->snapping_overlay_shadow_width = 0;
++	theme->snapping_overlay_growth_ms = 0;
+ 	parse_hexstr("#8080b380", theme->snapping_overlay_region.bg_color);
+ 	parse_hexstr("#8080b380", theme->snapping_overlay_edge.bg_color);
+ 
+@@ -1157,6 +1159,14 @@ entry(struct theme *theme, const char *key, const char *value)
+ 	if (match_glob(key, "snapping.overlay.region.bg.enabled")) {
+ 		set_bool(value, &theme->snapping_overlay_region.bg_enabled);
+ 	}
++	if (match_glob(key, "snapping.overlay.shadow.width")) {
++		theme->snapping_overlay_shadow_width = get_int_if_positive(
++			value, "snapping.overlay.shadow.width");
++	}
++	if (match_glob(key, "snapping.overlay.growth.duration")) {
++		theme->snapping_overlay_growth_ms = get_int_if_positive(
++			value, "snapping.overlay.growth.duration");
++	}
+ 	if (match_glob(key, "snapping.overlay.edge.bg.enabled")) {
+ 		set_bool(value, &theme->snapping_overlay_edge.bg_enabled);
+ 	}

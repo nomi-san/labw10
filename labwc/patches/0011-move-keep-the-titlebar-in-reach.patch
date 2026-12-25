@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 00:36:50 +0700
+Subject: [PATCH] move: keep the titlebar in reach
+
+---
+ src/interactive.c | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/src/interactive.c b/src/interactive.c
+index 9a0d459..8dd6ce6 100644
+--- a/src/interactive.c
++++ b/src/interactive.c
+@@ -8,6 +8,7 @@
+ #include "output.h"
+ #include "regions.h"
+ #include "resize-indicator.h"
++#include "ssd.h"
+ #include "view.h"
+ #include "window-rules.h"
+ 
+@@ -316,6 +317,27 @@ snap_to_region(struct view *view)
+ 	return false;
+ }
+ 
++/*
++ * A window that was let go above the usable area or behind a panel at the
++ * bottom is moved just far enough that its titlebar can be reached again.
++ */
++static void
++keep_titlebar_in_reach(struct view *view)
++{
++	struct output *output = output_nearest_to_cursor();
++	if (!output_is_usable(output) || !view_is_floating(view)) {
++		return;
++	}
++	struct wlr_box area = output_usable_area_in_layout_coords(output);
++	int titlebar = ssd_thickness(view).top;
++	int top = view->pending.y - titlebar;
++	int lowest = area.y + area.height - titlebar;
++	int wanted = MAX(MIN(top, lowest), area.y);
++	if (wanted != top) {
++		view_move(view, view->pending.x, wanted + titlebar);
++	}
++}
++
+ void
+ interactive_finish(struct view *view)
+ {
+@@ -326,8 +348,8 @@ interactive_finish(struct view *view)
+ 	}
+ 
+ 	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
+-		if (!snap_to_region(view)) {
+-			snap_to_edge(view);
++		if (!snap_to_region(view) && !snap_to_edge(view)) {
++			keep_titlebar_in_reach(view);
+ 		}
+ 	}
+ 
