@@ -566,7 +566,7 @@ Rail::Rail(QWidget *parent) : QWidget(parent)
 
 QRect Rail::rectOf(int i) const
 {
-    return i < 0 ? QRect(0, 4, width(), narrow) : QRect(0, height() - (int(m_buttons.size()) - i) * narrow, width(), narrow);
+    return i < 0 ? QRect(0, 4, inner(), narrow) : QRect(0, height() - (int(m_buttons.size()) - i) * narrow, inner(), narrow);
 }
 
 int Rail::at(const QPoint &p) const
@@ -586,7 +586,7 @@ void Rail::setWide(bool on)
     raise();
     auto *a = new QPropertyAnimation(this, "size", this);
     a->setDuration(120);
-    a->setEndValue(QSize(on ? wide : narrow, height()));
+    a->setEndValue(QSize(on ? wide + shadow : narrow, height()));
     a->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
@@ -601,7 +601,12 @@ void Rail::collapse()
 void Rail::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    p.fillRect(rect(), width() > narrow ? QColor(0x2b, 0x2b, 0x2b) : Look::flyout);
+    p.fillRect(0, 0, inner(), height(), width() > narrow ? QColor(0x2c, 0x2c, 0x2c) : Look::flyout);
+    if (width() > narrow) { // the open sidebar lies over the list and casts a shadow on it
+        static constexpr uchar alpha[shadow] = {0x3a, 0x31, 0x21, 0x19, 0x19, 0x10, 0x08, 0x08, 0x08};
+        for (int i = 0; i < shadow; ++i)
+            p.fillRect(inner() + i, 0, 1, height(), QColor(0, 0, 0, alpha[i]));
+    }
     const qreal dpr = devicePixelRatioF();
     for (int i = -1; i < m_buttons.size(); ++i) {
         const QRect r = rectOf(i);
@@ -611,16 +616,18 @@ void Rail::paintEvent(QPaintEvent *)
             p.setRenderHint(QPainter::Antialiasing);
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(0xe6, 0xe6, 0xe6));
-            p.drawEllipse(14, r.y() + 14, 20, 20);
+            p.drawEllipse(15, r.y() + 14, 20, 20);
             p.setRenderHint(QPainter::Antialiasing, false);
-            p.drawPixmap(18, r.y() + 18, Labw10::symbol(m_buttons[i].symbol, 12, QColor(0x33, 0x33, 0x33), dpr));
+            p.drawPixmap(19, r.y() + 18, Labw10::symbol(m_buttons[i].symbol, 12, QColor(0x33, 0x33, 0x33), dpr));
         } else {
-            p.drawPixmap(16, r.y() + 16, Labw10::symbol(i < 0 ? QStringLiteral("menu") : m_buttons[i].symbol, 16, Qt::white, dpr));
+            p.drawPixmap(17, r.y() + 16, Labw10::symbol(i < 0 ? QStringLiteral("menu") : m_buttons[i].symbol, 16, Qt::white, dpr));
         }
         if (width() > narrow) {
             p.setPen(Qt::white);
-            p.setFont(Labw10::uiFont(9, i < 0 ? QFont::DemiBold : QFont::Normal));
-            Look::text(p, r.adjusted(48, -1, -8, -1), Qt::AlignLeft, i < 0 ? tr("START") : m_buttons[i].text);
+            QFont f = Labw10::uiFont(9, i < 0 ? QFont::Bold : QFont::Normal);
+            f.setPixelSize(15);
+            p.setFont(f);
+            Look::text(p, r.adjusted(49, 0, -8, 0), Qt::AlignLeft, i < 0 ? tr("START") : m_buttons[i].text);
         }
     }
 }

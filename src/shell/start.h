@@ -78,7 +78,7 @@ public:
     explicit Rail(QWidget *parent);
     void collapse();
 
-    static constexpr int narrow = 48, wide = 256;
+    static constexpr int narrow = 48, wide = 256, shadow = 9; // the shadow is to the right of the open sidebar
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -90,6 +90,7 @@ protected:
 private:
     struct Button { QString symbol, text; std::function<void()> action; };
     QRect rectOf(int i) const; // -1 is the button at the top
+    int inner() const { return width() > narrow ? qMax(+narrow, width() - shadow) : width(); }
     int at(const QPoint &p) const;
     void setWide(bool on);
     QList<Button> m_buttons;
