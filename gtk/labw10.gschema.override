@@ -8,3 +8,6 @@ icon-theme='labw10'
 cursor-theme='labw10'
 cursor-size=32
 font-name='Selawik 9'
+font-antialiasing='rgba'
+font-hinting='full'
+overlay-scrolling=false
