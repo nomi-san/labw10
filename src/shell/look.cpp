@@ -237,10 +237,20 @@ QIcon appIcon(const QString &name)
 
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
 {
+    const int want = qRound(size * dpr);
     QPixmap pm = icon.pixmap(QSize(size, size), dpr);
-    // icons that only exist in small sizes are scaled up rather than left tiny
-    if (!pm.isNull() && pm.deviceIndependentSize().width() < size * 0.75 && pm.deviceIndependentSize().height() < size * 0.75) {
-        pm = pm.scaled(QSize(size, size) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (pm.isNull() || qMax(pm.width(), pm.height()) >= want)
+        return pm;
+    // Qt takes the size that is nearest, even if it is smaller. The next larger one looks better, if there is one.
+    int larger = 0;
+    for (const QSize &s : icon.availableSizes())
+        if (s.width() >= want && (!larger || s.width() < larger))
+            larger = s.width();
+    if (larger)
+        pm = icon.pixmap(QSize(larger, larger), 1.0);
+    // small icons without a larger version are only enlarged if they would look lost
+    if (larger || qMax(pm.width(), pm.height()) < want * 3 / 4) {
+        pm = pm.scaled(QSize(want, want), Qt::KeepAspectRatio, Qt::SmoothTransformation);
         pm.setDevicePixelRatio(dpr);
     }
     return pm;
