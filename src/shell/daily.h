@@ -2,6 +2,7 @@
 // Has the picture of the day fetched, if the desktop or the lock screen shows it.
 #pragma once
 #include <QDateTime>
+#include <QHash>
 #include <QProcess>
 #include <QTimer>
 
@@ -19,7 +20,7 @@ private:
     Daily();
     QProcess m_fetch;
     QTimer m_look;
+    struct Try { QDateTime at; bool failed = false; };
+    QHash<QString, Try> m_tries; // of each source
     QString m_source;
-    QDateTime m_last; // when it was tried for this source
-    bool m_failed = false;
 };

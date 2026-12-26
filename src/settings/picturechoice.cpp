@@ -2,7 +2,6 @@
 #include "picturechoice.h"
 #include "common/backdrop.h"
 #include "common/data.h"
-#include "common/spotlight.h"
 #include "store.h"
 #include "tiles.h"
 
@@ -59,20 +58,21 @@ void PictureChoice::choose(const QString &file)
     Store::set(m_picture, file);
 }
 
-SpotlightChoice::SpotlightChoice(Page *page) : QObject(page)
+SpotlightChoice::SpotlightChoice(Page *page, Spotlight::Place place) : QObject(page), m_place(place)
 {
     m_source = page->add(new Combo(tr("Get a new picture every day from")), 28);
     m_source->setItems({tr("Bing"), tr("Wikimedia Commons")}, 0);
-    connect(m_source, &Combo::chosen, this, [](int i) { Store::set(QStringLiteral("spotlight/source"), i ? QStringLiteral("wikimedia") : QStringLiteral("bing")); });
+    connect(m_source, &Combo::chosen, this, [place](int i) { Store::set(Spotlight::sourceKey(place), i ? QStringLiteral("wikimedia") : QStringLiteral("bing")); });
     m_about = page->add(new Text({}, Text::Grey), 15);
     m_more = page->add(new Link(tr("Learn about this picture")), 8);
-    connect(m_more, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl(Spotlight::picture(Spotlight::source()).link)); });
+    connect(m_more, &QPushButton::clicked, this, [place] { QDesktopServices::openUrl(QUrl(Spotlight::picture(Spotlight::source(place)).link)); });
 }
 
 void SpotlightChoice::setVisible(bool on)
 {
-    const Spotlight::Picture day = Spotlight::picture(Spotlight::source());
-    m_source->setCurrent(Spotlight::source() == u"wikimedia");
+    const QString source = Spotlight::source(m_place);
+    const Spotlight::Picture day = Spotlight::picture(source);
+    m_source->setCurrent(source == u"wikimedia");
     m_about->setText(day.file.isEmpty() ? tr("The first picture comes as soon as you are online.") : QString(day.title + u'\n' + day.by).trimmed());
     m_source->setVisible(on);
     m_about->setVisible(on);

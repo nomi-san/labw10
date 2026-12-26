@@ -24,7 +24,7 @@ public:
         m_kind->setItems({tr("Spotlight"), tr("Picture")}, 1);
         connect(m_kind, &Combo::chosen, this, [](int i) { Store::set(QStringLiteral("lock/kind"), i ? QStringLiteral("picture") : QStringLiteral("spotlight")); });
         m_pictures = new PictureChoice(this, QStringLiteral("lock/wallpaper"), QStringLiteral("lock/recent"), Backdrop::ownLockPicture());
-        m_spotlight = new SpotlightChoice(this);
+        m_spotlight = new SpotlightChoice(this, Spotlight::Lock);
         toggle(tr("Show lock screen background picture on the sign-in screen"), QStringLiteral("lock/pictureOnSignIn"), true, 50);
         connect(Store::instance(), &Store::changed, this, &LockScreenPage::refresh);
         // Today's picture has arrived. The shell tells this for the desktop and for the lock screen.

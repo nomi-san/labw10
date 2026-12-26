@@ -6,14 +6,27 @@
 #include <QSettings>
 #include <QStandardPaths>
 
-QString Spotlight::source() { return Labw10::settings().value(QStringLiteral("spotlight/source")).toString().trimmed().toLower() == u"wikimedia" ? QStringLiteral("wikimedia") : QStringLiteral("bing"); }
+QString Spotlight::sourceKey(Place place) { return place == Lock ? QStringLiteral("lock/source") : QStringLiteral("background/source"); }
+
+QString Spotlight::source(Place place)
+{
+    const QSettings &s = Labw10::settings();
+    const QVariant both = s.value(QStringLiteral("spotlight/source")); // there was only one setting once
+    return s.value(sourceKey(place), both).toString().trimmed().toLower() == u"wikimedia" ? QStringLiteral("wikimedia") : QStringLiteral("bing");
+}
+
 QString Spotlight::folder() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/labw10/spotlight"); }
 
-bool Spotlight::wanted()
+QStringList Spotlight::wanted()
 {
     const QSettings &s = Labw10::settings();
     const auto chosen = [&s](const char *key) { return s.value(QLatin1StringView(key)).toString().trimmed().toLower() == u"spotlight"; };
-    return chosen("background/kind") || chosen("lock/kind");
+    QStringList all;
+    if (chosen("background/kind"))
+        all << source(Desktop);
+    if (chosen("lock/kind") && !all.contains(source(Lock)))
+        all << source(Lock);
+    return all;
 }
 
 static QSettings notes() { return QSettings(Spotlight::folder() + QStringLiteral("/info.ini"), QSettings::IniFormat); }

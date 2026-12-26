@@ -16,33 +16,40 @@ Daily::Daily() : QObject(qApp)
 {
     m_look.setInterval(30 * 60000);
     connect(&m_look, &QTimer::timeout, this, &Daily::refresh);
-    connect(Network::instance(), &Network::changed, this, [this] { if (m_failed) refresh(); }); // perhaps online now
+    connect(Network::instance(), &Network::changed, this, [this] { // perhaps online now
+        if (std::any_of(m_tries.cbegin(), m_tries.cend(), [](const Try &t) { return t.failed; }))
+            refresh();
+    });
     m_fetch.setProcessChannelMode(QProcess::ForwardedChannels);
     connect(&m_fetch, &QProcess::finished, this, [this](int code) {
-        m_failed = code == 1; // 2: there is no new picture yet
+        m_tries[m_source].failed = code == 1; // 2: there is no new picture yet
         if (!code)
             Q_EMIT arrived();
-        refresh(); // the source may have changed in the meantime
+        refresh(); // the desktop and the lock screen may have different sources
     });
-    connect(&m_fetch, &QProcess::errorOccurred, this, [this] { m_failed = true; });
+    connect(&m_fetch, &QProcess::errorOccurred, this, [this] { m_tries[m_source].failed = true; });
 }
 
 void Daily::refresh()
 {
-    if (!Spotlight::wanted())
+    const QStringList wanted = Spotlight::wanted();
+    if (wanted.isEmpty())
         return m_look.stop();
     if (!m_look.isActive())
         m_look.start();
-    const QString source = Spotlight::source();
+    if (m_fetch.state() != QProcess::NotRunning)
+        return;
     const QDateTime now = QDateTime::currentDateTime();
-    if (m_fetch.state() != QProcess::NotRunning || Spotlight::picture(source).day == now.date())
+    const auto due = std::find_if(wanted.begin(), wanted.end(), [&](const QString &source) {
+        const Try last = m_tries.value(source);
+        return Spotlight::picture(source).day != now.date() && (!last.at.isValid() || last.at.secsTo(now) >= (last.failed ? 60 : 3 * 3600));
+    });
+    if (due == wanted.end())
         return;
-    if (source == m_source && m_last.isValid() && m_last.secsTo(now) < (m_failed ? 60 : 3 * 3600))
-        return;
-    m_source = source;
-    m_last = now;
+    m_source = *due;
+    m_tries[m_source] = {now};
     double width = 0;
     for (const QScreen *s : QGuiApplication::screens())
         width = qMax(width, s->size().width() * s->devicePixelRatio());
-    m_fetch.start(QStringLiteral("labw10-spotlight"), {source, QString::number(qRound(width))});
+    m_fetch.start(QStringLiteral("labw10-spotlight"), {m_source, QString::number(qRound(width))});
 }

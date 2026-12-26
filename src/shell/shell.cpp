@@ -9,6 +9,7 @@
 #include "daily.h"
 #include "common/data.h"
 #include "common/screens.h"
+#include "common/spotlight.h"
 #include "desktop.h"
 #include "flyout.h"
 #include "loginshare.h"
@@ -109,11 +110,12 @@ void Shell::start()
         {"background/minutes", 30},
         {"background/shuffle", false},
         {"background/onBattery", false},
-        {"spotlight/source", QStringLiteral("bing")}, // bing, wikimedia: a new picture every day, if one of the kinds is spotlight
+        {"background/source", Spotlight::source(Spotlight::Desktop)}, // of a new picture every day: bing, wikimedia
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
         {"lock/kind", QStringLiteral("picture")}, // picture, spotlight
+        {"lock/source", Spotlight::source(Spotlight::Lock)}, // as for the desktop
         {"lock/wallpaper", QString()}, // the same for the lock screen
         {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
         {"lock/blur", true}, // of the picture there
@@ -146,6 +148,7 @@ void Shell::start()
     for (const auto &[key, value] : defaults)
         if (!cfg.contains(QLatin1StringView(key)))
             cfg.setValue(QLatin1StringView(key), value);
+    cfg.remove(QStringLiteral("spotlight/source"));
     cfg.sync();
     // Editors often replace the file instead of changing it, so watch the folder as well.
     auto *w = new QFileSystemWatcher({cfg.fileName(), QFileInfo(cfg.fileName()).path()}, this);

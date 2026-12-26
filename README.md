@@ -120,9 +120,9 @@ settings are only there:
 ### A new picture every day
 
 **Spotlight** on the Background and Lock screen pages gets the picture of the day from Bing or from Wikimedia Commons. It
-is off until you choose it. Then the computer asks that service about once a day, and keeps the last two pictures
-in `~/.local/share/labw10/spotlight`. Bing allows its pictures only as a wallpaper. Those of Wikimedia Commons have free
-licences. The page names the author of today's picture.
+is off until you choose it, and each page has a source of its own. Then the computer asks that service about once a day, and
+keeps the last two pictures in `~/.local/share/labw10/spotlight`. Bing allows its pictures only as a wallpaper. Those of
+Wikimedia Commons have free licences. The page names the author of today's picture.
 
 ### Users, login and keyboard
 

@@ -58,7 +58,7 @@ public:
         m_battery = toggle(tr("Let slideshow run even if I'm on battery power"), QStringLiteral("background/onBattery"), false, 10);
         m_slides << m_folder << other << m_every << shuffle;
 
-        m_spotlight = new SpotlightChoice(this);
+        m_spotlight = new SpotlightChoice(this, Spotlight::Desktop);
 
         m_fit = add(new Combo(tr("Choose a fit")), 28);
         m_fit->setItems({tr("Fill"), tr("Fit"), tr("Stretch"), tr("Tile"), tr("Center"), tr("Span")}, 0);

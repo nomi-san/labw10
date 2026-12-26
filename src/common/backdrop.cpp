@@ -35,7 +35,7 @@ QString Backdrop::lockPicture()
     const QSettings &s = Labw10::settings();
     QString file;
     if (s.value(QStringLiteral("lock/kind")).toString().trimmed().toLower() == u"spotlight")
-        file = Spotlight::picture(Spotlight::source()).file;
+        file = Spotlight::picture(Spotlight::source(Spotlight::Lock)).file;
     if (file.isEmpty())
         file = Labw10::expanded(s.value(QStringLiteral("lock/wallpaper")).toString());
     return QFileInfo::exists(file) ? file : ownLockPicture();
@@ -51,7 +51,7 @@ Backdrop::Scene Backdrop::scene()
         now.color = QColor(0x00, 0x4e, 0x8c); // plain Windows blue
     if (kind() == u"color")
         return now;
-    now.file = kind() == u"spotlight" ? Spotlight::picture(Spotlight::source()).file : Labw10::expanded(s.value(QStringLiteral("wallpaper")).toString());
+    now.file = kind() == u"spotlight" ? Spotlight::picture(Spotlight::source(Spotlight::Desktop)).file : Labw10::expanded(s.value(QStringLiteral("wallpaper")).toString());
     if (now.file.isEmpty())
         now.file = ownPicture();
     return now;

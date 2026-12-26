@@ -2,7 +2,7 @@
 // The picture of the day, for the desktop and the lock screen. labw10-spotlight fetches it, and only if someone chose it.
 #pragma once
 #include <QDate>
-#include <QString>
+#include <QStringList>
 
 namespace Spotlight {
 
@@ -11,10 +11,12 @@ struct Picture {
     QDate day;
 };
 
-QString source();                       // bing or wikimedia, from the settings file
+enum Place { Desktop, Lock };            // each gets its picture from a source of its own
+QString sourceKey(Place place);          // in the settings file
+QString source(Place place);             // bing or wikimedia
 Picture picture(const QString &source);
 void remember(const QString &source, const Picture &picture);
 QString folder();
-bool wanted();                          // for the desktop or for the lock screen
+QStringList wanted();                    // the sources in use
 
 } // namespace Spotlight

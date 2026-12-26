@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Parts of a page that the desktop background and the lock screen have in common
 #pragma once
+#include "common/spotlight.h"
 #include "page.h"
 
 class PictureTiles;
@@ -28,10 +29,11 @@ class SpotlightChoice : public QObject
 {
     Q_OBJECT
 public:
-    explicit SpotlightChoice(Page *page);
+    SpotlightChoice(Page *page, Spotlight::Place place);
     void setVisible(bool on);
 
 private:
+    const Spotlight::Place m_place;
     Combo *m_source;
     Text *m_about;
     Link *m_more;
