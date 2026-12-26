@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QElapsedTimer>
 #include <QScrollArea>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -12,6 +13,46 @@ public:
 
 private:
     double m_rest = 0;
+};
+
+// Moves something evenly along one axis. The wheel sends it to a goal. Two fingers on a touchpad take it along, and when they are
+// lifted it runs out.
+class Glide : public QAbstractAnimation
+{
+public:
+    explicit Glide(QObject *parent) : QAbstractAnimation(parent) { m_clock.start(); }
+    int duration() const override { return -1; }
+
+    bool isRunning() const { return state() == Running; }
+    // Runs out so fast that a click only means to stop it
+    bool isFast() const { return isRunning() && m_kind == RunOut && qAbs(m_goal - m_at) > 20; }
+
+    void wheel(const QWheelEvent *e, int notch);
+    void send(double goal) { begin(Wheel, within(goal)); } // as fast as a turn of the wheel
+    double goal() const { return isRunning() && m_kind == Wheel ? m_goal : rest(now()); }
+
+protected:
+    virtual double value() const = 0; // where it is while nothing moves, from 0 to most()
+    virtual double most() const = 0;
+    virtual void take(double at) = 0;
+    virtual double rest(double at) const { return at; } // the nearest place where it may stay
+    void updateCurrentTime(int time) override;
+
+private:
+    enum Kind { Wheel, Fingers, RunOut };
+    struct Report { double time, at; };
+    double now() const { return isRunning() ? m_at : value(); }
+    double within(double at) const { return qBound(0.0, at, most()); }
+    void begin(Kind kind, double goal);
+    double fingers(double time) const;
+    double speed(double time) const;
+
+    QElapsedTimer m_clock;
+    QList<Report> m_track;
+    double m_ahead = 0; // of m_clock compared with the clock of the reports
+    Kind m_kind = Wheel;
+    double m_at = 0, m_from = 0, m_goal = 0;
+    int m_since = 0;
 };
 
 // The scroll bar of Windows 10 apps. It lies over the right edge of an area: a thin line while the mouse moves there, and a full
@@ -49,7 +90,7 @@ protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
-    friend class Glide;
+    friend class BarGlide;
     friend class Shield;
     enum Part { None, Up, Down, PageUp, PageDown, Thumb };
     QRect thumb() const;
@@ -64,7 +105,7 @@ private:
     const Style m_style;
     QRect m_area;
     int m_total = 0, m_value = 0, m_grab = 0, m_notch = 60;
-    class Glide *m_glide;
+    Glide *m_glide;
     QWidget *m_shield;
     bool m_over = false;
     Part m_part = None, m_down = None;

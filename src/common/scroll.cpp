@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "scroll.h"
 
-#include <QAbstractAnimation>
 #include <QApplication>
-#include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -20,108 +18,98 @@ int Notches::count(const QWheelEvent *e)
     return whole;
 }
 
-// Moves the content evenly. The wheel sends it to a goal. Two fingers on a touchpad take it along, and when they are lifted it runs out.
-class Glide : public QAbstractAnimation
+static constexpr double runOut = 950; // ms. What moves by itself in Windows loses 95 percent of its speed in a second.
+
+void Glide::wheel(const QWheelEvent *e, int notch)
+{
+    const double time = double(e->timestamp());
+    if (e->phase() == Qt::ScrollBegin) {
+        stop();
+    } else if (e->phase() == Qt::ScrollEnd) {
+        const double v = isRunning() && m_kind == Fingers ? speed(time) : 0;
+        if (qAbs(v) > 0.1)
+            begin(RunOut, rest(now() + v * runOut / 3)); // starts as fast as they were
+        else if (rest(now()) != now())
+            begin(Wheel, rest(now()));
+    } else if (e->phase() == Qt::NoScrollPhase && e->source() == Qt::MouseEventNotSynthesized) {
+        const double from = isRunning() && m_kind == Wheel ? m_goal : now();
+        begin(Wheel, within(from - e->angleDelta().y() / 120.0 * notch));
+    } else if (const int by = e->pixelDelta().y()) {
+        const double here = m_clock.nsecsElapsed() / 1e6;
+        if (!isRunning() || m_kind != Fingers) {
+            m_track = {{time - 8, now()}};
+            m_ahead = here - time;
+        }
+        if (m_track.size() > 60)
+            m_track.remove(0, 30);
+        m_track.append({time, within(m_track.last().at - by)});
+        m_ahead = qMin(m_ahead, here - time);
+        begin(Fingers, m_track.last().at);
+    }
+}
+
+void Glide::updateCurrentTime(int time)
+{
+    const double t = time - m_since;
+    bool there;
+    if (m_kind == Fingers) {
+        m_at = fingers(m_clock.nsecsElapsed() / 1e6 - m_ahead - 10);
+        there = t > 100; // until they move again
+    } else {
+        const double left = 1 - qMin(1.0, t / (m_kind == Wheel ? 250 : runOut));
+        m_at = m_goal + (m_from - m_goal) * left * left * left;
+        there = !left || m_at != within(m_at);
+    }
+    take(m_at);
+    if (there)
+        stop();
+}
+
+void Glide::begin(Kind kind, double goal)
+{
+    m_from = now();
+    m_goal = goal;
+    m_kind = kind;
+    m_since = isRunning() ? currentTime() : -10; // the first step comes at once
+    if (!isRunning())
+        start();
+}
+
+// Where the fingers were. The touchpad tells it every few ms, but not just when a picture is drawn.
+double Glide::fingers(double time) const
+{
+    for (qsizetype i = m_track.size() - 1; i > 0; --i) {
+        const Report &a = m_track[i - 1], &b = m_track[i];
+        if (time >= a.time)
+            return b.time > a.time ? a.at + (b.at - a.at) * qMin(1.0, (time - a.time) / (b.time - a.time)) : b.at;
+    }
+    return m_track.first().at;
+}
+
+// How fast they were in the end
+double Glide::speed(double time) const
+{
+    if (m_track.isEmpty() || time - m_track.last().time > 50)
+        return 0; // they had stopped
+    const Report &last = m_track.last();
+    qsizetype i = m_track.size() - 1;
+    while (i > 0 && last.time - m_track[i - 1].time < 80)
+        --i;
+    return last.time > m_track[i].time ? qBound(-8.0, (last.at - m_track[i].at) / (last.time - m_track[i].time), 8.0) : 0;
+}
+
+class BarGlide : public Glide
 {
 public:
-    explicit Glide(OverlayBar *bar) : QAbstractAnimation(bar), m_bar(bar) { m_clock.start(); }
-    int duration() const override { return -1; }
-
-    bool isRunning() const { return state() == Running; }
-    // Runs out so fast that a click only means to stop it
-    bool isFast() const { return isRunning() && m_kind == RunOut && qAbs(m_goal - m_at) > 20; }
-
-    void wheel(const QWheelEvent *e, int notch)
-    {
-        const double time = double(e->timestamp());
-        if (e->phase() == Qt::ScrollBegin) {
-            stop();
-        } else if (e->phase() == Qt::ScrollEnd) {
-            if (const double v = speed(time); m_kind == Fingers && state() == Running && qAbs(v) > 0.1)
-                begin(RunOut, now() + v * runOut / 3); // starts as fast as they were
-        } else if (e->phase() == Qt::NoScrollPhase && e->source() == Qt::MouseEventNotSynthesized) {
-            const double from = state() == Running && m_kind == Wheel ? m_goal : now();
-            begin(Wheel, within(from - e->angleDelta().y() / 120.0 * notch));
-        } else if (const int by = e->pixelDelta().y()) {
-            const double here = m_clock.nsecsElapsed() / 1e6;
-            if (state() != Running || m_kind != Fingers) {
-                m_track = {{time - 8, now()}};
-                m_ahead = here - time;
-            }
-            if (m_track.size() > 60)
-                m_track.remove(0, 30);
-            m_track.append({time, within(m_track.last().at - by)});
-            m_ahead = qMin(m_ahead, here - time);
-            begin(Fingers, m_track.last().at);
-        }
-    }
+    explicit BarGlide(OverlayBar *bar) : Glide(bar), m_bar(bar) {}
 
 protected:
-    void updateCurrentTime(int time) override
-    {
-        const double t = time - m_since;
-        bool there;
-        if (m_kind == Fingers) {
-            m_at = fingers(m_clock.nsecsElapsed() / 1e6 - m_ahead - 10);
-            there = t > 100; // until they move again
-        } else {
-            const double left = 1 - qMin(1.0, t / (m_kind == Wheel ? 250 : runOut));
-            m_at = m_goal + (m_from - m_goal) * left * left * left;
-            there = !left || m_at != within(m_at);
-        }
-        m_bar->take(qRound(m_at));
-        if (there)
-            stop();
-    }
+    double value() const override { return m_bar->value(); }
+    double most() const override { return m_bar->most(); }
+    void take(double at) override { m_bar->take(qRound(at)); }
 
 private:
-    enum Kind { Wheel, Fingers, RunOut };
-    static constexpr double runOut = 950; // ms. What moves by itself in Windows loses 95 percent of its speed in a second.
-
-    double now() const { return state() == Running ? m_at : m_bar->value(); }
-    double within(double at) const { return qBound(0.0, at, double(m_bar->most())); }
-
-    void begin(Kind kind, double goal)
-    {
-        m_from = now();
-        m_goal = goal;
-        m_kind = kind;
-        m_since = state() == Running ? currentTime() : -10; // the first step comes at once
-        if (state() != Running)
-            start();
-    }
-
-    // Where the fingers were. The touchpad tells it every few ms, but not just when a picture is drawn.
-    double fingers(double time) const
-    {
-        for (qsizetype i = m_track.size() - 1; i > 0; --i) {
-            const Report &a = m_track[i - 1], &b = m_track[i];
-            if (time >= a.time)
-                return b.time > a.time ? a.at + (b.at - a.at) * qMin(1.0, (time - a.time) / (b.time - a.time)) : b.at;
-        }
-        return m_track.first().at;
-    }
-
-    // How fast they were in the end
-    double speed(double time) const
-    {
-        if (m_track.isEmpty() || time - m_track.last().time > 50)
-            return 0; // they had stopped
-        const Report &last = m_track.last();
-        qsizetype i = m_track.size() - 1;
-        while (i > 0 && last.time - m_track[i - 1].time < 80)
-            --i;
-        return last.time > m_track[i].time ? qBound(-8.0, (last.at - m_track[i].at) / (last.time - m_track[i].time), 8.0) : 0;
-    }
-
-    struct Report { double time, at; };
     OverlayBar *m_bar;
-    QElapsedTimer m_clock;
-    QList<Report> m_track;
-    double m_ahead = 0; // of m_clock compared with the clock of the reports
-    Kind m_kind = Wheel;
-    double m_at = 0, m_from = 0, m_goal = 0;
-    int m_since = 0;
 };
 
 // Lies over the content while it moves. Otherwise every entry that passes the pointer would be highlighted.
@@ -153,7 +141,7 @@ const OverlayBar::Style OverlayBar::light{16, 0, 2000, Qt::black, QColor(0x7a, 0
 const OverlayBar::Style OverlayBar::dark{16, 0, 2000, Qt::white, QColor(0x85, 0x85, 0x85), QColor(0x1f, 0x1f, 0x1f, 0xe5)};
 const OverlayBar::Style OverlayBar::start{12, 1, 3000, Qt::white, QColor(0xff, 0xff, 0xff, 0x99), QColor(0xff, 0xff, 0xff, 0x19)};
 
-OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style), m_glide(new Glide(this)), m_shield(new Shield(this, in))
+OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style), m_glide(new BarGlide(this)), m_shield(new Shield(this, in))
 {
     setCursor(Qt::ArrowCursor);
     hide();
