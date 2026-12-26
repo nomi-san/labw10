@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QWindow>
 
 int Notches::count(const QWheelEvent *e)
 {
@@ -25,6 +26,10 @@ class Glide : public QAbstractAnimation
 public:
     explicit Glide(OverlayBar *bar) : QAbstractAnimation(bar), m_bar(bar) { m_clock.start(); }
     int duration() const override { return -1; }
+
+    bool isRunning() const { return state() == Running; }
+    // Runs out so fast that a click only means to stop it
+    bool isFast() const { return isRunning() && m_kind == RunOut && qAbs(m_goal - m_at) > 20; }
 
     void wheel(const QWheelEvent *e, int notch)
     {
@@ -119,12 +124,36 @@ private:
     int m_since = 0;
 };
 
+// Lies over the content while it moves. Otherwise every entry that passes the pointer would be highlighted.
+class Shield : public QWidget
+{
+public:
+    Shield(OverlayBar *bar, QWidget *in) : QWidget(in), m_bar(bar)
+    {
+        setAttribute(Qt::WA_NoSystemBackground);
+        setAttribute(Qt::WA_NoMousePropagation);
+        setMouseTracking(true);
+        hide();
+    }
+
+protected:
+    void wheelEvent(QWheelEvent *e) override { m_bar->wheel(e); }
+    void mouseMoveEvent(QMouseEvent *) override
+    {
+        if (!m_bar->m_glide->isRunning())
+            m_bar->uncover();
+    }
+
+private:
+    OverlayBar *m_bar;
+};
+
 // Sizes, colours and times are those of Windows' own style files.
 const OverlayBar::Style OverlayBar::light{16, 0, 2000, Qt::black, QColor(0x7a, 0x7a, 0x7a), QColor(0xe6, 0xe6, 0xe6, 0xe5)};
 const OverlayBar::Style OverlayBar::dark{16, 0, 2000, Qt::white, QColor(0x85, 0x85, 0x85), QColor(0x1f, 0x1f, 0x1f, 0xe5)};
 const OverlayBar::Style OverlayBar::start{12, 1, 3000, Qt::white, QColor(0xff, 0xff, 0xff, 0x99), QColor(0xff, 0xff, 0xff, 0x19)};
 
-OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style), m_glide(new Glide(this))
+OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style), m_glide(new Glide(this)), m_shield(new Shield(this, in))
 {
     setCursor(Qt::ArrowCursor);
     hide();
@@ -141,6 +170,7 @@ OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(s
     later(m_openSoon, 400, [this] { run(m_grow, m_open, 1); });
     later(m_closeSoon, 2000, [this] { run(m_grow, m_open, 0); });
     later(m_hideSoon, m_style.stay, [this] { run(m_fade, m_shown, 0); });
+    later(m_settle, 250, [this] { uncover(); }); // so that nothing flickers between two notches of the wheel
     connect(&m_repeat, &QTimer::timeout, this, &OverlayBar::step);
 }
 
@@ -161,6 +191,8 @@ void OverlayBar::setNumbers(int total, const QRect &area)
     const int w = m_style.size + 2 * m_style.margin;
     setGeometry(area.right() + 1 - w, area.y(), w, area.height());
     setVisible(total > area.height());
+    m_shield->setGeometry(area);
+    m_shield->raise();
     raise();
     setValue(m_value);
     update();
@@ -186,6 +218,13 @@ void OverlayBar::take(int value)
     if (value == m_value)
         return;
     m_value = value;
+    if (m_glide->isRunning()) {
+        if (m_shield->isHidden()) {
+            m_shield->show();
+            emit entered();
+        }
+        m_settle.start();
+    }
     if (parentWidget()->underMouse()) { // also after a turn of the wheel
         m_fade.stop();
         m_shown = 1;
@@ -194,6 +233,21 @@ void OverlayBar::take(int value)
     }
     update();
     emit moved(value);
+}
+
+// The content rests. Qt tells what is below now that the pointer is there, but not where, and lists need to know that.
+void OverlayBar::uncover()
+{
+    m_settle.stop();
+    const bool here = m_shield->underMouse();
+    if (m_shield->isHidden())
+        return;
+    m_shield->hide();
+    if (!here)
+        return;
+    const QPointF at = QCursor::pos();
+    QMouseEvent move(QEvent::MouseMove, window()->mapFromGlobal(at), at, Qt::NoButton, Qt::NoButton, QGuiApplication::keyboardModifiers());
+    QCoreApplication::sendEvent(window()->windowHandle(), &move);
 }
 
 QRect OverlayBar::thumb() const
@@ -254,10 +308,18 @@ bool OverlayBar::eventFilter(QObject *o, QEvent *e)
             m_fade.stop();
             m_grow.stop();
             m_glide->stop();
+            uncover();
             m_shown = m_open = 0;
             m_over = false;
             m_part = m_down = None;
         }
+    }
+    if (e->type() == QEvent::MouseButtonPress && o == window()->windowHandle() && !m_shield->isHidden()
+        && m_shield->rect().contains(m_shield->mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint()) && !underMouse()) {
+        const bool stopsOnly = m_glide->isFast();
+        m_glide->stop();
+        uncover(); // now what lies below can get the click
+        return stopsOnly;
     }
     if (e->type() == QEvent::MouseMove && o->isWidgetType() && !static_cast<QMouseEvent *>(e)->buttons())
         pointerAt(parentWidget()->mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition()).toPoint());
@@ -269,6 +331,7 @@ void OverlayBar::mousePressEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton || m_down != None)
         return;
     const int y = int(e->position().y());
+    m_glide->stop();
     for (QTimer *t : {&m_openSoon, &m_closeSoon, &m_hideSoon})
         t->stop();
     m_fade.stop();
@@ -368,14 +431,7 @@ ThinScroll::ThinScroll(QWidget *content, QWidget *parent, const OverlayBar::Styl
 
     connect(verticalScrollBar(), &QScrollBar::rangeChanged, this, &ThinScroll::refresh);
     connect(verticalScrollBar(), &QScrollBar::valueChanged, m_bar, &OverlayBar::setValue);
-    connect(m_bar, &OverlayBar::moved, this, [this](int value) {
-        verticalScrollBar()->setValue(value);
-        if (!viewport()->underMouse() || QGuiApplication::mouseButtons())
-            return;
-        const QPointF at = QCursor::pos(); // something else is there now
-        QMouseEvent move(QEvent::MouseMove, this->widget()->mapFromGlobal(at), at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(this->widget(), &move);
-    });
+    connect(m_bar, &OverlayBar::moved, verticalScrollBar(), &QScrollBar::setValue);
 }
 
 void ThinScroll::refresh() { m_bar->setNumbers(verticalScrollBar()->maximum() + height(), rect()); }

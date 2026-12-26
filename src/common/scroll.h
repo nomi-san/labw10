@@ -37,7 +37,7 @@ public:
 
 signals:
     void moved(int value);
-    void entered(); // the pointer is no longer over what lies below
+    void entered(); // the pointer is no longer over what lies below, or that began to move
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -50,6 +50,7 @@ protected:
 
 private:
     friend class Glide;
+    friend class Shield;
     enum Part { None, Up, Down, PageUp, PageDown, Thumb };
     QRect thumb() const;
     Part partAt(int y) const;
@@ -57,17 +58,19 @@ private:
     void step();
     int most() const { return qMax(0, m_total - m_area.height()); }
     void take(int value);
+    void uncover();
     void run(QVariantAnimation &a, qreal &value, qreal to);
 
     const Style m_style;
     QRect m_area;
     int m_total = 0, m_value = 0, m_grab = 0, m_notch = 60;
     class Glide *m_glide;
+    QWidget *m_shield;
     bool m_over = false;
     Part m_part = None, m_down = None;
     qreal m_shown = 0, m_open = 0; // 0 to 1
     QVariantAnimation m_fade, m_grow;
-    QTimer m_openSoon, m_closeSoon, m_hideSoon, m_repeat;
+    QTimer m_openSoon, m_closeSoon, m_hideSoon, m_repeat, m_settle;
 };
 
 // A scroll area with this bar
