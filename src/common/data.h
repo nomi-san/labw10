@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QDateTime>
 #include <QFont>
+#include <QPalette>
 #include <QPixmap>
 #include <QString>
 
@@ -21,8 +22,6 @@ QString expanded(const QString &path);
 // ~/.config/labw10/labw10.conf. LABW10_SETTINGS overrides it, for the login screen and for tests.
 QSettings &settings();
 
-// Windows' default blue unless the user picked another accent colour.
-
 // The font named in the settings, which is Selawik unless the user picked another one, with Selawik and Open Sans
 // for the letters it lacks. weight is a QFont::Weight.
 QString fontName();
@@ -31,6 +30,7 @@ QString fontName();
 void setGreyText(bool on);
 QString lockTime(const QDateTime &now); // as on the taskbar, but without AM and PM, like the lock screen of Windows
 QFont uiFont(qreal points = 9, int weight = QFont::Normal);
+QPalette palette(); // for programs: the system colours of Windows 10 in its light theme
 
 // A symbol such as "search" or "chevron-up" in the given colour, sharp at any screen scale.
 QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr = 1);

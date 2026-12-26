@@ -82,8 +82,8 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
 ### Next to another desktop
 
 The login screen of the computer stays. Sign out, choose **labw10** in its list of desktops, and sign in. The other desktop
-keeps its look: labw10 has its own settings for GTK programs, and it takes over the language you chose in Plasma. The fonts
-Selawik and Segoe UI are there for all desktops, so some websites may use them.
+keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you chose in Plasma.
+The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.
 
 ### After updates of Arch
 
@@ -185,7 +185,7 @@ again.
 | `src/settings` | the Settings app |
 | `src/spotlight` | fetches the picture of the day |
 | `src/lock` | the login and lock screen, a small program of its own |
-| `src/style` | the style for Qt 6 programs |
+| `src/style` | the style, colors and icons of Qt 6 programs |
 | `src/common` | what the programs above share, such as the settings file, screens and colors |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |
 | `labwc` | build script, small patches, theme and key bindings for labwc |

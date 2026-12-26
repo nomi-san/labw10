@@ -37,6 +37,42 @@ QString fontName()
 static bool greyText = false;
 void setGreyText(bool on) { greyText = on; }
 
+QPalette palette()
+{
+    QPalette p;
+    const QColor face(0xf0, 0xf0, 0xf0), grey(0x6d, 0x6d, 0x6d);
+    const QColor accent = Labw10::accent();
+    p.setColor(QPalette::WindowText, Qt::black);
+    p.setColor(QPalette::Text, Qt::black);
+    p.setColor(QPalette::ButtonText, Qt::black);
+    p.setColor(QPalette::BrightText, Qt::white);
+    p.setColor(QPalette::Window, face);
+    p.setColor(QPalette::Button, face);
+    p.setColor(QPalette::Base, Qt::white);
+    p.setColor(QPalette::AlternateBase, QColor(0xf5, 0xf5, 0xf5));
+    p.setColor(QPalette::Light, Qt::white);
+    p.setColor(QPalette::Midlight, QColor(0xe3, 0xe3, 0xe3));
+    p.setColor(QPalette::Mid, QColor(0xa0, 0xa0, 0xa0));
+    p.setColor(QPalette::Dark, QColor(0xa0, 0xa0, 0xa0));
+    p.setColor(QPalette::Shadow, QColor(0x69, 0x69, 0x69));
+    p.setColor(QPalette::Highlight, accent);
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    p.setColor(QPalette::Accent, accent);
+    p.setColor(QPalette::Link, QColor(0x00, 0x66, 0xcc));
+    p.setColor(QPalette::LinkVisited, QColor(0x80, 0x00, 0x80));
+    p.setColor(QPalette::ToolTipBase, Qt::white);
+    p.setColor(QPalette::ToolTipText, QColor(0x57, 0x57, 0x57));
+    p.setColor(QPalette::PlaceholderText, grey);
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::HighlightedText})
+        p.setColor(QPalette::Disabled, role, grey);
+    p.setColor(QPalette::Disabled, QPalette::Base, face);
+    p.setColor(QPalette::Disabled, QPalette::Highlight, QColor(0xcc, 0xcc, 0xcc));
+    // a selection in a window without focus stays visible but turns grey
+    p.setColor(QPalette::Inactive, QPalette::Highlight, face);
+    p.setColor(QPalette::Inactive, QPalette::HighlightedText, Qt::black);
+    return p;
+}
+
 QFont uiFont(qreal points, int weight)
 {
     // The light and semilight weights of Selawik and Segoe UI are separate families
@@ -48,8 +84,8 @@ QFont uiFont(qreal points, int weight)
             families << name;
     }
     families.removeDuplicates();
-    QFont f;
-    f.setFamilies(families << QStringLiteral("Open Sans") << QStringLiteral("Noto Sans"));
+    // not a plain QFont: that asks for the font of the program, which our platform theme takes from here
+    QFont f(families << QStringLiteral("Open Sans") << QStringLiteral("Noto Sans"));
     f.setPointSizeF(points);
     if (greyText)
         f.setStyleStrategy(QFont::NoSubpixelAntialias);
