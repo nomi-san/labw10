@@ -1,0 +1,173 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 21:48:49 +0700
+Subject: [PATCH] ssd: let windows draw their own border
+
+---
+ docs/labwc-config.5.scd | 5 +++++
+ include/view.h          | 2 ++
+ include/window-rules.h  | 1 +
+ src/config/rcxml.c      | 2 ++
+ src/ssd/ssd-border.c    | 9 +++++----
+ src/ssd/ssd-extents.c   | 6 ++++--
+ src/ssd/ssd.c           | 2 +-
+ src/view.c              | 8 ++++++++
+ src/window-rules.c      | 3 +++
+ 9 files changed, 31 insertions(+), 7 deletions(-)
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index debdfdd..5fe2ae9 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -1537,6 +1537,11 @@ situation.
+ 	*dialog* gives a window a titlebar with a close button only. By default
+ 	this is done for windows that belong to another one.
+ 
++*<windowRules><windowRule ownBorder="">* [yes|no|default]
++	*ownBorder* is for windows that draw a border of their own. If such a
++	window has the decorations "border", it only gets the shadow and
++	cannot be resized at its edges.
++
+ *<windowRules><windowRule fixedPosition="">* [yes|no|default]
+ 	*fixedPosition* disallows interactive move/resize and prevents
+ 	re-positioning in response to changes in reserved output space, which
+diff --git a/include/view.h b/include/view.h
+index 71cbcb8..caaba04 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -628,6 +628,8 @@ struct view_size_hints view_get_size_hints(struct view *view);
+ bool view_has_fixed_size(struct view *view);
+ /* returns true if view belongs to another one, or if a window rule says so */
+ bool view_is_dialog(struct view *view);
++/* returns true if view is without a titlebar and draws its border itself */
++bool view_has_own_border(struct view *view);
+ void view_adjust_size(struct view *view, int *w, int *h);
+ 
+ void view_evacuate_region(struct view *view);
+diff --git a/include/window-rules.h b/include/window-rules.h
+index cdc11fc..9bded9c 100644
+--- a/include/window-rules.h
++++ b/include/window-rules.h
+@@ -42,6 +42,7 @@ struct window_rule {
+ 	enum property icon_prefer_client;
+ 	enum property allow_always_on_top;
+ 	enum property dialog;
++	enum property own_border;
+ 
+ 	struct wl_list link; /* struct rcxml.window_rules */
+ };
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index 8ad79f8..d5f3c3a 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -342,6 +342,8 @@ fill_window_rule(xmlNode *node)
+ 			set_property(content, &window_rule->allow_always_on_top);
+ 		} else if (!strcasecmp(key, "dialog")) {
+ 			set_property(content, &window_rule->dialog);
++		} else if (!strcasecmp(key, "ownBorder")) {
++			set_property(content, &window_rule->own_border);
+ 		}
+ 	}
+ 
+diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
+index c2c99f8..fbcc27a 100644
+--- a/src/ssd/ssd-border.c
++++ b/src/ssd/ssd-border.c
+@@ -55,7 +55,7 @@ ssd_border_create(struct ssd *ssd)
+ 			-(ssd->titlebar.height + theme->border_width));
+ 	}
+ 
+-	if (view->maximized == VIEW_AXIS_BOTH) {
++	if (view->maximized == VIEW_AXIS_BOTH || view_has_own_border(view)) {
+ 		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
+ 	}
+ 
+@@ -75,14 +75,15 @@ ssd_border_update(struct ssd *ssd)
+ 	assert(ssd->border.tree);
+ 
+ 	struct view *view = ssd->view;
+-	if (view->maximized == VIEW_AXIS_BOTH
+-			&& ssd->border.tree->node.enabled) {
++	bool hidden = view->maximized == VIEW_AXIS_BOTH
++		|| view_has_own_border(view);
++	if (hidden && ssd->border.tree->node.enabled) {
+ 		/* Disable borders on maximize */
+ 		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
+ 		ssd->margin = ssd_thickness(ssd->view);
+ 	}
+ 
+-	if (view->maximized == VIEW_AXIS_BOTH) {
++	if (hidden) {
+ 		return;
+ 	} else if (!ssd->border.tree->node.enabled) {
+ 		/* And re-enabled them when unmaximized */
+diff --git a/src/ssd/ssd-extents.c b/src/ssd/ssd-extents.c
+index 3840b10..5348e23 100644
+--- a/src/ssd/ssd-extents.c
++++ b/src/ssd/ssd-extents.c
+@@ -20,7 +20,8 @@ ssd_extents_create(struct ssd *ssd)
+ 
+ 	ssd->extents.tree = lab_wlr_scene_tree_create(ssd->tree);
+ 	struct wlr_scene_tree *parent = ssd->extents.tree;
+-	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH) {
++	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH
++			|| view_has_own_border(view)) {
+ 		wlr_scene_node_set_enabled(&parent->node, false);
+ 	}
+ 	wlr_scene_node_set_position(&parent->node,
+@@ -88,7 +89,8 @@ void
+ ssd_extents_update(struct ssd *ssd)
+ {
+ 	struct view *view = ssd->view;
+-	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH) {
++	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH
++			|| view_has_own_border(view)) {
+ 		wlr_scene_node_set_enabled(&ssd->extents.tree->node, false);
+ 		return;
+ 	}
+diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
+index 8e1d054..6bb6d60 100644
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -43,7 +43,7 @@ ssd_thickness(struct view *view)
+ 	 * in border-only deco mode as view->ssd would only be set
+ 	 * after ssd_create() returns.
+ 	 */
+-	if (!view->ssd_mode || view->fullscreen) {
++	if (!view->ssd_mode || view->fullscreen || view_has_own_border(view)) {
+ 		return (struct border){ 0 };
+ 	}
+ 
+diff --git a/src/view.c b/src/view.c
+index 9090e4b..2af711f 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -697,6 +697,14 @@ view_is_dialog(struct view *view)
+ 	}
+ }
+ 
++bool
++view_has_own_border(struct view *view)
++{
++	assert(view);
++	return view->ssd_mode == LAB_SSD_MODE_BORDER
++		&& window_rules_get_property(view, "ownBorder") == LAB_PROP_TRUE;
++}
++
+ static void
+ substitute_nonzero(int *a, int *b)
+ {
+diff --git a/src/window-rules.c b/src/window-rules.c
+index 07d71d1..904a444 100644
+--- a/src/window-rules.c
++++ b/src/window-rules.c
+@@ -117,6 +117,9 @@ window_rules_get_property(struct view *view, const char *property)
+ 			if (rule->dialog && !strcasecmp(property, "dialog")) {
+ 				return rule->dialog;
+ 			}
++			if (rule->own_border && !strcasecmp(property, "ownBorder")) {
++				return rule->own_border;
++			}
+ 		}
+ 	}
+ 	return LAB_PROP_UNSPECIFIED;
