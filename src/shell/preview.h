@@ -7,15 +7,15 @@
 
 class Toplevel;
 
-// Pictures of a program's windows above its taskbar button.
+// Pictures of a program's windows beside its taskbar button: in a row, or in a column if the taskbar is upright.
 class Preview : public QWidget
 {
     Q_OBJECT
 public:
     static Preview *instance();
 
-    // Shows the windows after a short delay, centred over anchor (in screen coordinates).
-    void showFor(const QList<Toplevel *> &windows, QScreen *screen, int anchorX, bool now = false);
+    // Shows the windows after a short delay. Their middle is at that place along the taskbar.
+    void showFor(const QList<Toplevel *> &windows, QScreen *screen, int along, bool now = false);
     void hideSoon();
     void hideNow();
 
@@ -32,10 +32,9 @@ private:
     void layOut();
     int at(const QPoint &pos) const; // the card there, or -1
     void refresh();
-    QRect card(int i) const;
     QRect closeButton(int i) const;
 
-    struct Item { QPointer<Toplevel> window; QImage image; int x = 0, width = 0; };
+    struct Item { QPointer<Toplevel> window; QImage image; QRect card; };
     QList<Item> m_items;
     QPointer<QScreen> m_screen;
     int m_anchor = 0, m_hover = -1;

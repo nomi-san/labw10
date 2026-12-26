@@ -4,6 +4,7 @@
 #include "flyout.h"
 #include "look.h"
 #include "preview.h"
+#include "searchbox.h"
 #include "shell.h"
 #include "tasklist.h"
 #include "toplevels.h"
@@ -11,20 +12,15 @@
 
 #include <QApplication>
 #include <QDateTime>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QFontDatabase>
-#include <QInputMethodEvent>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPropertyAnimation>
 #include <QScreen>
 #include <QSettings>
-#include <QSvgRenderer>
 #include <QWindow>
 
-BarButton::BarButton(int width, QWidget *parent) : QWidget(parent) { setFixedSize(width, Look::barHeight); }
+BarButton::BarButton(int along, QWidget *parent) : QWidget(parent) { setFixedSize(Look::dock.size(along)); }
 
 void BarButton::paintEvent(QPaintEvent *)
 {
@@ -47,7 +43,7 @@ bool BarButton::event(QEvent *e)
 void BarButton::mousePressEvent(QMouseEvent *e)
 {
     if (e->button() == Qt::RightButton)
-        Q_EMIT menuRequested(mapTo(window(), e->position().toPoint()).x());
+        Q_EMIT menuRequested(Look::dock.along(mapTo(window(), e->position().toPoint())));
     else if (e->button() == Qt::LeftButton)
         m_down = true;
     update();
@@ -65,14 +61,14 @@ namespace {
 class StartButton : public BarButton
 {
 public:
-    explicit StartButton(QWidget *parent) : BarButton(Look::startWidth, parent) {}
+    explicit StartButton(QWidget *parent) : BarButton(Look::dock.start, parent) {}
 
 protected:
     void paintContent(QPainter &p) override
     {
         // labw10's own symbol: a flask from the laboratory, 16 px large. On hover it takes the accent colour.
         const QColor c = m_hover || m_checked ? Labw10::accent().lighter(130) : QColor(Qt::white);
-        p.translate(16, 12);
+        p.translate((width() - 16) / 2, (height() - 16) / 2);
         p.fillRect(QRect(4, 0, 8, 2), c);
         p.setRenderHint(QPainter::Antialiasing);
         QPainterPath glass({6, 2});
@@ -90,178 +86,33 @@ protected:
     }
 };
 
-class SearchBox : public QWidget
-{
-    // The "search highlights" picture, if there is one. taskbar/searchPicture can name another SVG file or be off.
-    QSvgRenderer &picture()
-    {
-        const QString want = Labw10::settings().value(QStringLiteral("taskbar/searchPicture"), Labw10::dataPath(QStringLiteral("search-highlight.svg"))).toString();
-        if (want != m_file) {
-            m_file = want;
-            m_picture.load(QFile::exists(want) ? want : QString());
-        }
-        return m_picture;
-    }
-    QString m_file;
-    QSvgRenderer m_picture;
-
-public:
-    explicit SearchBox(QWidget *parent) : QWidget(parent)
-    {
-        setFixedSize(Look::searchWidth, Look::barHeight);
-        setCursor(Qt::IBeamCursor);
-        setFocusPolicy(Qt::ClickFocus);
-        setAttribute(Qt::WA_InputMethodEnabled);
-        connect(Shell::instance(), &Shell::searchTextChanged, this, qOverload<>(&QWidget::update));
-        // The panel that opens gives the pointer its normal shape again.
-        connect(qApp, &QGuiApplication::focusWindowChanged, this, [this] {
-            if (underMouse()) {
-                unsetCursor();
-                setCursor(Qt::IBeamCursor);
-            }
-        });
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        const QString typed = Shell::instance()->searchText();
-        const bool open = isOpen();
-        p.fillRect(rect(), Look::searchBox);
-        for (const QRect &line : {QRect(0, 0, width(), 1), QRect(0, height() - 1, width(), 1), QRect(0, 0, 1, height()), QRect(width() - 1, 0, 1, height())})
-            p.fillRect(line, open ? Labw10::accent() : Look::searchLine);
-        // today's picture at the right end, until something is typed
-        if (!open && typed.isEmpty() && picture().isValid()) {
-            p.setClipRect(1, 1, width() - 2, height() - 2);
-            picture().render(&p, QRectF(width() - 80, 0, 80, 40));
-            p.setClipping(false);
-        }
-        p.drawPixmap(12, 12, Labw10::symbol(QStringLiteral("search"), 16, Qt::black, devicePixelRatioF()));
-        p.setFont(textFont());
-        p.setPen(Look::searchText);
-        const QRect area(textLeft, 0, width() - 52, height() + 1);
-        if (typed.isEmpty()) {
-            Look::text(p, area, Qt::AlignLeft, tr("Type here to search"));
-            if (open)
-                p.fillRect(textLeft, 11, 1, 18, Look::searchText);
-            return;
-        }
-        // The text itself is in the search panel, which usually has the keyboard. A long one moves so that the caret stays visible.
-        const QLineEdit *in = Shell::instance()->searchInput();
-        const int caret = xOf(in->cursorPosition());
-        m_shift = qBound(qMax(0, caret - area.width() + 1), m_shift, qMin(caret, qMax(0, xOf(int(typed.size())) - area.width() + 1)));
-        const QRect line = area.adjusted(-m_shift, 0, 0, 0);
-        p.setClipRect(area);
-        Look::text(p, line, Qt::AlignLeft, typed);
-        if (in->hasSelectedText()) {
-            const int from = xOf(in->selectionStart()), to = xOf(in->selectionEnd());
-            const QRect marked = QRect(line.x() + from, 10, to - from, 20) & area;
-            p.fillRect(marked, Look::selection);
-            p.setClipRect(marked);
-            p.setPen(Qt::white);
-            Look::text(p, line, Qt::AlignLeft, typed);
-        } else if (open) {
-            p.fillRect(line.x() + caret, 11, 1, 18, Look::searchText);
-        }
-    }
-
-    void mousePressEvent(QMouseEvent *e) override
-    {
-        if (e->button() != Qt::LeftButton) {
-            e->ignore();
-        } else if (!isOpen()) {
-            Shell::instance()->toggle(Shell::Search, screen());
-        } else if (m_doubleClick.isValid() && !m_doubleClick.hasExpired(QApplication::doubleClickInterval())) { // the third click
-            Shell::instance()->searchInput()->selectAll();
-        } else {
-            QLineEdit *in = Shell::instance()->searchInput();
-            const int at = indexAt(e->position().x());
-            m_anchor = !(e->modifiers() & Qt::ShiftModifier) ? at : !in->hasSelectedText() ? in->cursorPosition()
-                     : in->cursorPosition() == in->selectionStart() ? in->selectionEnd() : in->selectionStart();
-            in->setSelection(m_anchor, at - m_anchor);
-        }
-    }
-    void mouseMoveEvent(QMouseEvent *e) override
-    {
-        if (m_anchor >= 0 && isOpen())
-            Shell::instance()->searchInput()->setSelection(m_anchor, indexAt(e->position().x()) - m_anchor);
-    }
-    void mouseReleaseEvent(QMouseEvent *) override { m_anchor = -1; }
-    void mouseDoubleClickEvent(QMouseEvent *e) override // selects the word
-    {
-        if (e->button() != Qt::LeftButton || !isOpen())
-            return;
-        const QString t = Shell::instance()->searchText();
-        int from = indexAt(e->position().x()), to = from;
-        while (from > 0 && !t[from - 1].isSpace())
-            --from;
-        while (to < t.size() && !t[to].isSpace())
-            ++to;
-        Shell::instance()->searchInput()->setSelection(from, to - from);
-        m_doubleClick.start();
-    }
-
-    // A click here gives the keyboard to the taskbar. What is typed still belongs to the search panel.
-    void keyPressEvent(QKeyEvent *e) override
-    {
-        if (isOpen())
-            QCoreApplication::sendEvent(Shell::instance()->searchInput(), e);
-        else
-            e->ignore();
-    }
-    void inputMethodEvent(QInputMethodEvent *e) override
-    {
-        if (isOpen())
-            QCoreApplication::sendEvent(Shell::instance()->searchInput(), e);
-    }
-    QVariant inputMethodQuery(Qt::InputMethodQuery q) const override
-    {
-        return isOpen() ? Shell::instance()->searchInput()->inputMethodQuery(q) : QWidget::inputMethodQuery(q);
-    }
-
-private:
-    static constexpr int textLeft = 40;
-    bool isOpen() const { return Shell::instance()->isOpen(Shell::Search, screen()); }
-    static QFont textFont()
-    {
-        QFont f = Labw10::uiFont();
-        f.setPixelSize(15);
-        f.setStyleStrategy(QFont::PreferDefault); // the only text here that Windows smooths with colour
-        return f;
-    }
-    int xOf(int index) const { return QFontMetrics(textFont()).horizontalAdvance(Shell::instance()->searchText().left(index)); }
-    int indexAt(double x) const
-    {
-        int i = 0;
-        for (const int n = int(Shell::instance()->searchText().size()); i < n && (xOf(i) + xOf(i + 1)) / 2.0 < x - textLeft + m_shift; ++i) { }
-        return i;
-    }
-
-    int m_shift = 0, m_anchor = -1;
-    QElapsedTimer m_doubleClick;
-};
-
-// Takes the place of the search box on the other screens
+// Takes the place of the search box if the user wants that, on the other screens, and in an upright taskbar
 class SearchIcon : public BarButton
 {
 public:
-    explicit SearchIcon(QWidget *parent) : BarButton(Look::startWidth, parent) {}
+    explicit SearchIcon(QWidget *parent) : BarButton(Look::dock.start, parent) {}
 
 protected:
     void paintContent(QPainter &p) override
     {
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::FlatCap));
-        p.drawEllipse(QPointF(26, 18), 8, 8);
-        p.drawLine(QPointF(20.5, 23.5), QPointF(13.7, 30.3));
+        if (Look::dock.small) {
+            p.translate((width() - 16) / 2, (height() - 16) / 2);
+            p.drawEllipse(QPointF(9.5, 6.5), 5.5, 5.5);
+            p.drawLine(QPointF(5.6, 10.4), QPointF(0.6, 15.4));
+        } else {
+            p.translate((width() - 48) / 2, (height() - 40) / 2);
+            p.drawEllipse(QPointF(26, 18), 8, 8);
+            p.drawLine(QPointF(20.5, 23.5), QPointF(13.7, 30.3));
+        }
     }
 };
 
 class Clock : public BarButton
 {
 public:
-    explicit Clock(QWidget *parent) : BarButton(Look::clockWidth, parent)
+    explicit Clock(QWidget *parent) : BarButton(Look::dock.clock, parent)
     {
         connect(&m_timer, &QTimer::timeout, this, [this] { update(); schedule(); });
         m_timer.setSingleShot(true);
@@ -275,9 +126,14 @@ protected:
         p.setFont(Labw10::uiFont());
         p.setPen(Qt::white);
         const int down = devicePixelRatioF() > 1; // measured at 100% and 150%
-        const auto fmt = [](const char *key, const char *fallback) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(fallback)).toString(); };
-        Look::text(p, QRect(0, 2 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/time", "h:mm AP")), Look::Ink::Taskbar);
-        Look::text(p, QRect(0, 20 + down, width(), 16), Qt::AlignHCenter, now.toString(fmt("clock/date", "M/d/yy")), Look::Ink::Taskbar);
+        const auto line = [&](int y, const char *key, const char *fallback) {
+            const QString format = Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(fallback)).toString();
+            Look::text(p, QRect(0, y + down, width(), 16), Qt::AlignHCenter, now.toString(format), Look::Ink::Taskbar);
+        };
+        const bool upright = Look::dock.upright();
+        line(upright ? 12 : Look::dock.small ? 6 : 2, "clock/time", "h:mm AP");
+        if (upright || !Look::dock.small)
+            line(upright ? 29 : 20, "clock/date", "M/d/yy");
     }
     void enterEvent(QEnterEvent *e) override
     {
@@ -293,7 +149,7 @@ private:
 class ActionButton : public BarButton
 {
 public:
-    explicit ActionButton(QWidget *parent) : BarButton(Look::actionWidth, parent)
+    explicit ActionButton(QWidget *parent) : BarButton(Look::dock.action, parent)
     {
         connect(Shell::instance(), &Shell::unreadChanged, this, qOverload<>(&QWidget::update));
     }
@@ -303,51 +159,89 @@ protected:
     {
         const int unread = Shell::instance()->unread();
         const qreal dpr = devicePixelRatioF();
-        p.drawPixmap(12, 12, Look::shellIcon(unread ? QStringLiteral("notify-new") : QStringLiteral("notify-empty"), 16, dpr));
-        if (!unread)
+        const bool upright = Look::dock.upright();
+        const QPoint at = upright ? QPoint((width() - 16) / 2, 8) : QPoint(12, (height() - 16) / 2);
+        p.drawPixmap(at, Look::shellIcon(unread ? QStringLiteral("notify-new") : QStringLiteral("notify-empty"), 16, dpr));
+        if (!unread || (Look::dock.small && !upright)) // no room for the number
             return;
         const QString n = unread > 99 ? QStringLiteral("99+") : QString::number(unread);
-        QFont f = Labw10::uiFont(7.5);
-        p.setFont(f);
-        const int w = qMax(15, p.fontMetrics().horizontalAdvance(n) + 6);
-        const QRect badge(37 - w, 19, w, 15);
+        p.setFont(Labw10::uiFont());
+        const int w = qMax(17, (p.fontMetrics().horizontalAdvance(n) + 6) | 1); // odd, because its middle is in the middle of a pixel
+        const QRect badge(at.x() + 15 - w / 2, at.y() + 7, w, 17);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(Look::bar, 1));
-        p.setBrush(QColor(0x2b, 0x2b, 0x2b));
-        p.drawRoundedRect(QRectF(badge).adjusted(.5, .5, -.5, -.5), 7, 7);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0x33, 0x33, 0x33, 0xa7));
+        p.drawRoundedRect(badge.adjusted(1, 1, -1, -1), 7.5, 7.5);
+        p.setPen(QPen(QColor(0xab, 0xab, 0xab, 0xba), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(badge).adjusted(.5, .5, -.5, -.5), 8, 8);
         p.setPen(Qt::white);
-        Look::text(p, badge.adjusted(0, -1, 0, 0), Qt::AlignHCenter, n, Look::Ink::Taskbar);
+        Look::text(p, QRect(badge.x(), badge.y() - 1, w, 16), Qt::AlignHCenter, n, Look::Ink::Taskbar);
     }
 };
 
-// The thin strip at the far right that shows the desktop
+// The thin strip at the far end that shows the desktop
 class PeekButton : public BarButton
 {
 public:
-    explicit PeekButton(QWidget *parent) : BarButton(Look::peekWidth, parent) { setToolTip(QStringLiteral("Show desktop")); }
+    explicit PeekButton(QWidget *parent) : BarButton(Look::peekLength, parent) { setToolTip(QStringLiteral("Show desktop")); }
 
 protected:
-    void paintContent(QPainter &p) override { p.fillRect(0, 0, 1, height(), QColor(0x70, 0x70, 0x70)); }
+    void paintContent(QPainter &p) override
+    {
+        const QColor line(0x70, 0x70, 0x70);
+        Look::dock.upright() ? p.fillRect(0, 0, width(), 1, line) : p.fillRect(0, 0, 1, height(), line);
+    }
+};
+
+class Strip : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *e) override { QPainter(this).fillRect(e->rect(), Look::bar); }
 };
 
 } // namespace
 
 using W = LayerShellQt::Window;
 
-Taskbar::Taskbar(QScreen *screen, bool main)
-    : m_screen(screen), m_main(main), m_start(new StartButton(this)), m_clock(new Clock(this)), m_action(new ActionButton(this)),
-      m_peek(new PeekButton(this)), m_searchIcon(new SearchIcon(this)), m_search(new SearchBox(this)), m_tasks(new TaskList(this))
+static bool on(const char *key) { return Labw10::settings().value(QLatin1StringView(key), true).toBool(); }
+
+// hidden, icon or box
+static QString searchMode()
 {
-    setAttribute(Qt::WA_OpaquePaintEvent);
+    const QString s = Labw10::settings().value(QStringLiteral("taskbar/search"), QStringLiteral("box")).toString();
+    return s == u"true" ? QStringLiteral("box") : s == u"false" ? QStringLiteral("hidden") : s; // it was only on or off once
+}
+
+static W::Anchors anchors()
+{
+    W::Anchors a = W::Anchors(W::AnchorTop) | W::AnchorBottom | W::AnchorLeft | W::AnchorRight;
+    switch (Look::dock.edge) {
+    case Look::Edge::Left: return a.setFlag(W::AnchorRight, false);
+    case Look::Edge::Top: return a.setFlag(W::AnchorBottom, false);
+    case Look::Edge::Right: return a.setFlag(W::AnchorLeft, false);
+    default: return a.setFlag(W::AnchorTop, false);
+    }
+}
+
+Taskbar::Taskbar(QScreen *screen, bool main)
+    : m_screen(screen), m_main(main), m_strip(new Strip(this)), m_start(new StartButton(m_strip)), m_clock(new Clock(m_strip)),
+      m_action(new ActionButton(m_strip)), m_peek(new PeekButton(m_strip)), m_searchIcon(new SearchIcon(m_strip)),
+      m_search(new SearchBox(Look::dock.size(Look::dock.search), m_strip)), m_tasks(new TaskList(main, m_strip))
+{
+    const Look::Dock &dock = Look::dock;
+    setAttribute(dock.autoHide ? Qt::WA_TranslucentBackground : Qt::WA_OpaquePaintEvent);
     setScreen(screen);
-    resize(screen->size().width(), Look::barHeight);
-    Look::panel(this, QStringLiteral("labw10-taskbar"), W::LayerTop, W::Anchors(W::AnchorBottom | W::AnchorLeft | W::AnchorRight), Look::barHeight);
+    resize(dock.on(screen->geometry()).size());
+    Look::panel(this, QStringLiteral("labw10-taskbar"), W::LayerTop, anchors(), dock.autoHide ? 0 : dock.thick);
     windowHandle()->setScreen(screen);
 
-    m_action->setVisible(main);
     m_peek->setVisible(main);
     if (main) {
-        auto *tray = new TrayArea(this);
+        auto *tray = new TrayArea(m_strip);
         m_tray = tray;
         connect(tray, &TrayArea::resized, this, &Taskbar::place);
     }
@@ -366,59 +260,106 @@ Taskbar::Taskbar(QScreen *screen, bool main)
         m_action->setChecked(shell->isOpen(Shell::NotificationList, m_screen));
         m_searchIcon->setChecked(shell->isOpen(Shell::Search, m_screen));
         m_search->update();
+        if (m_slide && shell->anyOpen(m_screen))
+            slide(true);
     });
     connect(shell, &Shell::settingsChanged, this, &Taskbar::applySettings);
     applySettings();
+
+    if (dock.autoHide) {
+        m_slide = new QPropertyAnimation(m_strip, "pos", this);
+        m_slide->setDuration(200);
+        m_slide->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_slide, &QPropertyAnimation::finished, this, [this] { // only the visible line takes the pointer then
+            windowHandle()->setMask(m_in ? QRegion() : QRegion(rect() & m_strip->geometry()));
+        });
+        m_watch.setInterval(400);
+        connect(&m_watch, &QTimer::timeout, this, [this] { if (!inUse()) slide(false); });
+        m_watch.start();
+    }
     show();
     // Wayland does not tell a panel where it is, but menus are placed relative to it.
-    const auto atBottom = [this, screen] {
-        const QRect g = screen->geometry();
-        setGeometry(g.x(), g.bottom() + 1 - Look::barHeight, g.width(), Look::barHeight);
-    };
-    atBottom();
-    connect(screen, &QScreen::geometryChanged, this, atBottom);
+    const auto takePlace = [this, screen] { setGeometry(Look::dock.on(screen->geometry())); };
+    takePlace();
+    connect(screen, &QScreen::geometryChanged, this, takePlace);
 }
 
 void Taskbar::applySettings()
 {
-    const bool search = Labw10::settings().value(QStringLiteral("taskbar/search"), true).toBool();
-    m_search->setVisible(search && m_main);
-    m_searchIcon->setVisible(search && !m_main);
+    const QString search = searchMode();
+    const bool box = search == u"box" && m_main && !Look::dock.upright();
+    m_search->setVisible(box);
+    m_searchIcon->setVisible(search != u"hidden" && !box);
+    m_clock->setVisible(on("tray/clock"));
+    m_action->setVisible(m_main && on("tray/actionCenter"));
     place();
 }
 
 void Taskbar::paintEvent(QPaintEvent *e)
 {
     QPainter p(this);
-    p.fillRect(e->rect(), Look::bar);
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(e->rect(), m_slide ? QColor(Qt::transparent) : Look::bar);
 }
 
-void Taskbar::resizeEvent(QResizeEvent *) { place(); }
+void Taskbar::resizeEvent(QResizeEvent *)
+{
+    m_strip->resize(size());
+    place();
+}
 
 void Taskbar::place()
 {
-    int left = 0, right = width();
-    m_start->move(0, 0);
-    left += m_start->width();
-    for (QWidget *w : {m_search, static_cast<QWidget *>(m_searchIcon)}) {
+    const Look::Dock &dock = Look::dock;
+    int from = 0, to = dock.along(size());
+    const auto put = [&](QWidget *w, int at) { w->move(dock.upright() ? QPoint(0, at) : QPoint(at, 0)); };
+    for (QWidget *w : {static_cast<QWidget *>(m_start), m_search, static_cast<QWidget *>(m_searchIcon)}) {
         if (w->isHidden())
             continue;
-        w->move(left, 0);
-        left += w->width();
+        put(w, from);
+        from += dock.along(w->size());
     }
     for (QWidget *w : {static_cast<QWidget *>(m_peek), static_cast<QWidget *>(m_action), static_cast<QWidget *>(m_clock), m_tray}) {
         if (!w || w->isHidden())
             continue;
-        right -= w->width();
-        w->move(right, 0);
+        to -= dock.along(w->size());
+        put(w, to);
     }
-    m_tasks->setGeometry(left, 0, qMax(0, right - left), height());
+    put(m_tasks, from);
+    m_tasks->resize(dock.size(qMax(0, to - from)));
+}
+
+// While the taskbar is hidden, a line of two pixels stays.
+void Taskbar::slide(bool in)
+{
+    if (!m_slide || std::exchange(m_in, in) == in)
+        return;
+    const int far = Look::dock.thick - 2;
+    const QPoint out = Look::dock.edge == Look::Edge::Left ? QPoint(-far, 0) : Look::dock.edge == Look::Edge::Top ? QPoint(0, -far)
+                     : Look::dock.edge == Look::Edge::Right ? QPoint(far, 0) : QPoint(0, far);
+    m_slide->stop();
+    m_slide->setStartValue(m_strip->pos());
+    m_slide->setEndValue(in ? QPoint() : out);
+    m_slide->start();
+    if (in) {
+        windowHandle()->setMask({});
+        m_watch.start();
+    } else {
+        m_watch.stop();
+    }
+}
+
+// The taskbar stays as long as the pointer or the keyboard is there, or something that belongs to it is open.
+bool Taskbar::inUse() const
+{
+    return underMouse() || isActiveWindow() || QApplication::activePopupWidget() || Preview::instance()->isVisible() || Shell::instance()->anyOpen(m_screen);
 }
 
 // A click on the taskbar takes the keyboard away from the active window. The taskbar asks for that only now, because
 // labwc would otherwise also give it the keyboard when it appears.
 void Taskbar::enterEvent(QEnterEvent *)
 {
+    slide(true);
     W::get(windowHandle())->setKeyboardInteractivity(W::KeyboardInteractivityOnDemand);
     update(0, 0, 1, 1); // sends the change
 }
@@ -433,54 +374,30 @@ void Taskbar::mousePressEvent(QMouseEvent *e)
 {
     Flyout::dismissAll();
     if (e->button() == Qt::RightButton)
-        contextMenu(int(e->position().x()));
+        contextMenu(Look::dock.along(e->position().toPoint()));
 }
 
-void Taskbar::contextMenu(int x)
+void Taskbar::contextMenu(int along)
 {
     Flyout::dismissAll();
     Preview::instance()->hideNow();
-    QSettings &s = Labw10::settings();
-    QMenu *m = Look::darkMenu(this);
-
-    const auto option = [&](QMenu *menu, const QString &text, bool on, const QString &key, const QVariant &value) {
-        QAction *a = menu->addAction(text, this, [&s, key, value] {
-            s.setValue(key, value);
+    QMenu *m = Look::darkMenu(this), *search = Look::darkMenu(m);
+    search->setAttribute(Qt::WA_DeleteOnClose, false);
+    search->setTitle(tr("Search"));
+    for (const auto &[mode, text] : {std::pair(QStringLiteral("hidden"), tr("Hidden")), std::pair(QStringLiteral("icon"), tr("Show search icon")),
+                                     std::pair(QStringLiteral("box"), tr("Show search box"))}) {
+        QAction *a = search->addAction(text, this, [mode] {
+            Labw10::settings().setValue(QStringLiteral("taskbar/search"), mode);
             Q_EMIT Shell::instance()->settingsChanged();
         });
         a->setCheckable(true);
-        a->setChecked(on);
-    };
-    const bool search = s.value(QStringLiteral("taskbar/search"), true).toBool();
-    option(m, tr("Show search box"), search, QStringLiteral("taskbar/search"), !search);
-    const bool all = s.value(QStringLiteral("tray/showAll"), true).toBool();
-    option(m, tr("Always show all tray icons"), all, QStringLiteral("tray/showAll"), !all);
-    QMenu *mark = Look::darkMenu(m);
-    mark->setAttribute(Qt::WA_DeleteOnClose, false);
-    mark->setTitle(tr("Watermark"));
-    const QString now = s.value(QStringLiteral("watermark"), QStringLiteral("off")).toString();
-    option(mark, tr("Off"), now == u"off", QStringLiteral("watermark"), QStringLiteral("off"));
-    option(mark, tr("Activate Windows"), now == u"windows", QStringLiteral("watermark"), QStringLiteral("windows"));
-    option(mark, tr("Activate Linux"), now == u"linux", QStringLiteral("watermark"), QStringLiteral("linux"));
-    m->addMenu(mark);
-    // Selawik comes with labw10. Segoe UI is there if the user installed it. The settings file can name any other font.
-    QStringList names{QStringLiteral("Selawik")};
-    const QString font = Labw10::fontName();
-    for (const QString &name : {QStringLiteral("Segoe UI"), font})
-        if (!names.contains(name) && QFontDatabase::hasFamily(name))
-            names << name;
-    if (names.size() > 1) {
-        QMenu *fonts = Look::darkMenu(m);
-        fonts->setAttribute(Qt::WA_DeleteOnClose, false);
-        fonts->setTitle(tr("Font"));
-        for (const QString &name : std::as_const(names))
-            option(fonts, name, name == font, QStringLiteral("font"), name);
-        m->addMenu(fonts);
+        a->setChecked(mode == searchMode());
     }
+    m->addMenu(search);
     m->addSeparator();
     m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
     m->addSeparator();
     m->addAction(Labw10::symbol(QStringLiteral("gear"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
-                 [] { Shell::instance()->editSettings(); });
-    Look::popUpAbove(m, this, x);
+                 [] { Shell::instance()->openSettings(QStringLiteral("taskbar")); });
+    Look::popUp(m, this, along);
 }

@@ -28,26 +28,43 @@ void TaskButton::paintEvent(QPaintEvent *)
     else if (m_hover)
         p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x10) : Look::over(Look::bar, 0x20));
 
-    p.drawPixmap((width() - Look::taskIcon) / 2, (Look::barHeight - Look::taskIcon) / 2, Look::pixmap(icon(), Look::taskIcon, devicePixelRatioF()));
+    const Look::Dock &dock = Look::dock;
+    p.drawPixmap((width() - dock.icon) / 2, (height() - dock.icon) / 2, Look::pixmap(icon(), dock.icon, devicePixelRatioF()));
 
     if (windows.isEmpty())
         return;
-    // The line under a running program: full width when active or hovered, and split when it has several windows.
-    const int full = active || m_hover ? width() : width() - 8, x = (width() - full) / 2, y = Look::barHeight - 2;
-    const auto line = [this](const QColor &c) { return m_hover ? Look::over(c, 0x19) : c; };
-    if (windows.size() > 1) {
-        p.fillRect(x, y, full - 9, 2, line(Look::underline));
-        p.fillRect(x + full - 8, y, 8, 2, line(Look::underlineMore));
+    // The line of a running program is at the edge of the screen. It has the full length when active or hovered, and it is
+    // split when the program has several windows: at its end, or into two lines if the taskbar is upright.
+    const int size = dock.along(this->size()), full = active || m_hover ? size : size - 8, from = (size - full) / 2;
+    const auto line = [&](int at, int length, int away, int thick, const QColor &c) {
+        const QColor color = m_hover ? Look::over(c, 0x19) : c;
+        switch (dock.edge) {
+        case Look::Edge::Left: p.fillRect(away, at, thick, length, color); break;
+        case Look::Edge::Top: p.fillRect(at, away, length, thick, color); break;
+        case Look::Edge::Right: p.fillRect(width() - away - thick, at, thick, length, color); break;
+        default: p.fillRect(at, height() - away - thick, length, thick, color);
+        }
+    };
+    if (windows.size() < 2) {
+        line(from, full, 0, 2, Look::underline);
+    } else if (dock.upright()) {
+        line(from, full, 0, 1, Look::underline);
+        line(from, full, 1, 1, Look::underlineGap);
+        line(from, full, 2, 2, Look::underlineMore);
     } else {
-        p.fillRect(x, y, full, 2, line(Look::underline));
+        line(from, full - 9, 0, 2, Look::underline);
+        line(from + full - 9, 1, 0, 2, Look::underlineGap);
+        line(from + full - 8, 8, 0, 2, Look::underlineMore);
     }
 }
+
+int TaskButton::middle() const { return Look::dock.along(mapTo(window(), QPoint(width() / 2, height() / 2))); }
 
 void TaskButton::enterEvent(QEnterEvent *)
 {
     m_hover = true;
     update();
-    Preview::instance()->showFor(windows, screen(), mapTo(window(), QPoint(width() / 2, 0)).x());
+    Preview::instance()->showFor(windows, screen(), middle());
 }
 
 void TaskButton::leaveEvent(QEvent *)
@@ -94,7 +111,7 @@ void TaskButton::click()
         else
             t->activate();
     } else { // several windows: let the user pick one
-        Preview::instance()->showFor(windows, screen(), mapTo(window(), QPoint(width() / 2, 0)).x(), true);
+        Preview::instance()->showFor(windows, screen(), middle(), true);
     }
 }
 
@@ -121,12 +138,12 @@ void TaskButton::jumpList()
         m->addAction(Labw10::symbol(QStringLiteral("cancel"), 16, Qt::white, devicePixelRatioF()),
                      open.size() > 1 ? tr("Close all windows") : tr("Close window"), this, [open] { for (const auto &t : open) if (t) t->close(); });
     }
-    Look::popUpAbove(m, this, mapTo(window(), QPoint(width() / 2, 0)).x() - m->sizeHint().width() / 2);
+    Look::popUp(m, this, middle(), true);
 }
 
 // -------------------------------------------------------------------------------------------------
 
-TaskList::TaskList(QWidget *parent) : QWidget(parent)
+TaskList::TaskList(bool main, QWidget *parent) : QWidget(parent), m_main(main)
 {
     auto *t = Toplevels::instance();
     connect(t, &Toplevels::added, this, &TaskList::rebuild);
@@ -155,13 +172,19 @@ void TaskList::setPinned(const QString &id, bool on)
 
 void TaskList::rebuild()
 {
+    // With several screens, the taskbars show everything, or only the windows of their screen. The main one may still show all.
+    const QString which = Labw10::settings().value(QStringLiteral("taskbar/buttons"), QStringLiteral("all")).toString();
+    const bool everything = which == u"all" || (which == u"mainAndOpen" && m_main);
     // One button per program: the pinned ones first, then the others in the order they were opened.
     struct Want { QString key; bool pinned; QList<Toplevel *> windows; };
     QList<Want> want;
-    for (const QString &id : pinned())
-        if (const App *a = Apps::instance()->byId(id))
-            want.append({a->id, true, {}});
+    if (everything || m_main)
+        for (const QString &id : pinned())
+            if (const App *a = Apps::instance()->byId(id))
+                want.append({a->id, true, {}});
     for (Toplevel *t : Toplevels::instance()->windows()) {
+        if (!everything && !t->isOn(screen(), m_main))
+            continue;
         const App *a = Apps::instance()->byAppId(t->appId);
         const QString key = a ? a->id : t->appId.isEmpty() ? t->title : t->appId;
         auto it = std::find_if(want.begin(), want.end(), [&](const Want &w) { return w.key.compare(key, Qt::CaseInsensitive) == 0; });
@@ -197,10 +220,11 @@ void TaskList::place()
     if (m_buttons.isEmpty())
         return;
     // squeeze the buttons when they would not fit
-    const int step = qBound(28, width() / int(m_buttons.size()), Look::taskWidth + Look::taskGap);
-    int x = 3;
+    const Look::Dock &dock = Look::dock;
+    const int step = qBound(dock.icon + 4, dock.along(size()) / int(m_buttons.size()), dock.task + Look::taskGap);
+    int at = 3;
     for (TaskButton *b : std::as_const(m_buttons)) {
-        b->setGeometry(x, 0, step - Look::taskGap, Look::barHeight);
-        x += step;
+        b->setGeometry(QRect(dock.upright() ? QPoint(0, at) : QPoint(at, 0), dock.size(step - Look::taskGap)));
+        at += step;
     }
 }

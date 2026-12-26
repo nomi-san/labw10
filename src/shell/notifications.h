@@ -55,7 +55,7 @@ private:
     uint m_next = 1;
 };
 
-// The messages that slide in above the clock
+// The messages that appear beside the clock
 class Toasts : public QWidget
 {
     Q_OBJECT

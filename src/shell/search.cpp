@@ -4,6 +4,7 @@
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"
+#include "searchbox.h"
 #include "shell.h"
 #include "start.h"
 #include "tasklist.h"
@@ -12,11 +13,13 @@
 #include <QLineEdit>
 #include <QPainter>
 
-static constexpr int leftWidth = 300, headerHeight = 34, bestHeight = 58, rowHeight = 36;
+static constexpr int fullWidth = 640, fullHeight = 520, boxHeight = 40, leftWidth = 300, headerHeight = 34, bestHeight = 58, rowHeight = 36;
 
-SearchPanel::SearchPanel() : m_input(new QLineEdit(this))
+SearchPanel::SearchPanel() : m_input(new QLineEdit(this)), m_box(new SearchBox({fullWidth, boxHeight}, this))
 {
     setMouseTracking(true);
+    m_box->setFocusPolicy(Qt::NoFocus);
+    m_box->hide();
     m_input->setGeometry(0, 0, 1, 1); // only there to receive the keyboard
     m_input->setFrame(false);
     m_input->setStyleSheet(QStringLiteral("background: transparent; color: transparent"));
@@ -36,8 +39,14 @@ SearchPanel::SearchPanel() : m_input(new QLineEdit(this))
     refresh();
 }
 
-void SearchPanel::reset(const QString &text)
+QSize SearchPanel::sizeHint() const { return {fullWidth, fullHeight + (m_box->isHidden() ? 0 : boxHeight)}; }
+int SearchPanel::top() const { return m_box->isHidden() || Look::dock.edge == Look::Edge::Bottom ? 0 : boxHeight; }
+
+void SearchPanel::reset(const QString &text, bool ownBox)
 {
+    m_box->setVisible(ownBox);
+    m_box->move(0, top() ? 0 : fullHeight);
+    updateGeometry();
     m_input->setText(text);
     m_input->setFocus();
     refresh();
@@ -74,12 +83,12 @@ QRect SearchPanel::resultRect(int i) const
 {
     const bool searching = !m_input->text().trimmed().isEmpty();
     if (!searching)
-        return {0, headerHeight + i * rowHeight + 8, leftWidth, rowHeight};
-    return i == 0 ? QRect(0, headerHeight + 8, leftWidth, bestHeight)
-                  : QRect(0, headerHeight * 2 + bestHeight + 12 + (i - 1) * rowHeight, leftWidth, rowHeight);
+        return {0, top() + headerHeight + i * rowHeight + 8, leftWidth, rowHeight};
+    return i == 0 ? QRect(0, top() + headerHeight + 8, leftWidth, bestHeight)
+                  : QRect(0, top() + headerHeight * 2 + bestHeight + 12 + (i - 1) * rowHeight, leftWidth, rowHeight);
 }
 
-QRect SearchPanel::entryRect(int i) const { return {leftWidth, 206 + i * rowHeight, width() - leftWidth, rowHeight}; }
+QRect SearchPanel::entryRect(int i) const { return {leftWidth, top() + 206 + i * rowHeight, width() - leftWidth, rowHeight}; }
 
 int SearchPanel::at(const QPoint &p) const
 {
@@ -100,10 +109,11 @@ void SearchPanel::paintEvent(QPaintEvent *)
     p.fillRect(leftWidth, 0, width() - leftWidth, height(), QColor(0x2b, 0x2b, 0x2b));
     const QFont normal = Labw10::uiFont(), bold = Labw10::uiFont(9, QFont::DemiBold);
     const bool searching = !m_input->text().trimmed().isEmpty();
+    const int top = this->top();
 
     p.setPen(Qt::white);
     p.setFont(bold);
-    const auto heading = [&](int y, const QString &t) { Look::text(p, QRect(16, y, leftWidth - 16, headerHeight), Qt::AlignLeft, t); };
+    const auto heading = [&](int y, const QString &t) { Look::text(p, QRect(16, top + y, leftWidth - 16, headerHeight), Qt::AlignLeft, t); };
     if (m_results.isEmpty()) {
         heading(8, searching ? tr("No apps found") : tr("Type to search for apps"));
         return;
@@ -115,7 +125,7 @@ void SearchPanel::paintEvent(QPaintEvent *)
     for (int i = 0; i < m_results.size(); ++i) {
         const App *a = m_results[i];
         const QRect r = resultRect(i);
-        if (r.bottom() > height())
+        if (r.bottom() > top + fullHeight)
             break;
         if (i == m_selected || i == m_hover)
             p.fillRect(r, Look::over(Look::searchPanel, i == m_selected ? 0x30 : 0x1c));
@@ -137,15 +147,15 @@ void SearchPanel::paintEvent(QPaintEvent *)
     if (!a)
         return;
     const QRect right(leftWidth, 0, width() - leftWidth, 190);
-    p.drawPixmap(right.center().x() - 32, 34, Look::pixmap(Look::appIcon(a->icon), 64, dpr));
+    p.drawPixmap(right.center().x() - 32, top + 34, Look::pixmap(Look::appIcon(a->icon), 64, dpr));
     p.setPen(Qt::white);
     p.setFont(Labw10::uiFont(13));
-    Look::text(p, QRect(right.x() + 16, 108, right.width() - 32, 21), Qt::AlignHCenter, p.fontMetrics().elidedText(a->name, Qt::ElideRight, right.width() - 32));
+    Look::text(p, QRect(right.x() + 16, top + 108, right.width() - 32, 21), Qt::AlignHCenter, p.fontMetrics().elidedText(a->name, Qt::ElideRight, right.width() - 32));
     p.setFont(normal);
     p.setPen(Look::dim);
-    Look::text(p, QRect(right.x() + 16, 136, right.width() - 32, 15), Qt::AlignHCenter,
+    Look::text(p, QRect(right.x() + 16, top + 136, right.width() - 32, 15), Qt::AlignHCenter,
                p.fontMetrics().elidedText(a->generic.isEmpty() ? tr("App") : a->generic, Qt::ElideRight, right.width() - 32));
-    p.fillRect(leftWidth + 24, 190, right.width() - 48, 1, Look::flyoutLine);
+    p.fillRect(leftWidth + 24, top + 190, right.width() - 48, 1, Look::flyoutLine);
     for (int i = 0; i < m_entries.size(); ++i) {
         const QRect r = entryRect(i);
         if (m_hover == 1000 + i)

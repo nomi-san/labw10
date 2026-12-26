@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QObject>
 #include <QTimer>
+#include <QVariantList>
 
 class Flyout;
 class QScreen;
@@ -21,9 +22,10 @@ public:
     void start();
 
     enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, PopupCount };
-    // anchorX matters only for Overflow, which opens above its arrow.
-    void toggle(Popup popup, QScreen *screen, int anchorX = 0);
+    // "along" matters only for Overflow. It is the place of its arrow on the taskbar.
+    void toggle(Popup popup, QScreen *screen, int along = 0);
     bool isOpen(Popup popup, const QScreen *screen = nullptr) const; // on that screen, or on any
+    bool anyOpen(const QScreen *screen) const;
     // The screen with the main taskbar, where the key bindings open popups and notifications appear.
     QScreen *mainScreen() const { return m_main; }
 
@@ -42,9 +44,11 @@ public Q_SLOTS:
     // Called over D-Bus. Returns false for an unknown command.
     Q_SCRIPTABLE bool Run(const QString &command);
     Q_SCRIPTABLE QString Picture(); // the desktop picture that is shown now
+    Q_SCRIPTABLE QVariantList TrayIcons(int size); // see Tray::list()
 
 Q_SIGNALS:
     Q_SCRIPTABLE void pictureChanged(const QString &file);
+    Q_SCRIPTABLE void trayChanged();
     void settingsChanged();
     void openStateChanged();
     void searchTextChanged(); // or its caret or selection
@@ -56,8 +60,9 @@ private:
     void pickMain();
     void applyLook();
     void createPopups();
+    bool ownSearchBox(const QScreen *screen) const; // whether the search panel has to bring one
 
-    struct Desk { Taskbar *bar; Wallpaper *wallpaper; Watermark *watermark; };
+    struct Desk { Taskbar *bar = nullptr; Wallpaper *wallpaper = nullptr; Watermark *watermark = nullptr; };
     QHash<QScreen *, Desk> m_desks;
     QScreen *m_main = nullptr;
     Flyout *m_popups[PopupCount] = {};

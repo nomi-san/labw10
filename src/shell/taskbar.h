@@ -10,12 +10,12 @@ class BarButton : public QWidget
 {
     Q_OBJECT
 public:
-    BarButton(int width, QWidget *parent);
+    BarButton(int along, QWidget *parent); // its size along the edge of the screen
     void setChecked(bool on) { m_checked = on; update(); }
 
 Q_SIGNALS:
     void clicked();
-    void menuRequested(int x);
+    void menuRequested(int along); // the place on the taskbar
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -31,14 +31,14 @@ protected:
 
 // One screen has the main taskbar. The taskbars of other screens leave out the search box, the tray,
 // the Action Center and the strip that shows the desktop.
+// Look::dock tells where it is and how large. When that changes, the taskbars are made anew.
 class Taskbar : public QWidget
 {
     Q_OBJECT
 public:
     Taskbar(QScreen *screen, bool main);
-    QScreen *barScreen() const { return m_screen; }
     bool isMain() const { return m_main; }
-    void applySettings();
+    bool hasSearchBox() const { return !m_search->isHidden(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -48,11 +48,18 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
 
 private:
-    void contextMenu(int x);
+    void applySettings();
+    void contextMenu(int along);
     void place();
+    void slide(bool in);
+    bool inUse() const;
 
     QPointer<QScreen> m_screen;
     const bool m_main;
+    QWidget *m_strip; // holds everything. It moves out of the window while the taskbar hides itself.
+    class QPropertyAnimation *m_slide = nullptr;
+    QTimer m_watch;
+    bool m_in = true;
     BarButton *m_start, *m_clock, *m_action, *m_peek, *m_searchIcon;
     QWidget *m_search, *m_tray = nullptr;
     class TaskList *m_tasks;

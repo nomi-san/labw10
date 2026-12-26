@@ -46,7 +46,7 @@ Preview::Preview()
     });
 }
 
-void Preview::showFor(const QList<Toplevel *> &windows, QScreen *screen, int anchorX, bool now)
+void Preview::showFor(const QList<Toplevel *> &windows, QScreen *screen, int along, bool now)
 {
     m_close.stop();
     if (windows.isEmpty()) {
@@ -55,9 +55,9 @@ void Preview::showFor(const QList<Toplevel *> &windows, QScreen *screen, int anc
     }
     m_items.clear();
     for (Toplevel *t : windows)
-        m_items.append(Item{t, {}});
+        m_items.append(Item{t, {}, {}});
     m_screen = screen;
-    m_anchor = anchorX;
+    m_anchor = along;
     m_hover = -1;
     if (now || isVisible()) { // moving along the taskbar switches at once
         popUp();
@@ -83,22 +83,33 @@ void Preview::popUp()
 
 void Preview::layOut()
 {
-    int width = 0;
+    const Look::Dock &bar = Look::dock;
+    int widest = 0;
+    QSize all;
     for (Item &i : m_items) {
         const QSize picture = i.image.isNull() ? QSize(pictureHeight * 16 / 10, pictureHeight) : i.image.deviceIndependentSize().toSize();
-        i.x = width;
-        i.width = qMax(leastWidth, picture.width() + 2 * pad);
-        width += i.width;
+        i.card.setSize({qMax(leastWidth, picture.width() + 2 * pad), cardHeight});
+        widest = qMax(widest, i.card.width());
     }
-    const int space = m_screen->size().width(), shown = qMin(width, space), left = qBound(0, m_anchor - shown / 2, space - shown);
-    Look::placePanel(this, m_screen, {shown, cardHeight});
-    LayerShellQt::Window::get(windowHandle())->setMargins({left, 0, 0, 0});
+    for (Item &i : m_items) {
+        if (bar.upright())
+            i.card.setWidth(widest);
+        i.card.moveTo(bar.upright() ? QPoint(0, all.height()) : QPoint(all.width(), 0));
+        all = {i.card.right() + 1, i.card.bottom() + 1};
+    }
+    const QSize screen = m_screen->size();
+    all = all.boundedTo(screen);
+    const int size = bar.along(all), at = qBound(0, m_anchor - size / 2, bar.along(screen) - size);
+    Look::placePanel(this, m_screen, all);
+    auto *ls = W::get(windowHandle());
+    ls->setAnchors(W::Anchors(bar.edge == Look::Edge::Bottom ? W::AnchorBottom : W::AnchorTop) | (bar.edge == Look::Edge::Right ? W::AnchorRight : W::AnchorLeft));
+    ls->setMargins(bar.room() + (bar.upright() ? QMargins(0, at, 0, 0) : QMargins(at, 0, 0, 0)));
 }
 
 int Preview::at(const QPoint &pos) const
 {
     for (int i = 0; i < m_items.size(); ++i)
-        if (card(i).contains(pos))
+        if (m_items[i].card.contains(pos))
             return i;
     return -1;
 }
@@ -139,8 +150,7 @@ void Preview::hideNow()
     hide();
 }
 
-QRect Preview::card(int i) const { return {m_items[i].x, 0, m_items[i].width, cardHeight}; }
-QRect Preview::closeButton(int i) const { return {m_items[i].x + m_items[i].width - header, 0, header, header}; }
+QRect Preview::closeButton(int i) const { return {m_items[i].card.right() + 1 - header, m_items[i].card.y(), header, header}; }
 
 void Preview::paintEvent(QPaintEvent *)
 {
@@ -150,7 +160,7 @@ void Preview::paintEvent(QPaintEvent *)
         const Item &item = m_items[i];
         if (!item.window)
             continue;
-        const QRect r = card(i);
+        const QRect r = item.card;
         const QColor back = item.window->active && !item.window->minimized ? Look::barActive : Look::bar;
         p.fillRect(r, i == m_hover ? Look::over(back, 0x19) : back);
         const App *app = Apps::instance()->byAppId(item.window->appId);

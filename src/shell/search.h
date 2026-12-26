@@ -4,15 +4,16 @@
 
 struct App;
 class QLineEdit;
+class SearchBox;
 
-// The results panel above the search box. The typed text itself is shown in the taskbar.
+// The results panel beside the search box. It has its own box if there is none in the taskbar.
 class SearchPanel : public QWidget
 {
     Q_OBJECT
 public:
     SearchPanel();
-    QSize sizeHint() const override { return {640, 520}; }
-    void reset(const QString &text);
+    QSize sizeHint() const override;
+    void reset(const QString &text, bool ownBox);
     void append(const QString &text);
     QLineEdit *input() const { return m_input; }
 
@@ -29,9 +30,11 @@ private:
     void select(int i);
     QRect resultRect(int i) const;
     QRect entryRect(int i) const;
+    int top() const; // where the results begin
     int at(const QPoint &p) const; // results from 0, entries of the right side from 1000
 
     QLineEdit *m_input;
+    SearchBox *m_box;
     QList<const App *> m_results;
     QList<Entry> m_entries;
     int m_selected = 0, m_hover = -1;

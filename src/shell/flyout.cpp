@@ -18,8 +18,8 @@ static QList<Flyout *> &flyouts()
     return l;
 }
 
-Flyout::Flyout(QWidget *content, Corner corner, const QString &scope)
-    : m_content(content), m_corner(corner), m_slide(new QPropertyAnimation(content, "pos", this)), m_drop(new QTimer(this))
+Flyout::Flyout(QWidget *content, Place place, const QString &scope)
+    : m_content(content), m_place(place), m_slide(new QPropertyAnimation(content, "pos", this)), m_drop(new QTimer(this))
 {
     setAttribute(Qt::WA_TranslucentBackground);
     content->setParent(this);
@@ -55,9 +55,11 @@ void Flyout::place()
     m_content->adjustSize();
     QSize s = m_content->size().boundedTo(size());
     m_content->resize(s);
-    const int right = width() - s.width();
-    const int x = m_corner == BottomLeft ? 0 : m_corner == BottomRight ? right : qBound(0, m_anchor - s.width() / 2, qMax(0, right));
-    const QPoint end(x, height() - s.height());
+    const Look::Dock &bar = Look::dock;
+    const int right = width() - s.width(), bottom = height() - s.height();
+    const auto along = [this](int size, int last) { return m_place == AtStart ? 0 : m_place == AtTray ? last : qBound(0, m_anchor - size / 2, qMax(0, last)); };
+    const QPoint end = bar.upright() ? QPoint(bar.edge == Look::Edge::Left ? 0 : right, along(s.height(), bottom))
+                                     : QPoint(along(s.width(), right), bar.edge == Look::Edge::Top ? 0 : bottom);
     if (m_slide->state() == QAbstractAnimation::Running)
         m_slide->setEndValue(end);
     else
@@ -74,14 +76,17 @@ void Flyout::open(QScreen *screen)
     if (screen) {
         setScreen(screen);
         windowHandle()->setScreen(screen);
-        setGeometry(QRect(screen->geometry().topLeft(), screen->size() - QSize(0, Look::barHeight)));
+        setGeometry(Look::dock.beside(screen->geometry()));
+        LayerShellQt::Window::get(windowHandle())->setMargins(Look::dock.room());
     }
     m_slide->stop();
     place();
+    const Look::Edge edge = Look::dock.edge; // it comes out of the taskbar
     const QPoint end = m_content->pos();
-    m_slide->setStartValue(end + QPoint(0, 60));
+    const QPoint from = end + (edge == Look::Edge::Left ? QPoint(-60, 0) : edge == Look::Edge::Top ? QPoint(0, -60) : edge == Look::Edge::Right ? QPoint(60, 0) : QPoint(0, 60));
+    m_slide->setStartValue(from);
     m_slide->setEndValue(end);
-    m_content->move(end + QPoint(0, 60));
+    m_content->move(from);
     show();
     m_slide->start();
     Q_EMIT openChanged(true);

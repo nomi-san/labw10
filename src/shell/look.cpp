@@ -2,10 +2,12 @@
 #include "look.h"
 #include "common/data.h"
 #include "flyout.h"
+#include "taskbar.h"
 
 #include <QSettings>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDateTime>
 #include <QFile>
 #include <QLabel>
 #include <QMouseEvent>
@@ -24,6 +26,52 @@
 
 namespace Look {
 
+QRect Dock::on(const QRect &s) const
+{
+    switch (edge) {
+    case Edge::Left: return {s.x(), s.y(), thick, s.height()};
+    case Edge::Top: return {s.x(), s.y(), s.width(), thick};
+    case Edge::Right: return {s.x() + s.width() - thick, s.y(), thick, s.height()};
+    default: return {s.x(), s.y() + s.height() - thick, s.width(), thick};
+    }
+}
+
+QRect Dock::beside(const QRect &screen) const { return screen.marginsRemoved(all()); }
+
+bool takeDock()
+{
+    const auto get = [](const char *key) { return Labw10::settings().value(QLatin1StringView(key)); };
+    const QString place = get("taskbar/position").toString();
+    Dock d;
+    d.edge = place == u"left" ? Edge::Left : place == u"top" ? Edge::Top : place == u"right" ? Edge::Right : Edge::Bottom;
+    d.small = get("taskbar/smallButtons").toBool();
+    d.autoHide = get("taskbar/autoHide").toBool();
+    // The clock needs room for the longest date and time in the user's format.
+    const QFontMetrics font(Labw10::uiFont());
+    int text = 0;
+    for (int month = 1; month <= 12; ++month)
+        for (const auto &[key, format] : {std::pair("clock/time", "h:mm AP"), std::pair("clock/date", "M/d/yy")})
+            text = qMax(text, font.horizontalAdvance(QDateTime(QDate(2026, month, 20 + month % 7), QTime(month % 2 ? 22 : 10, 58, 58))
+                                                         .toString(Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(format)).toString())));
+    if (d.upright()) {
+        d.thick = qMax(65, text + 15);
+        d.start = d.search = d.small ? 30 : 40;
+        d.task = d.small ? 30 : 46;
+        d.clock = 57;
+        d.action = 40;
+    } else {
+        d.clock = qMax(61, text + 11);
+        if (d.small) {
+            d.thick = 30;
+            d.start = d.task = 36;
+            d.search = 258;
+        }
+    }
+    if (d.small)
+        d.icon = 16;
+    return std::exchange(dock, d) != d;
+}
+
 bool takeColors()
 {
     using Labw10::accent;
@@ -41,7 +89,8 @@ bool takeColors()
     set(tile, own ? over(dark, 0x19) : QColor(0x35, 0x35, 0x35));
     set(tileLight, own ? over(dark, 0x80) : QColor(0x8f, 0x8f, 0x8f));
     set(underline, accent(2));
-    set(underlineMore, accent(2).darker(126));
+    set(underlineGap, accent(2).darker(167));
+    set(underlineMore, accent(2).darker(125));
     set(link, accent(3));
     set(selection, accent());
     return fresh;
@@ -197,11 +246,28 @@ QMenu *darkMenu(QWidget *parent, bool jumpList)
     return m;
 }
 
-void popUpAbove(QMenu *menu, QWidget *w, int x, int y)
+static QPoint besideBar(const QWidget *bar, const QSize &s, int along)
+{
+    const auto fit = [along](int size, int room) { return qBound(0, along, qMax(0, room - size)); };
+    switch (dock.edge) {
+    case Edge::Left: return {bar->width(), fit(s.height(), bar->height())};
+    case Edge::Top: return {fit(s.width(), bar->width()), bar->height()};
+    case Edge::Right: return {-s.width(), fit(s.height(), bar->height())};
+    default: return {fit(s.width(), bar->width()), -s.height()};
+    }
+}
+
+void popUp(QMenu *menu, QWidget *w, int along, bool middle)
+{
+    const QSize s = menu->sizeHint();
+    menu->popup(w->window()->mapToGlobal(besideBar(w->window(), s, middle ? along - dock.along(s) / 2 : along)));
+}
+
+void popUpAbove(QMenu *menu, QWidget *w, const QPoint &corner)
 {
     const QSize s = menu->sizeHint();
     const QWidget *window = w->window();
-    menu->popup(window->mapToGlobal(QPoint(qBound(0, x, qMax(0, window->width() - s.width())), y - s.height())));
+    menu->popup(window->mapToGlobal(QPoint(qBound(0, corner.x(), qMax(0, window->width() - s.width())), corner.y() - s.height())));
 }
 
 namespace {
@@ -221,7 +287,14 @@ public:
         resize(sizeHint() + QSize(1, 0));
         const QWidget *window = w->window();
         const QPoint at = w->mapTo(window, pointer);
-        move(window->mapToGlobal(QPoint(qBound(0, at.x(), qMax(0, window->width() - width())), at.y() - height())));
+        QPoint corner(qBound(0, at.x(), qMax(0, window->width() - width())), at.y() - height());
+        if (qobject_cast<const Taskbar *>(window)) {
+            if (dock.upright())
+                corner = besideBar(window, size(), w->mapTo(window, on.topLeft()).y() - height());
+            else if (dock.edge == Edge::Top)
+                corner.setY(at.y() + 20); // below the arrow of the pointer
+        }
+        move(window->mapToGlobal(corner));
         qApp->installEventFilter(this);
         QTimer::singleShot(10000, this, &QObject::deleteLater);
     }

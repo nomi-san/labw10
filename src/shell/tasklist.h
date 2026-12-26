@@ -30,6 +30,7 @@ protected:
 private:
     void click();
     void jumpList();
+    int middle() const; // its place on the taskbar
     bool m_hover = false, m_down = false, m_wasActive = false;
 };
 
@@ -37,7 +38,7 @@ class TaskList : public QWidget
 {
     Q_OBJECT
 public:
-    explicit TaskList(QWidget *parent);
+    TaskList(bool main, QWidget *parent);
 
     static QStringList pinned();
     static bool isPinned(const QString &id) { return pinned().contains(id, Qt::CaseInsensitive); }
@@ -50,5 +51,6 @@ protected:
 
 private:
     void place();
+    const bool m_main;
     QList<TaskButton *> m_buttons;
 };

@@ -21,7 +21,7 @@ add_executable(labw10-shell
 	notifications.cpp notifications.h
 	power.cpp power.h
 	preview.cpp preview.h
-	search.cpp search.h
+	search.cpp search.h searchbox.cpp searchbox.h
 	shell.cpp shell.h
 	start.cpp start.h
 	taskbar.cpp taskbar.h

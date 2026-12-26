@@ -3,8 +3,10 @@
 
 #include <QGuiApplication>
 #include <QPointer>
+#include <QScreen>
 #include <QTimer>
 #include <qguiapplication_platform.h>
+#include <qscreen_platform.h>
 
 #include <cstring>
 #include <sys/mman.h>
@@ -55,6 +57,17 @@ struct ToplevelsPrivate {
         else
             Q_EMIT q->changed(t);
     }
+    void moved(zwlr_foreign_toplevel_handle_v1 *h, wl_output *screen, bool there)
+    {
+        Toplevel *t = find(h);
+        if (!t)
+            return;
+        t->screens.removeAll(screen);
+        if (there)
+            t->screens << screen;
+        if (!t->screens.isEmpty())
+            t->lastScreen = t->screens.last();
+    }
     void remove(zwlr_foreign_toplevel_handle_v1 *h)
     {
         if (Toplevel *t = find(h)) {
@@ -72,8 +85,8 @@ struct ToplevelsPrivate {
 static const zwlr_foreign_toplevel_handle_v1_listener handleListener = {
     .title = [](void *d, auto *h, const char *s) { if (Toplevel *t = ToplevelsPrivate::self(d)->find(h)) t->title = QString::fromUtf8(s); },
     .app_id = [](void *d, auto *h, const char *s) { if (Toplevel *t = ToplevelsPrivate::self(d)->find(h)) t->appId = QString::fromUtf8(s); },
-    .output_enter = [](void *, auto *, wl_output *) {},
-    .output_leave = [](void *, auto *, wl_output *) {},
+    .output_enter = [](void *d, auto *h, wl_output *o) { ToplevelsPrivate::self(d)->moved(h, o, true); },
+    .output_leave = [](void *d, auto *h, wl_output *o) { ToplevelsPrivate::self(d)->moved(h, o, false); },
     .state = [](void *d, auto *h, wl_array *states) {
         Toplevel *t = ToplevelsPrivate::self(d)->find(h);
         if (!t)
@@ -155,6 +168,21 @@ static const wl_registry_listener registryListener = {
     },
     .global_remove = [](void *, wl_registry *, uint32_t) {},
 };
+
+static const wl_output *outputOf(const QScreen *s)
+{
+    const auto *native = s ? s->nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
+    return native ? native->output() : nullptr;
+}
+
+bool Toplevel::isOn(const QScreen *screen, bool otherwise) const
+{
+    if (!screens.isEmpty())
+        return screens.contains(outputOf(screen));
+    const auto all = QGuiApplication::screens();
+    const bool there = std::any_of(all.begin(), all.end(), [this](const QScreen *s) { return lastScreen && outputOf(s) == lastScreen; });
+    return there ? outputOf(screen) == lastScreen : otherwise;
+}
 
 Toplevels *Toplevels::instance()
 {

@@ -46,6 +46,7 @@ void Shell::start()
 {
     m_font = Labw10::fontName();
     Look::takeColors();
+    Look::takeDock();
     if (Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool()) // labw10-session has already told labwc
         m_titles = Labw10::accent().name();
     Toplevels::instance();
@@ -70,12 +71,19 @@ void Shell::start()
     connect(Notifications::instance(), &Notifications::changed, this, [this] { setUnread(qMin(m_unread, int(Notifications::instance()->notes().size()))); });
 
     connect(Background::instance(), &Background::changed, this, [this] { Q_EMIT pictureChanged(Picture()); });
+    connect(Tray::instance(), &Tray::changed, this, &Shell::trayChanged);
     connect(this, &Shell::settingsChanged, this, [this] {
         for (const Desk &d : std::as_const(m_desks)) {
             d.watermark->reload();
         }
         Background::instance()->refresh();
         Daily::instance()->refresh();
+        if (Look::takeDock()) { // the taskbar has another place or size
+            Flyout::dismissAll();
+            Preview::instance()->hideNow();
+            for (Desk &d : m_desks)
+                delete std::exchange(d.bar, nullptr);
+        }
         pickMain();
         applyLook();
         Labw10::setUpScreens();
@@ -112,10 +120,22 @@ void Shell::start()
         // the sidebar: documents, downloads, music, pictures, videos, personal, explorer, settings
         {"start/folders", QStringList{QStringLiteral("downloads"), QStringLiteral("explorer"), QStringLiteral("settings")}},
         {"taskbar/pinned", TaskList::pinned()},
+        {"taskbar/position", QStringLiteral("bottom")}, // bottom, left, top, right
+        {"taskbar/smallButtons", false},
+        {"taskbar/autoHide", false},
         {"taskbar/screen", QString()}, // the screen with the tray, such as DP-1. Empty: the one at the top left
-        {"taskbar/search", true},
+        {"taskbar/everyScreen", true}, // or only that one
+        {"taskbar/buttons", QStringLiteral("all")}, // all, mainAndOpen, open: whether other taskbars show only the windows of their screen
+        {"taskbar/search", QStringLiteral("box")}, // box, icon, hidden
         {"taskbar/searchPicture", Labw10::dataPath(QStringLiteral("search-highlight.svg"))},
         {"tray/showAll", true},
+        {"tray/shown", QString()}, // the icons that are not behind the arrow if showAll is off
+        {"tray/clock", true},
+        {"tray/volume", true},
+        {"tray/network", true},
+        {"tray/power", true},
+        {"tray/bluetooth", true},
+        {"tray/actionCenter", true},
     };
     for (const auto &[key, value] : defaults)
         if (!cfg.contains(QLatin1StringView(key)))
@@ -208,32 +228,32 @@ void Shell::pickMain()
     for (QScreen *s : QGuiApplication::screens())
         if (m_desks.contains(s) && (!m_main || score(s) > score(m_main)))
             m_main = s;
+    const bool everywhere = Labw10::settings().value(QStringLiteral("taskbar/everyScreen"), true).toBool();
     for (auto it = m_desks.begin(); it != m_desks.end(); ++it) {
-        const bool main = it.key() == m_main;
-        if (it->bar && it->bar->isMain() == main)
+        const bool main = it.key() == m_main, wanted = main || everywhere;
+        if (it->bar && it->bar->isMain() == main && wanted)
             continue;
-        delete it->bar;
-        it->bar = new Taskbar(it.key(), main);
+        delete std::exchange(it->bar, wanted ? new Taskbar(it.key(), main) : nullptr);
     }
 }
 
 // All popups are built at the start, so that they open without delay.
 void Shell::createPopups()
 {
-    const auto add = [this](Popup p, QWidget *content, Flyout::Corner corner, const char *scope) {
-        m_popups[p] = new Flyout(content, corner, QLatin1StringView(scope));
+    const auto add = [this](Popup p, QWidget *content, Flyout::Place place, const char *scope) {
+        m_popups[p] = new Flyout(content, place, QLatin1StringView(scope));
         connect(m_popups[p], &Flyout::openChanged, this, &Shell::openStateChanged);
     };
-    add(Start, new StartMenu, Flyout::BottomLeft, "labw10-start");
-    add(Search, new SearchPanel, Flyout::BottomLeft, "labw10-search");
-    add(CalendarInfo, new Calendar, Flyout::BottomRight, "labw10-calendar");
-    add(NotificationList, new ActionCenter, Flyout::BottomRight, "labw10-notifications");
-    add(Volume, new VolumePanel, Flyout::BottomRight, "labw10-volume");
-    add(NetworkList, new NetworkPanel, Flyout::BottomRight, "labw10-network");
-    add(BatteryInfo, new BatteryPanel, Flyout::BottomRight, "labw10-battery");
-    add(BluetoothList, new BluetoothPanel, Flyout::BottomRight, "labw10-bluetooth");
+    add(Start, new StartMenu, Flyout::AtStart, "labw10-start");
+    add(Search, new SearchPanel, Flyout::AtStart, "labw10-search");
+    add(CalendarInfo, new Calendar, Flyout::AtTray, "labw10-calendar");
+    add(NotificationList, new ActionCenter, Flyout::AtTray, "labw10-notifications");
+    add(Volume, new VolumePanel, Flyout::AtTray, "labw10-volume");
+    add(NetworkList, new NetworkPanel, Flyout::AtTray, "labw10-network");
+    add(BatteryInfo, new BatteryPanel, Flyout::AtTray, "labw10-battery");
+    add(BluetoothList, new BluetoothPanel, Flyout::AtTray, "labw10-bluetooth");
     connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
-    add(Overflow, new TrayOverflow, Flyout::Above, "labw10-overflow");
+    add(Overflow, new TrayOverflow, Flyout::AtAnchor, "labw10-overflow");
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
 }
 
@@ -242,19 +262,33 @@ bool Shell::isOpen(Popup p, const QScreen *screen) const
     return m_popups[p] && m_popups[p]->isOpen() && (!screen || m_popups[p]->screen() == screen);
 }
 
-void Shell::toggle(Popup p, QScreen *screen, int anchorX)
+bool Shell::anyOpen(const QScreen *screen) const
+{
+    for (int p = 0; p < PopupCount; ++p)
+        if (isOpen(Popup(p), screen))
+            return true;
+    return false;
+}
+
+bool Shell::ownSearchBox(const QScreen *screen) const
+{
+    const Taskbar *bar = m_desks.value(const_cast<QScreen *>(screen)).bar;
+    return !bar || !bar->hasSearchBox();
+}
+
+void Shell::toggle(Popup p, QScreen *screen, int along)
 {
     Flyout *f = m_popups[p];
     if (!f->isOpen()) {
         Preview::instance()->hideNow();
         switch (p) {
         case Start: static_cast<StartMenu *>(f->content())->reset(); break;
-        case Search: static_cast<SearchPanel *>(f->content())->reset({}); break;
+        case Search: static_cast<SearchPanel *>(f->content())->reset({}, ownSearchBox(screen)); break;
         case Volume: static_cast<VolumePanel *>(f->content())->reset(); break;
         case NetworkList: static_cast<NetworkPanel *>(f->content())->reset(); break;
         case NotificationList: setUnread(0); Backlight::instance()->refresh(); break;
         case BluetoothList: static_cast<BluetoothPanel *>(f->content())->reset(); break;
-        case Overflow: f->setAnchor(anchorX); break;
+        case Overflow: f->setAnchor(along); break;
         default: break;
         }
     }
@@ -268,7 +302,7 @@ void Shell::startTyping(const QString &text)
         search->append(text);
         return;
     }
-    search->reset(text);
+    search->reset(text, ownSearchBox(m_popups[Start]->screen()));
     m_popups[Search]->open(m_popups[Start]->screen());
 }
 
@@ -298,6 +332,7 @@ void Shell::editSettings()
 }
 
 QString Shell::Picture() { return Background::instance()->scene().file; }
+QVariantList Shell::TrayIcons(int size) { return Tray::instance()->list(size); }
 
 bool Shell::Run(const QString &c)
 {

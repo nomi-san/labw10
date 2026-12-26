@@ -7,6 +7,8 @@
 #include <QObject>
 #include <functional>
 
+class QScreen;
+struct wl_output;
 struct zwlr_foreign_toplevel_handle_v1;
 
 class Toplevel : public QObject
@@ -19,6 +21,8 @@ public:
 
     // Also true right after a click took the focus away, so that it still counts for that click.
     bool wasActive() const;
+    // A window that is on no screen right now belongs to the one it was on last. If that is gone, the answer is "otherwise".
+    bool isOn(const QScreen *screen, bool otherwise) const;
 
     void activate();
     void minimize();
@@ -29,6 +33,8 @@ private:
     friend struct ToplevelsPrivate;
     zwlr_foreign_toplevel_handle_v1 *handle = nullptr;
     bool announced = false;
+    QList<wl_output *> screens;
+    wl_output *lastScreen = nullptr;
 };
 
 class Toplevels : public QObject

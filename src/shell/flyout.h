@@ -6,16 +6,17 @@
 class QPropertyAnimation;
 class QTimer;
 
-// The window is transparent and covers the whole area above the taskbar, but only the popup itself takes
+// The window is transparent and covers the whole area beside the taskbar, but only the popup itself takes
 // clicks. A click next to it goes to whatever is there. That also gets the keyboard, and so the popup closes.
 class Flyout : public QWidget
 {
     Q_OBJECT
 public:
-    enum Corner { BottomLeft, BottomRight, Above }; // Above: centred over the point set with setAnchor()
+    // Beside the start button, the tray, or the point of the taskbar that was set with setAnchor()
+    enum Place { AtStart, AtTray, AtAnchor };
 
     // Takes ownership of content.
-    Flyout(QWidget *content, Corner corner, const QString &scope);
+    Flyout(QWidget *content, Place place, const QString &scope);
 
     void open(QScreen *screen);
     void toggle(QScreen *screen);
@@ -24,7 +25,7 @@ public:
     QWidget *content() const { return m_content; }
     // Call when the content wants another size.
     void place();
-    void setAnchor(int x) { m_anchor = x; }
+    void setAnchor(int along) { m_anchor = along; }
 
     static void dismissAll(const Flyout *except = nullptr);
 
@@ -42,7 +43,7 @@ private:
     void dropPictures();
 
     QWidget *m_content;
-    Corner m_corner;
+    Place m_place;
     int m_anchor = 0;
     bool m_open = false, m_hadFocus = false;
     qint64 m_closedAt = 0;

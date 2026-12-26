@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QVariantMap>
 #include <QWidget>
+#include <functional>
 
 class DBusMenuImporter;
 class QMenu;
@@ -17,16 +18,20 @@ public:
     TrayItem(const QString &service, const QString &path, QObject *parent);
 
     QString service, path;
+    QString id, title; // the id is the same every time the program runs
     QIcon icon;
     QString tip;
     bool passive = false, attention = false, ready = false;
+    bool visible() const { return ready && !passive; }
+    bool onTaskbar() const; // and not behind the arrow
     bool menuOnly() const { return m_itemIsMenu || m_noActivate; }
 
     void activate(const QPoint &pos);
     void middleClick(const QPoint &pos);
     void scroll(int delta);
-    // Opens the program's menu with its bottom left corner at x, y in the window of w.
-    void showMenu(QWidget *w, int x, int y = 0);
+    // Asks the program for its menu, and then lets "open" show it. Some programs show it themselves: they get the corner,
+    // a place in the window of w.
+    void showMenu(QWidget *w, const QPoint &corner, std::function<void(QMenu *)> open);
     QMenu *menu() const;
 
 Q_SIGNALS:
@@ -38,6 +43,7 @@ private Q_SLOTS:
 private:
     void call(const QString &method, const QVariantList &args);
     bool m_itemIsMenu = false, m_noActivate = false;
+    QString m_program;
     QString m_menuPath;
     QPointer<DBusMenuImporter> m_menu;
 };
@@ -54,6 +60,8 @@ public:
     static Tray *instance();
     bool start();
     const QList<TrayItem *> &items() const { return m_items; }
+
+    QVariantList list(int size) const; // of the icons, for the Settings app: id, name, text, icon (as PNG)
 
     QStringList registered() const;
     bool hostRegistered() const { return true; }
@@ -75,7 +83,7 @@ private:
     class QDBusServiceWatcher *m_watcher = nullptr;
 };
 
-// The icons next to the clock: other programs, battery, network and volume
+// The icons next to the clock: other programs, Bluetooth, battery, network and volume. In an upright taskbar they are in columns.
 class TrayArea : public QWidget
 {
     Q_OBJECT
@@ -87,6 +95,7 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent *) override;
+    void enterEvent(QEnterEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override { m_hover = -1; update(); }
@@ -97,7 +106,8 @@ private:
     enum Kind { Chevron, Program, BluetoothIcon, BatteryIcon, NetworkIcon, VolumeIcon };
     struct Cell { Kind kind; QPointer<TrayItem> item; };
     void rebuild();
-    int at(int x) const;
+    QRect rectOf(int i) const;
+    int at(const QPoint &p) const;
     QList<Cell> m_cells;
     int m_hover = -1;
 };

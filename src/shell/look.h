@@ -11,17 +11,32 @@ class QPainter;
 
 namespace Look {
 
-constexpr int barHeight = 40;
-constexpr int startWidth = 48;
-constexpr int searchWidth = 288;
-constexpr int taskWidth = 48, taskGap = 1, taskIcon = 24;
-constexpr int trayCell = 24;
-constexpr int clockWidth = 61;
-constexpr int actionWidth = 48;
-constexpr int peekWidth = 5;
+// Where the taskbar is, and how large its parts are along that edge. The user chooses the edge and small buttons.
+enum class Edge { Bottom, Left, Top, Right };
+struct Dock {
+    Edge edge = Edge::Bottom;
+    bool small = false, autoHide = false;
+    int thick = 40; // its height, or its width at the left and right edge
+    int start = 48, search = 288, task = 48, icon = 24, clock = 61, action = 48;
+    bool operator==(const Dock &) const = default;
+
+    bool upright() const { return edge == Edge::Left || edge == Edge::Right; }
+    QSize size(int along) const { return upright() ? QSize(thick, along) : QSize(along, thick); }
+    int along(const QPoint &p) const { return upright() ? p.y() : p.x(); }
+    int along(const QSize &s) const { return upright() ? s.height() : s.width(); }
+    QRect on(const QRect &screen) const; // the taskbar itself
+    QRect beside(const QRect &screen) const; // the rest of the screen
+    // The room that a panel has to leave for the taskbar. labwc sees to that, but not if the taskbar hides itself.
+    QMargins room() const { return autoHide ? all() : QMargins(); }
+    QMargins all() const { return {edge == Edge::Left ? thick : 0, edge == Edge::Top ? thick : 0, edge == Edge::Right ? thick : 0, edge == Edge::Bottom ? thick : 0}; }
+};
+inline Dock dock;
+bool takeDock(); // reads it from the settings. Returns whether something is new.
+
+constexpr int taskGap = 1, trayCell = 24, peekLength = 5;
 
 // These change with the accent colour, or are made from it if "Start, taskbar, and action center" are to show it.
-inline QColor bar, barActive, flyout, flyoutLine, rail, card, cardHover, tile, tileLight, underline, underlineMore, link, selection;
+inline QColor bar, barActive, flyout, flyoutLine, rail, card, cardHover, tile, tileLight, underline, underlineGap, underlineMore, link, selection;
 bool takeColors(); // reads them from the settings. Returns whether one is new.
 
 inline const QColor searchPanel(0x1f, 0x1f, 0x1f), searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b), dim(0x9f, 0x9f, 0x9f);
@@ -43,10 +58,13 @@ QMenu *darkMenu(QWidget *parent, bool jumpList = false);
 // A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.
 inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral("&&")); }
 
-// Opens a menu with its left edge at x and its bottom at y, inside the window of w.
-void popUpAbove(QMenu *menu, QWidget *w, int x, int y = 0);
+// Opens a menu beside the taskbar w belongs to. It begins at that place along the edge, or has its middle there.
+void popUp(QMenu *menu, QWidget *w, int along, bool middle = false);
+// Opens a menu with its lower left corner at a place in the window of w.
+void popUpAbove(QMenu *menu, QWidget *w, const QPoint &corner);
 
-// Shows a tooltip while the pointer rests on a part of w. As in the taskbar of Windows, its lower left corner is at the pointer.
+// Shows a tooltip while the pointer rests on a part of w. As in Windows, its lower left corner is at the pointer. Next to an
+// upright taskbar it ends above that part.
 void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text);
 
 // One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the

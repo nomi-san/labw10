@@ -191,7 +191,7 @@ Toasts::Toasts(QObject *parent)
     connect(parent, &QObject::destroyed, this, &QObject::deleteLater);
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
-    Look::panel(this, QStringLiteral("labw10-toasts"), W::LayerOverlay, W::Anchors(W::AnchorBottom | W::AnchorRight), 0)->setMargins({0, 0, 0, toastGap});
+    Look::panel(this, QStringLiteral("labw10-toasts"), W::LayerOverlay, W::Anchors(W::AnchorBottom | W::AnchorRight), 0);
     m_tick.setInterval(100);
     connect(&m_tick, &QTimer::timeout, this, [this] {
         bool gone = false;
@@ -241,7 +241,10 @@ void Toasts::refresh()
         hide();
         return;
     }
-    Look::placePanel(this, Shell::instance()->mainScreen(), {toastWidth + toastGap, y - toastGap});
+    Look::placePanel(this, Shell::instance()->mainScreen(), {toastWidth, y - toastGap});
+    auto *ls = W::get(windowHandle());
+    ls->setAnchors(W::Anchors(Look::dock.edge == Look::Edge::Top ? W::AnchorTop : W::AnchorBottom) | (Look::dock.edge == Look::Edge::Left ? W::AnchorLeft : W::AnchorRight));
+    ls->setMargins(Look::dock.room() + toastGap);
     show();
     if (!underMouse())
         m_tick.start();
