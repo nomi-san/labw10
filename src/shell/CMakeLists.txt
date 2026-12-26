@@ -24,6 +24,7 @@ add_executable(labw10-shell
 	search.cpp search.h searchbox.cpp searchbox.h
 	shell.cpp shell.h
 	start.cpp start.h
+	startup.cpp startup.h
 	taskbar.cpp taskbar.h
 	tasklist.cpp tasklist.h
 	tray.cpp tray.h)

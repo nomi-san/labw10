@@ -21,6 +21,7 @@
 #include "preview.h"
 #include "search.h"
 #include "start.h"
+#include "startup.h"
 #include "taskbar.h"
 #include "tasklist.h"
 #include "tray.h"
@@ -114,6 +115,7 @@ void Shell::start()
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
+        {"startup/disabled", QString()}, // programs that do not start at sign-in here, although they are registered
         {"lock/kind", QStringLiteral("picture")}, // picture, spotlight
         {"lock/source", Spotlight::source(Spotlight::Lock)}, // as for the desktop
         {"lock/wallpaper", QString()}, // the same for the lock screen
@@ -169,6 +171,7 @@ void Shell::start()
         shareWithLogin();
         Daily::instance()->refresh();
     });
+    Startup::begin(this);
 }
 
 // Programs take over a new font when they are started again. The shell and the window titles follow at once.

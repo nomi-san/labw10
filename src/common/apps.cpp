@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "apps.h"
 #include "data.h"
+#include "desktopfile.h"
 
 #include <QCollator>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileSystemWatcher>
-#include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -47,50 +47,13 @@ Apps::Apps()
     connect(t, &QTimer::timeout, this, [this] { reload(); Q_EMIT changed(); });
 }
 
-using Group = QHash<QString, QString>;
-
-static QHash<QString, Group> readFile(const QString &file)
-{
-    QHash<QString, Group> groups;
-    QFile f(file);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-        return groups;
-    Group *g = nullptr;
-    while (!f.atEnd()) {
-        const QString line = QString::fromUtf8(f.readLine()).trimmed();
-        if (line.isEmpty() || line.startsWith(u'#'))
-            continue;
-        if (line.startsWith(u'[') && line.endsWith(u']')) {
-            g = &groups[line.mid(1, line.size() - 2)];
-        } else if (const qsizetype eq = line.indexOf(u'='); eq > 0 && g) {
-            g->insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
-        }
-    }
-    return groups;
-}
-
-static QString text(const Group &g, const QString &key)
-{
-    static const QString full = QLocale().name(), lang = full.section(u'_', 0, 0);
-    for (const QString &l : {full, lang})
-        if (auto it = g.constFind(key + u'[' + l + u']'); it != g.constEnd())
-            return *it;
-    QString v = g.value(key);
-    return v.replace(QStringLiteral("\\s"), QStringLiteral(" "));
-}
-
-static QStringList list(const QString &v) { return v.split(u';', Qt::SkipEmptyParts); }
-static bool yes(const Group &g, const QString &key) { return g.value(key).compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0; }
-
 void Apps::reload()
 {
     qDeleteAll(m_apps);
     m_apps.clear();
     m_sorted.clear();
     m_match.clear();
-    const QStringList desktops = qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':');
-    const auto intersects = [&](const QStringList &l) { return std::any_of(l.begin(), l.end(), [&](const QString &s) { return desktops.contains(s); }); };
-
+    using namespace DesktopFile;
     for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
         QDirIterator it(dir, {QStringLiteral("*.desktop")}, QDir::Files, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
         while (it.hasNext()) {
@@ -98,7 +61,7 @@ void Apps::reload()
             QString id = QDir(dir).relativeFilePath(file).chopped(8).replace(u'/', u'-');
             if (m_apps.contains(id.toLower())) // folders come in order of importance
                 continue;
-            const auto groups = readFile(file);
+            const auto groups = read(file);
             const Group g = groups.value(QStringLiteral("Desktop Entry"));
             if (g.value(QStringLiteral("Type")) != u"Application")
                 continue;
@@ -114,11 +77,7 @@ void Apps::reload()
             a->categories = list(g.value(QStringLiteral("Categories")));
             a->keywords = list(text(g, QStringLiteral("Keywords")));
             a->terminal = yes(g, QStringLiteral("Terminal"));
-            const QStringList only = list(g.value(QStringLiteral("OnlyShowIn"))), notIn = list(g.value(QStringLiteral("NotShowIn")));
-            const QString tryExec = g.value(QStringLiteral("TryExec"));
-            a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty()
-                || (!only.isEmpty() && !intersects(only)) || intersects(notIn)
-                || (!tryExec.isEmpty() && QStandardPaths::findExecutable(tryExec).isEmpty());
+            a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty() || !isForUs(g);
             for (const QString &name : list(g.value(QStringLiteral("Actions")))) {
                 const Group ag = groups.value(QStringLiteral("Desktop Action ") + name);
                 if (!ag.value(QStringLiteral("Exec")).isEmpty())

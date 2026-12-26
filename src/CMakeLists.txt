@@ -12,7 +12,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS CorePrivate GuiPrivate WidgetsPrivate)
 
-add_library(common STATIC common/accent.cpp common/accent.h common/apps.cpp common/apps.h common/backdrop.cpp common/backdrop.h common/data.cpp common/data.h common/frames.cpp common/frames.h common/login.h common/scroll.cpp common/scroll.h common/spotlight.cpp common/spotlight.h)
+add_library(common STATIC common/accent.cpp common/accent.h common/apps.cpp common/apps.h common/autostart.cpp common/autostart.h common/backdrop.cpp common/backdrop.h common/data.cpp common/data.h common/desktopfile.cpp common/desktopfile.h common/frames.cpp common/frames.h common/login.h common/scroll.cpp common/scroll.h common/spotlight.cpp common/spotlight.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)
