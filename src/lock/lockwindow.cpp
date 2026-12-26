@@ -10,7 +10,6 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QSettings>
 #include <QTextLayout>
 #include <QTimer>
@@ -311,6 +310,7 @@ void LockWindow::prepareBlur()
 }
 
 // On the way to the sign-in page the picture becomes blurred and darker, so that everything in front of it is easy to read.
+// Or a plain colour takes its place there, if the user wants that.
 void LockWindow::paintPicture(QPainter &p, qreal progress)
 {
     const QRect all(QPoint(), size());
@@ -327,7 +327,13 @@ void LockWindow::paintPicture(QPainter &p, qreal progress)
             p.setOpacity(1);
         }
     }
-    p.fillRect(all, QColor(0, 0, 0, qRound(255 * (clockDark + (signInDark - clockDark) * progress))));
+    const bool plain = !m_lock->pictureOnSignIn();
+    p.fillRect(all, QColor(0, 0, 0, qRound(255 * (plain ? clockDark : clockDark + (signInDark - clockDark) * progress))));
+    if (plain) {
+        p.setOpacity(progress);
+        p.fillRect(all, Labw10::accent(-1));
+        p.setOpacity(1);
+    }
 }
 
 void LockWindow::paintNetwork(QPainter &p, const QPointF &at, int size)
@@ -354,14 +360,8 @@ void LockWindow::paintClock(QPainter &p)
     // it leaves upwards when the sign-in page comes, and fades in when it comes back
     const qreal bottom = height() * (1 - (m_lock->isOpen() ? QEasingCurve(QEasingCurve::InCubic).valueForProgress(m_lock->progress() * 2) : 0));
     p.setOpacity(m_lock->clockProgress());
-    // the time as on the taskbar, but without AM and PM, like Windows
-    static const QRegularExpression half(QStringLiteral("\\s*\\b[aA][pP]?\\b\\s*"));
-    const QString format = Labw10::settings().value(QStringLiteral("clock/time"), QStringLiteral("h:mm AP")).toString();
     const QDateTime now = QDateTime::currentDateTime();
-    QString time = now.toString(format);
-    if (format.contains(half))
-        time = now.toString(QString(format).replace(half, QStringLiteral("|AP"))).section(u'|', 0, 0);
-    headline(p, font(l.time, QFont::Light), l.left, bottom - l.timeUp, false, time);
+    headline(p, font(l.time, QFont::Light), l.left, bottom - l.timeUp, false, Labw10::lockTime(now));
     headline(p, font(l.date, 350), l.left, bottom - l.dateUp, false, QLocale().toString(now.date(), QStringLiteral("dddd, MMMM d")));
     if (l.symbol) {
         qreal x = width() - l.left - l.symbol;

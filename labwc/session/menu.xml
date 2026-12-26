@@ -19,6 +19,6 @@
   <item label="Refresh"><action name="Reconfigure"/></item>
   <separator/>
   <item label="Display settings" icon="preferences-desktop-display"><action name="Execute" command="labw10-settings display"/></item>
-  <item label="Personalize" icon="preferences-desktop-theme"><action name="Execute" command="labw10-shell settings"/></item>
+  <item label="Personalize" icon="preferences-desktop-theme"><action name="Execute" command="labw10-settings background"/></item>
 </menu>
 </openbox_menu>

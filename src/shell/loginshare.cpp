@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "loginshare.h"
+#include "common/backdrop.h"
 #include "common/data.h"
 #include "common/login.h"
 
@@ -36,16 +37,16 @@ void shareWithLogin()
     QSettings &from = Labw10::settings();
     QSettings to(folder + QStringLiteral("/labw10.conf"), QSettings::IniFormat);
     to.clear();
-    for (const char *key : {"accent", "font", "clock/time", "lock/blur", "taskbar/screen"})
+    for (const char *key : {"accent", "font", "clock/time", "lock/blur", "lock/pictureOnSignIn", "taskbar/screen"})
         if (from.contains(QLatin1StringView(key)))
             to.setValue(QLatin1StringView(key), from.value(QLatin1StringView(key)));
     from.beginGroup(QStringLiteral("screens"));
     for (const QString &screen : from.childKeys())
         to.setValue(QStringLiteral("screens/") + screen, from.value(screen));
     from.endGroup();
-    QString picture = from.value(QStringLiteral("lock/wallpaper")).toString();
-    picture = Labw10::expanded(picture);
-    if (copyPicture(picture, folder + QStringLiteral("/picture")))
+    // Everybody can read the installed picture, but not one of the user, or today's one from Spotlight.
+    const QString picture = Backdrop::lockPicture();
+    if (copyPicture(picture == Backdrop::ownLockPicture() ? QString() : picture, folder + QStringLiteral("/picture")))
         to.setValue(QStringLiteral("lock/wallpaper"), QString(folder + QStringLiteral("/picture")));
     to.sync();
     QFile::setPermissions(to.fileName(), everybodyReads);

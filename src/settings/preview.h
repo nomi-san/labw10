@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The small desktop at the top of the Background and Colors pages
+// The small desktop at the top of the Background and Colors pages, and the small lock screen
 #pragma once
 #include "common/backdrop.h"
 
@@ -20,5 +20,21 @@ protected:
 private:
     const bool m_withWindow;
     Backdrop::Scene m_scene;
+    QPixmap m_picture;
+};
+
+class LockPreview : public QWidget
+{
+    Q_OBJECT
+public:
+    LockPreview();
+    QSize sizeHint() const override { return {412, 232}; }
+    void show(const QString &file);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    QString m_file;
     QPixmap m_picture;
 };

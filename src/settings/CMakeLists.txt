@@ -13,11 +13,13 @@ add_executable(labw10-settings
 	display.cpp
 	page.cpp page.h
 	pages.cpp pages.h
+	picturechoice.cpp picturechoice.h
 	preview.cpp preview.h
 	activation.cpp
 	arrange.cpp arrange.h
 	arrangement.cpp arrangement.h
 	fonts.cpp
+	lockscreen.cpp
 	search.cpp search.h
 	startmenu.cpp
 	startpage.cpp startpage.h

@@ -72,6 +72,10 @@ void Shell::start()
 
     connect(Background::instance(), &Background::changed, this, [this] { Q_EMIT pictureChanged(Picture()); });
     connect(Tray::instance(), &Tray::changed, this, &Shell::trayChanged);
+    connect(Daily::instance(), &Daily::arrived, this, [this] {
+        shareWithLogin();
+        Q_EMIT spotlightChanged();
+    });
     connect(this, &Shell::settingsChanged, this, [this] {
         for (const Desk &d : std::as_const(m_desks)) {
             d.watermark->reload();
@@ -88,7 +92,7 @@ void Shell::start()
         applyLook();
         Labw10::setUpScreens();
     });
-    // There is no settings window, so the file lists every setting with its current value.
+    // The settings file lists everything that can be set, also what the Settings app does not show.
     QSettings &cfg = Labw10::settings();
     const std::pair<const char *, QVariant> defaults[] = {
         {"accent", QStringLiteral("#0078d7")},
@@ -109,8 +113,10 @@ void Shell::start()
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
+        {"lock/kind", QStringLiteral("picture")}, // picture, spotlight
         {"lock/wallpaper", QString()}, // the same for the lock screen
-        {"lock/blur", true}, // of that picture while the password is typed
+        {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
+        {"lock/blur", true}, // of the picture there
         {"power/lockOnSleep", true},
         {"start/height", 605},
         {"start/moreTiles", false},
@@ -325,12 +331,6 @@ void Shell::openSettings(const QString &page)
     QProcess::startDetached(QStringLiteral("labw10-settings"), page.isEmpty() ? QStringList() : QStringList{page});
 }
 
-void Shell::editSettings()
-{
-    Labw10::settings().sync();
-    QProcess::startDetached(QStringLiteral("xdg-open"), {Labw10::settings().fileName()});
-}
-
 QString Shell::Picture() { return Background::instance()->scene().file; }
 QVariantList Shell::TrayIcons(int size) { return Tray::instance()->list(size); }
 
@@ -349,7 +349,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"brightness-up") Backlight::instance()->setPercent(Backlight::instance()->percent() + 10);
     else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
-    else if (c == u"settings") editSettings();
+    else if (c == u"settings") openSettings();
     else if (c == u"lock") Power::lock();
     else if (c.startsWith(u"activate ")) { // brings the windows of a program to the front
         for (Toplevel *w : Toplevels::instance()->windows())

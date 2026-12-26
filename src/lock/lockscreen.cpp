@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "lockscreen.h"
 #include "check.h"
+#include "common/backdrop.h"
 #include "common/battery.h"
 #include "common/data.h"
 #include "common/login.h"
@@ -34,14 +35,6 @@ static const auto session = QStringLiteral("org.freedesktop.login1.Session");
 static QDBusMessage ask(const QString &method)
 {
     return QDBusMessage::createMethodCall(login, QStringLiteral("/org/freedesktop/login1"), manager, method);
-}
-
-// The picture of the lock screen, which is not the one of the desktop
-static QImage loadPicture()
-{
-    QString file = Labw10::settings().value(QStringLiteral("lock/wallpaper")).toString();
-    file = Labw10::expanded(file);
-    return readPicture(file.isEmpty() ? Labw10::dataPath(QStringLiteral("lockscreen.jpg")) : file);
 }
 
 // Who signed in last, for the next time the login screen comes
@@ -93,8 +86,9 @@ bool LockScreen::start()
 {
     if (m_users.isEmpty())
         return false;
-    m_blurs = Labw10::settings().value(QStringLiteral("lock/blur"), true).toBool();
-    m_picture = loadPicture(); // before locking, so that the screen does not turn black in between
+    m_pictureOnSignIn = Labw10::settings().value(QStringLiteral("lock/pictureOnSignIn"), true).toBool();
+    m_blurs = m_pictureOnSignIn && Labw10::settings().value(QStringLiteral("lock/blur"), true).toBool();
+    m_picture = readPicture(Backdrop::lockPicture()); // before locking, so that the screen does not turn black in between
     connect(&m_session, &SessionLock::refused, this, [] { QCoreApplication::exit(AlreadyLocked); });
     connect(&m_session, &SessionLock::locked, this, [this] {
         setLockedHint(true);

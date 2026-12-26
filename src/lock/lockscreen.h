@@ -40,6 +40,7 @@ public:
     void moveTo(LockWindow *window);
     const QImage &picture() const { return m_picture; }
     bool blurs() const { return m_blurs; } // the picture on the sign-in page
+    bool pictureOnSignIn() const { return m_pictureOnSignIn; }
     const QList<User> &users() const { return m_users; } // more than one only on the login screen
     int user() const { return m_user; } // the one whose password is asked for
     const NetworkState &network() const { return m_network; }
@@ -110,5 +111,5 @@ private:
     State m_state = Typing;
     Item m_focus = Field;
     int m_choice = -1, m_question = -1, m_ready;
-    bool m_othersHere = true, m_blurs = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
+    bool m_othersHere = true, m_blurs = true, m_pictureOnSignIn = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
 };

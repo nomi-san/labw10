@@ -29,6 +29,8 @@ const QList<PageInfo> &pages()
         {QStringLiteral("colors"), QStringLiteral("personalization"), QStringLiteral("colors"), tr("Colors"),
          {tr("Accent colors|theme blue red green"), tr("Automatically pick an accent color from my background"), tr("Custom color|accent"),
           tr("Start, taskbar, and action center|accent color"), tr("Title bars and window borders|accent color")}, newColorsPage},
+        {QStringLiteral("lockscreen"), QStringLiteral("personalization"), QStringLiteral("lockscreen"), tr("Lock screen"),
+         {tr("Lock screen|background picture photo spotlight sign-in"), tr("Show lock screen background picture on the sign-in screen|login password")}, newLockScreenPage},
         {QStringLiteral("fonts"), QStringLiteral("personalization"), QStringLiteral("fonts"), tr("Fonts"),
          {tr("Fonts|typeface text letters selawik segoe")}, newFontsPage},
         {QStringLiteral("start"), QStringLiteral("personalization"), QStringLiteral("start"), tr("Start"),

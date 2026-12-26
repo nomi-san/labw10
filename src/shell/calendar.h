@@ -10,7 +10,7 @@ class Calendar : public QWidget
     Q_OBJECT
 public:
     Calendar();
-    QSize sizeHint() const override { return {360, 494}; }
+    QSize sizeHint() const override { return {360, 459}; }
 
 protected:
     void paintEvent(QPaintEvent *) override;

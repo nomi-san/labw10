@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// What the desktop shows, and how a picture is placed on a screen. The preview in the Settings app uses the same code.
+// What the desktop and the lock screen show, and how a picture is placed on a screen. The Settings app uses the same code.
 #pragma once
 #include <QColor>
 #include <QImage>
@@ -20,6 +20,8 @@ QString nameOf(Fit fit);
 QString kind();                    // picture, color, slideshow or spotlight
 Scene scene();                     // from the settings file. A slideshow brings its own picture.
 QString ownPicture();              // the one that was installed, or nothing
+QString lockPicture();             // what the lock screen shows, which has settings of its own
+QString ownLockPicture();
 bool isPicture(const QString &file);
 QStringList patterns();            // *.jpg and so on
 

@@ -32,7 +32,6 @@ public:
     // Opens the search panel with text that was typed in the start menu.
     void startTyping(const QString &text);
     void openSettings(const QString &page = {}); // the Settings app
-    void editSettings(); // the settings file, for what the app does not have yet
 
     QString searchText() const { return m_searchText; }
     void setSearchText(const QString &text); // called by the search panel
@@ -49,6 +48,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     Q_SCRIPTABLE void pictureChanged(const QString &file);
     Q_SCRIPTABLE void trayChanged();
+    Q_SCRIPTABLE void spotlightChanged(); // today's picture is there
     void settingsChanged();
     void openStateChanged();
     void searchTextChanged(); // or its caret or selection

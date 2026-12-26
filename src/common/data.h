@@ -4,6 +4,7 @@
 #include "accent.h"
 
 #include <QColor>
+#include <QDateTime>
 #include <QFont>
 #include <QPixmap>
 #include <QString>
@@ -28,6 +29,7 @@ QString fontName();
 // The taskbar and its popups smooth the edges of text in grey. Programs use the colours of the screen's pixels as well.
 // Windows does the same. The shell turns this on for all of its fonts.
 void setGreyText(bool on);
+QString lockTime(const QDateTime &now); // as on the taskbar, but without AM and PM, like the lock screen of Windows
 QFont uiFont(qreal points = 9, int weight = QFont::Normal);
 
 // A symbol such as "search" or "chevron-up" in the given colour, sharp at any screen scale.

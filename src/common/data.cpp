@@ -6,6 +6,7 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -55,6 +56,13 @@ QFont uiFont(qreal points, int weight)
     if (weight >= QFont::Normal)
         f.setWeight(QFont::Weight(weight));
     return f;
+}
+
+QString lockTime(const QDateTime &now)
+{
+    static const QRegularExpression half(QStringLiteral("\\s*\\b[aA][pP]?\\b\\s*"));
+    const QString format = settings().value(QStringLiteral("clock/time"), QStringLiteral("h:mm AP")).toString();
+    return format.contains(half) ? now.toString(QString(format).replace(half, QStringLiteral("|AP"))).section(u'|', 0, 0) : now.toString(format);
 }
 
 // Without the Windows symbols, similar ones from the icon theme are used.

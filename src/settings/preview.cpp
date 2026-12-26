@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "preview.h"
+#include "common/data.h"
 #include "store.h"
 #include "ui.h"
 
+#include <QDateTime>
+#include <QLocale>
 #include <QPainter>
 #include <QScreen>
 
@@ -67,4 +70,32 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     p.setPen(Ui::ink(100));
     p.setFont(Ui::font(Ui::small));
     Ui::line(p, w.topLeft() + QPointF(9, 19), tr("Sample Text"));
+}
+
+LockPreview::LockPreview() { setAccessibleName(tr("Lock screen preview")); }
+
+void LockPreview::show(const QString &file)
+{
+    if (std::exchange(m_file, file) == file && !m_picture.isNull())
+        return;
+    m_picture = {};
+    update();
+}
+
+void LockPreview::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const qreal dpr = devicePixelRatioF();
+    const QSize want = (QSizeF(size()) * dpr).toSize();
+    if (m_picture.size() != want) {
+        m_picture = QPixmap::fromImage(Backdrop::paint({m_file, Backdrop::Fill, QColor(0x00, 0x4e, 0x8c)}, want, QRect({}, want)));
+        m_picture.setDevicePixelRatio(dpr);
+    }
+    p.drawPixmap(0, 0, m_picture);
+    const QDateTime now = QDateTime::currentDateTime();
+    p.setPen(Qt::white);
+    p.setFont(Ui::font(48, QFont::Light));
+    p.drawText(QPointF(9, 161), Labw10::lockTime(now));
+    p.setFont(Ui::font(14, 350));
+    p.drawText(QPointF(12, 188), QLocale().toString(now.date(), QStringLiteral("dddd, MMMM d")));
 }

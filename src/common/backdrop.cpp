@@ -21,10 +21,24 @@ QString Backdrop::kind()
     return kinds.contains(k) ? k : kinds.first();
 }
 
-QString Backdrop::ownPicture()
+static QString installed(const QString &name)
 {
-    const QString file = Labw10::dataPath(QStringLiteral("wallpaper.jpg"));
+    const QString file = Labw10::dataPath(name);
     return QFileInfo::exists(file) ? file : QString();
+}
+
+QString Backdrop::ownPicture() { return installed(QStringLiteral("wallpaper.jpg")); }
+QString Backdrop::ownLockPicture() { return installed(QStringLiteral("lockscreen.jpg")); }
+
+QString Backdrop::lockPicture()
+{
+    const QSettings &s = Labw10::settings();
+    QString file;
+    if (s.value(QStringLiteral("lock/kind")).toString().trimmed().toLower() == u"spotlight")
+        file = Spotlight::picture(Spotlight::source()).file;
+    if (file.isEmpty())
+        file = Labw10::expanded(s.value(QStringLiteral("lock/wallpaper")).toString());
+    return QFileInfo::exists(file) ? file : ownLockPicture();
 }
 
 Backdrop::Scene Backdrop::scene()

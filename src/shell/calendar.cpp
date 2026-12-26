@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "calendar.h"
 #include "common/data.h"
-#include "flyout.h"
 #include "look.h"
-#include "shell.h"
 
 #include <QDateTime>
 #include <QLocale>
@@ -11,7 +9,7 @@
 #include <QSettings>
 #include <QWheelEvent>
 
-static const QRect dateLine(24, 72, 250, 20), up(260, 122, 32, 32), down(308, 122, 32, 32), settingsLink(24, 461, 220, 22);
+static const QRect dateLine(24, 72, 250, 20), up(260, 122, 32, 32), down(308, 122, 32, 32);
 static constexpr int gridTop = 195, gridLeft = 12, cellWidth = 48, cellHeight = 42;
 
 static QFont px(int size, int weight = QFont::Normal)
@@ -100,10 +98,6 @@ void Calendar::paintEvent(QPaintEvent *)
         p.setPen(in ? QColor(Qt::white) : QColor(0x72, 0x72, 0x72));
         Look::text(p, r.translated(0, -2), Qt::AlignHCenter, QString::number(d.day()));
     }
-
-    p.setFont(px(14));
-    p.setPen(settingsLink.contains(m_mouse) ? Look::dim : Look::link);
-    Look::text(p, settingsLink.translated(0, -1), Qt::AlignLeft, tr("Date and time settings"));
 }
 
 void Calendar::wheelEvent(QWheelEvent *e)
@@ -127,10 +121,7 @@ void Calendar::mousePressEvent(QMouseEvent *e)
         m_month = m_month.addMonths(1);
     else if (dateLine.contains(p))
         m_month = QDate(QDate::currentDate().year(), QDate::currentDate().month(), 1);
-    else if (settingsLink.contains(p)) {
-        Flyout::dismissAll();
-        Shell::instance()->editSettings();
-    } else if (const QRect grid(gridLeft, gridTop, 7 * cellWidth, 6 * cellHeight); grid.contains(p))
+    else if (const QRect grid(gridLeft, gridTop, 7 * cellWidth, 6 * cellHeight); grid.contains(p))
         m_picked = firstCell().addDays((p.y() - gridTop) / cellHeight * 7 + (p.x() - gridLeft) / cellWidth);
     update();
 }
