@@ -29,8 +29,8 @@ protected:
     void resizeEvent(QResizeEvent *) override { layOut(); }
     void changeEvent(QEvent *) override;
     void closeEvent(QCloseEvent *) override;
-    void keyPressEvent(QKeyEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
     enum Shape { Start, WithSidebar, Narrow, Alone }; // Alone: pages behind a link have no sidebar

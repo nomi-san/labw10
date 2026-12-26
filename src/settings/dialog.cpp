@@ -19,6 +19,7 @@ class Fade : public QWidget
 public:
     explicit Fade(QWidget *window) : QWidget(window)
     {
+        setProperty("covers", true);
         setGeometry(window->rect());
         window->installEventFilter(this);
         show();
@@ -48,6 +49,7 @@ Dialog::Dialog(QWidget *window, const QString &title, QWidget *content, const QS
 {
     setAccessibleName(title);
     setFocusPolicy(Qt::NoFocus);
+    setProperty("covers", true);
     content->setParent(this);
     for (int i = 0; i < buttons.size(); ++i) {
         auto *b = new Button(buttons[i], this);

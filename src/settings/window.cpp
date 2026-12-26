@@ -171,6 +171,7 @@ Window::Window()
     FocusRing::install();
 
     connect(m_bar, &TitleBar::back, this, &Window::back);
+    qApp->installEventFilter(this);
     for (auto *b : {m_home, static_cast<NavEntry *>(m_smallHome)})
         connect(b, &QPushButton::clicked, this, [this] { open({}); });
     const auto go = [this](const QString &page, const QString &entry) { open(page, entry); };
@@ -336,12 +337,25 @@ void Window::closeEvent(QCloseEvent *e)
     QWidget::closeEvent(e);
 }
 
-void Window::keyPressEvent(QKeyEvent *e)
+// The button on the side of a mouse and Alt+Left go back, wherever the pointer or the focus is in the window.
+bool Window::eventFilter(QObject *o, QEvent *e)
 {
-    if (e->key() == Qt::Key_Back || (e->key() == Qt::Key_Left && e->modifiers() & Qt::AltModifier))
+    const auto isBack = [e] {
+        if (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonDblClick)
+            return static_cast<QMouseEvent *>(e)->button() == Qt::BackButton;
+        if (e->type() != QEvent::KeyPress)
+            return false;
+        const auto *k = static_cast<QKeyEvent *>(e);
+        return k->key() == Qt::Key_Back || (k->key() == Qt::Key_Left && k->modifiers() == Qt::AltModifier);
+    };
+    if (o->isWidgetType() && static_cast<QWidget *>(o)->window() == this && isBack()) {
+        for (auto *w = static_cast<QWidget *>(o); w; w = w->parentWidget())
+            if (w->property("covers").toBool()) // a question waits for its answer
+                return false;
         back();
-    else
-        QWidget::keyPressEvent(e);
+        return true;
+    }
+    return QWidget::eventFilter(o, e);
 }
 
 void Window::mousePressEvent(QMouseEvent *e)
