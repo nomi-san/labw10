@@ -308,6 +308,14 @@ TileArea::Spot TileArea::at(const QPoint &p) const
     return {};
 }
 
+int TileArea::headerAt(const QPoint &p) const
+{
+    for (int g = 0; g < m_groups.size(); ++g)
+        if (m_groups[g].header.contains(p))
+            return g;
+    return -1;
+}
+
 // A tile whose icon is mostly dark gets a light background, as on Windows.
 static bool isDark(const QString &icon)
 {
@@ -376,8 +384,6 @@ void TileArea::paintEvent(QPaintEvent *)
 
 void TileArea::mousePressEvent(QMouseEvent *e)
 {
-    if (m_edit)
-        m_edit->clearFocus();
     m_press = e->position().toPoint();
     const Spot s = at(m_press);
     if (e->button() == Qt::RightButton) {
@@ -402,10 +408,7 @@ void TileArea::mouseMoveEvent(QMouseEvent *e)
         return;
     }
     const Spot s = at(m_mouse);
-    int header = -1;
-    for (int g = 0; g < m_groups.size(); ++g)
-        if (m_groups[g].header.contains(m_mouse))
-            header = g;
+    const int header = headerAt(m_mouse);
     if (!(s == m_hover) || header != m_headerHover) {
         m_hover = s;
         m_headerHover = header;
@@ -511,11 +514,12 @@ void TileArea::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
     const Spot s = std::exchange(m_down, Spot{});
+    const QPoint p = e->position().toPoint();
     update();
-    if (s.group >= 0 && s == at(e->position().toPoint()))
+    if (s.group >= 0 && s == at(p))
         go(Apps::instance()->byId(m_groups[s.group].tiles[s.tile].id));
-    else if (s.group < 0 && m_headerHover >= 0)
-        rename(m_headerHover);
+    else if (const int header = headerAt(p); header >= 0 && header == headerAt(m_press))
+        rename(header);
 }
 
 void TileArea::leaveEvent(QEvent *)
@@ -529,22 +533,55 @@ void TileArea::leaveEvent(QEvent *)
 
 void TileArea::rename(int g)
 {
-    delete m_edit;
+    const QRect header = m_groups[g].header;
+    m_renamed = g;
     m_edit = new QLineEdit(m_groups[g].name, this);
-    m_edit->setGeometry(m_groups[g].header.adjusted(0, m_groups[g].header.height() - 34, 0, -8));
-    m_edit->selectAll();
+    m_edit->setGeometry(header.x(), header.bottom() - 35, header.width(), 32);
+    m_edit->setFont(Look::fieldFont(12));
+    m_edit->setTextMargins(0, 0, 0, 2); // puts the text on the line where the name was
+    m_edit->setStyleSheet(QStringLiteral("background: white; color: black; border: 2px solid %1; padding-left: 4px; selection-background-color: %1; selection-color: white").arg(Labw10::accent().name()));
+    QAction *clear = m_edit->addAction(Labw10::symbol(QStringLiteral("cancel"), 12, QColor(0x66, 0x66, 0x66), devicePixelRatioF()), QLineEdit::TrailingPosition);
+    clear->setVisible(!m_edit->text().isEmpty());
+    connect(clear, &QAction::triggered, m_edit, &QLineEdit::clear);
+    connect(m_edit, &QLineEdit::textChanged, clear, [clear](const QString &t) { clear->setVisible(!t.isEmpty()); });
+    connect(m_edit, &QLineEdit::returnPressed, this, [this] { endRename(true); });
     m_edit->show();
     m_edit->setFocus();
-    connect(m_edit, &QLineEdit::editingFinished, this, [this, g] {
-        if (!m_edit)
-            return;
-        if (g < m_groups.size())
-            m_groups[g].name = m_edit->text().trimmed();
-        std::exchange(m_edit, nullptr)->deleteLater();
+    qApp->installEventFilter(this);
+}
+
+void TileArea::endRename(bool keep)
+{
+    if (!m_edit)
+        return;
+    qApp->removeEventFilter(this);
+    if (keep && m_renamed < m_groups.size()) {
+        m_groups[m_renamed].name = m_edit->text().trimmed();
         save();
-        update();
-        window()->setFocus();
-    });
+    }
+    m_edit->hide();
+    std::exchange(m_edit, nullptr)->deleteLater();
+    update();
+    Q_EMIT renameEnded();
+}
+
+// While a group is being renamed: Escape gives it back the old name, and a click anywhere else in the start menu keeps the new one.
+bool TileArea::eventFilter(QObject *o, QEvent *e)
+{
+    if (e->type() == QEvent::KeyPress && o == m_edit && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
+        endRename(false);
+        return true;
+    }
+    if (e->type() == QEvent::ContextMenu && o == m_edit) {
+        Look::textMenu(m_edit, this, static_cast<QContextMenuEvent *>(e)->globalPos());
+        return true;
+    }
+    if (e->type() == QEvent::MouseButtonPress && o->isWidgetType()) {
+        const auto *w = static_cast<QWidget *>(o);
+        if (w->window() == window() && w != m_edit && !m_edit->isAncestorOf(w))
+            endRename(true);
+    }
+    return false;
 }
 
 void TileArea::menu(const Spot &s, const QPoint &globalPos)
@@ -749,6 +786,7 @@ StartMenu::StartMenu() : m_rail(new Rail(this)), m_apps(new AppList), m_list(new
     setFocusPolicy(Qt::StrongFocus);
     m_rail->raise();
     connect(m_rail, &Rail::viewChosen, this, &StartMenu::show);
+    connect(TileArea::instance(), &TileArea::renameEnded, this, qOverload<>(&QWidget::setFocus));
     connect(Shell::instance(), &Shell::settingsChanged, this, &StartMenu::refresh);
     refresh();
 }

@@ -51,7 +51,11 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override;
-    void hideEvent(QHideEvent *) override { drop(); }
+    void hideEvent(QHideEvent *) override { drop(); endRename(true); }
+    bool eventFilter(QObject *o, QEvent *e) override;
+
+Q_SIGNALS:
+    void renameEnded();
 
 private:
     struct Tile { QString id; bool small = false; QRect rect; };
@@ -62,18 +66,20 @@ private:
     void save() const;
     void place();
     Spot at(const QPoint &p) const;
+    int headerAt(const QPoint &p) const; // the group with its name there, or -1
     void lift(const Spot &s);
     void dragTo(const QPoint &p);
     void drop();
     void rename(int group);
+    void endRename(bool keep);
     void menu(const Spot &s, const QPoint &globalPos);
     void paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover, bool down) const;
 
     QList<Group> m_groups;
     Spot m_hover, m_down, m_drag;
     QPoint m_press, m_mouse;
-    int m_headerHover = -1;
-    QLineEdit *m_edit = nullptr;
+    int m_headerHover = -1, m_renamed = -1;
+    QLineEdit *m_edit = nullptr; // the name of that group, while the user changes it
     QWidget *m_lifted = nullptr;
 };
 
