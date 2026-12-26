@@ -16,6 +16,7 @@
 
 static const char *const name = "org.labw10.TaskManager1";
 static const char *const action = "org.labw10.taskmanager.read";
+static constexpr uint64_t permission = 60000000; // how long it lasts, in µs
 
 static uint64_t now()
 {
@@ -131,6 +132,7 @@ static int gotPermission(sd_bus_message *m, void *data, sd_bus_error *)
     if (!sd_bus_message_is_method_error(m, nullptr) && sd_bus_message_enter_container(m, 'r', "bba{ss}") > 0)
         sd_bus_message_read(m, "b", &yes);
     if (yes) {
+        std::erase_if(a->helper->allowed, [](const auto &old) { return now() - old.second > permission; });
         a->helper->allowed[sd_bus_message_get_sender(a->question)] = now();
         answer(a->question, *a->helper);
     } else {
@@ -148,9 +150,8 @@ static int onRead(sd_bus_message *m, void *data, sd_bus_error *)
         return -EACCES;
     // These names are never given to another program. Polkit is asked again now and then, because somebody else may sit at the
     // computer in the meantime.
-    if (const auto it = h.allowed.find(who); it != h.allowed.end() && now() - it->second < 60000000)
+    if (const auto it = h.allowed.find(who); it != h.allowed.end() && now() - it->second < permission)
         return answer(m, h);
-    h.allowed.erase(who);
     auto *a = new Asked{&h, sd_bus_message_ref(m)};
     const int r = sd_bus_call_method_async(sd_bus_message_get_bus(m), nullptr, "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
                                            "org.freedesktop.PolicyKit1.Authority", "CheckAuthorization", gotPermission, a, "(sa{sv})sa{ss}us", "system-bus-name", 1, "name", "s", who,
@@ -189,6 +190,9 @@ int main()
     Helper h;
     sd_bus *bus = nullptr;
     int r = sd_event_default(&h.loop);
+    // A program can be made so that reading about it never ends. Then systemd ends the helper after a while.
+    if (r >= 0)
+        r = sd_event_set_watchdog(h.loop, 1);
     if (r >= 0)
         r = sd_bus_open_system(&bus);
     if (r >= 0)

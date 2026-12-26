@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "scanner.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,7 +36,11 @@ int Scanner::ownerOf(uint64_t inode) const
     return it == m_owners.end() ? 0 : it->second;
 }
 
-// Goes through all open files of a process.
+// Anybody can open any number of files, so there are limits for one process and for one round.
+static constexpr int mostFiles = 65536, mostFilesInRound = 200000;
+static constexpr size_t mostSockets = 16384, mostCards = 64;
+
+// Goes through the open files of a process.
 void Scanner::look(int dir, Known &k)
 {
     k.sockets.clear();
@@ -45,19 +50,28 @@ void Scanner::look(int dir, Known &k)
     if (!files)
         return;
     char target[64];
-    while (const dirent *e = readdir(files)) {
+    int left = std::min(mostFiles, m_left);
+    const dirent *e;
+    while (left > 0 && (e = readdir(files))) {
         if (e->d_name[0] == '.')
             continue;
+        --left;
+        --m_left;
         const ssize_t n = readlinkat(dirfd(files), e->d_name, target, sizeof target - 1);
         if (n <= 0)
             continue;
         target[n] = 0;
         if (!strncmp(target, "socket:[", 8))
             k.sockets.push_back(strtoull(target + 8, nullptr, 10));
-        else if (!strncmp(target, "/dev/dri/", 9))
+        else if (!strncmp(target, "/dev/dri/", 9) && k.cards.size() < mostCards)
             k.cards.push_back(atoi(e->d_name));
     }
     closedir(files);
+    // The same one can be open many times.
+    std::sort(k.sockets.begin(), k.sockets.end());
+    k.sockets.erase(std::unique(k.sockets.begin(), k.sockets.end()), k.sockets.end());
+    k.sockets.resize(std::min(k.sockets.size(), mostSockets));
+    k.sockets.shrink_to_fit();
 }
 
 void Scanner::readGraphics(int pid, int dir, const Known &k)
@@ -114,6 +128,7 @@ void Scanner::scan()
     m_graphics.clear();
     m_owners.clear();
     m_clients.clear();
+    m_left = mostFilesInRound;
     for (auto &k : m_known)
         k.second.seen = false;
 
@@ -144,7 +159,8 @@ void Scanner::scan()
             k.start = field[22];
             // It opens the graphics card for the desktop and keeps a copy of the connection.
             const char *open = strchr(text, '(');
-            k.isLogin = open && (!strncmp(open, "(systemd-logind)", 16) || !strncmp(open, "(seatd)", 7));
+            struct stat s;
+            k.isLogin = open && !fstat(dir, &s) && s.st_uid == 0 && (!strncmp(open, "(systemd-logind)", 16) || !strncmp(open, "(seatd)", 7));
         }
         k.seen = true;
 
@@ -159,7 +175,7 @@ void Scanner::scan()
         // Going through all open files takes the most time, so it is done only when their number has changed, and now and then.
         struct stat s;
         const long files = fstatat(dir, "fd", &s, 0) ? -1 : long(s.st_size);
-        if (files != k.files || ++k.age > 5 + pid % 5) {
+        if (m_left > 0 && (files != k.files || ++k.age > 5 + pid % 5)) {
             look(dir, k);
             k.files = files;
             k.age = 0;

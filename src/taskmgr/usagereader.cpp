@@ -8,8 +8,11 @@
 #include <QDBusPendingReply>
 #include <QDir>
 #include <QFileInfo>
+#include <QTimer>
 
 #include <ctime>
+#include <memory>
+#include <thread>
 
 UsageReader *UsageReader::instance()
 {
@@ -41,16 +44,34 @@ static int numberOf(const QString &address)
     return qMax(0, int(cards.indexOf(address)));
 }
 
+// Without the helper, only for one's own programs. A program that hangs on a dead network drive can hold this up for good, so a
+// thread does it, and the window goes on without the numbers.
+void UsageReader::readOwn(std::function<void()> then)
+{
+    if (std::exchange(m_ownBusy, true))
+        return then();
+    const auto finish = [then = std::move(then), done = std::make_shared<bool>(false)] {
+        if (!std::exchange(*done, true))
+            then();
+    };
+    QTimer::singleShot(2000, this, finish);
+    std::thread([this, finish] {
+        m_own.scan();
+        timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        QMetaObject::invokeMethod(this, [this, finish, time = quint64(t.tv_sec) * 1000000 + quint64(t.tv_nsec) / 1000] {
+            take(time, m_own.usage(), m_own.graphics());
+            m_ownBusy = false;
+            finish();
+        }, Qt::QueuedConnection);
+    }).detach();
+}
+
 void UsageReader::read(std::function<void()> then)
 {
     if (m_waitForHelper > 0) { // it could not be used, so this is tried again only now and then
         --m_waitForHelper;
-        m_own.scan();
-        timespec t;
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        take(quint64(t.tv_sec) * 1000000 + quint64(t.tv_nsec) / 1000, m_own.usage(), m_own.graphics());
-        then();
-        return;
+        return readOwn(std::move(then));
     }
     const auto name = QStringLiteral("org.labw10.TaskManager1");
     const auto m = QDBusMessage::createMethodCall(name, QStringLiteral("/org/labw10/TaskManager1"), name, QStringLiteral("Read"));

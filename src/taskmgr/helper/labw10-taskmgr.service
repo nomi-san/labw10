@@ -6,6 +6,8 @@ Documentation=https://github.com/nomi-san/labw10
 Type=dbus
 BusName=org.labw10.TaskManager1
 ExecStart=@prefix@/libexec/labw10-taskmgr-helper
+WatchdogSec=15
+WatchdogSignal=SIGKILL
 
 # It needs root only to read. Everything else is taken away from it.
 CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_BPF CAP_NET_ADMIN

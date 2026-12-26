@@ -45,6 +45,7 @@ private:
     void readGraphics(int pid, int dir, const Known &k);
 
     std::unordered_map<int, Known> m_known;
+    int m_left = 0; // open files that may still be looked at in this round
     std::unordered_map<uint64_t, int> m_owners;
     std::map<std::pair<std::string, std::string>, int> m_clients; // connections to cards that were counted in this round
     std::vector<Usage> m_usage;

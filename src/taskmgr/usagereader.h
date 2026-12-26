@@ -40,6 +40,7 @@ public:
 
 private:
     UsageReader() = default;
+    void readOwn(std::function<void()> then);
     void take(quint64 time, const std::vector<Usage> &usage, const std::vector<GraphicsUse> &graphics);
 
     struct Before {
@@ -53,5 +54,6 @@ private:
     Scanner m_own;
     quint64 m_time = 0;
     int m_waitForHelper = 0;
+    bool m_ownBusy = false;
     bool m_helper = false, m_network = false, m_graphics = false;
 };
