@@ -48,7 +48,10 @@
     <windowRule identifier="labw10-run" dialog="yes">
       <action name="MoveToEdge" direction="left" snapWindows="no"/><action name="MoveToEdge" direction="down" snapWindows="no"/><action name="MoveRelative" x="8" y="-8"/>
     </windowRule>
-    <windowRule identifier="lxqt-policykit-agent" dialog="yes"/>
+    <!-- The window that asks for a password stays above all others. ownBorder needs patch 0018: labwc only adds the shadow. -->
+    <windowRule identifier="labw10-security" ownBorder="yes">
+      <action name="SetDecorations" decorations="border" forceSSD="yes"/><action name="AutoPlace" policy="center"/><action name="ToggleAlwaysOnTop"/>
+    </windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>

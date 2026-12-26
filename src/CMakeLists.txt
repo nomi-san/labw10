@@ -61,6 +61,7 @@ add_subdirectory(shell)
 add_subdirectory(settings)
 add_subdirectory(taskmgr)
 add_subdirectory(lock)
+add_subdirectory(security)
 add_subdirectory(session)
 add_subdirectory(spotlight)
 

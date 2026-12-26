@@ -31,7 +31,7 @@ int widthOf(const QFont &f, const QString &text);
 void line(QPainter &p, const QPointF &corner, const QString &text);
 
 // Text that wraps, cut off with "..." after so many lines. Returns the height of its box. Without a painter it only measures.
-int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most = 99, int weight = QFont::Normal);
+int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most = 9999, int weight = QFont::Normal);
 
 // A headline whose first letter starts exactly at x, without the room that letters usually have in front of them.
 void headline(QPainter &p, const QFont &f, const QPointF &corner, const QString &text);

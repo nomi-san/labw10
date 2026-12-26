@@ -28,7 +28,7 @@ QString nameOf(const Process &p)
     static const QHash<QString, const char *> own = {
         {QStringLiteral("labwc"), QT_TRANSLATE_NOOP("Programs", "Desktop Window Manager")},
         {QStringLiteral("labw10-shell"), QT_TRANSLATE_NOOP("Programs", "Taskbar and Start")},
-        {QStringLiteral("lxqt-policykit-agent"), QT_TRANSLATE_NOOP("Programs", "Password prompt")},
+        {QStringLiteral("labw10-polkit"), QT_TRANSLATE_NOOP("Programs", "Password prompt")},
     };
     if (const char *n = own.value(p.name))
         return tr(n);
@@ -47,7 +47,7 @@ QIcon iconOf(const Process &p)
 static bool isDesktop(const Process &p)
 {
     static const QSet<QString> names = {QStringLiteral("labwc"), QStringLiteral("labw10-shell"), QStringLiteral("labw10-session"), QStringLiteral("labw10-vmware-wake"),
-                                        QStringLiteral("lxqt-policykit-agent"), QStringLiteral("Xwayland"), QStringLiteral("dbus-run-session")};
+                                        QStringLiteral("labw10-polkit"), QStringLiteral("Xwayland"), QStringLiteral("dbus-run-session")};
     return names.contains(p.name);
 }
 

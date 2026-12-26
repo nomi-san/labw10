@@ -65,7 +65,7 @@ step_packages() {
 			base-devel cmake ninja git qt6-base qt6-svg layer-shell-qt networkmanager-qt pulseaudio-qt libdbusmenu-lxqt pam wayland-protocols
 			# to run them
 			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
-			networkmanager upower lxqt-policykit file
+			networkmanager upower file
 		)
 		[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 		# Another desktop has brought sound already.
@@ -81,12 +81,11 @@ step_packages() {
 		# to build the shell and the style
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
-		libdbusmenu-lxqt-dev libpam0g-dev libsystemd-dev wayland-protocols
+		libdbusmenu-lxqt-dev libpam0g-dev libpolkit-agent-1-dev libsystemd-dev wayland-protocols
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd pkexec dbus-user-session swaylock grim
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
-		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower
-		lxqt-policykit file
+		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower file
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 	! bluetooth || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones

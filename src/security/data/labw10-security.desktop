@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Security
+Exec=labw10-security
+Icon=dialog-password
+NoDisplay=true
+StartupNotify=false

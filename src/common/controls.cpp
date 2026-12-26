@@ -17,13 +17,13 @@ static constexpr int lineHeight = 19; // of 14 px text
 // How high wrapped text gets
 static int wrapped(const QString &text, int px, int width, int weight = QFont::Normal)
 {
-    return Ui::paragraph(nullptr, px, QRect(0, 0, qMax(20, width), 0), text, 99, weight);
+    return Ui::paragraph(nullptr, px, QRect(0, 0, qMax(20, width), 0), text, 9999, weight);
 }
 
 static void wrap(QPainter &p, const QRect &r, const QString &text, int px, const QColor &color, int weight = QFont::Normal)
 {
     p.setPen(color);
-    Ui::paragraph(&p, px, r, text, 99, weight);
+    Ui::paragraph(&p, px, r, text, 9999, weight);
 }
 
 static void prepare(QWidget *w)
