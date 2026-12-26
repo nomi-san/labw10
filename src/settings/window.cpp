@@ -233,7 +233,7 @@ void Window::show(const QString &id)
     if (now) {
         m_page = now->create();
         connect(m_page, &Page::open, this, [this](const QString &page) { open(page); });
-        m_scroll = new ThinScroll(m_page, this, 2);
+        m_scroll = new ThinScroll(m_page, this, OverlayBar::light);
         m_scroll->show();
     }
     if (now && !now->category.isEmpty() && (m_nav.isEmpty() || !before || before->category != now->category)) {

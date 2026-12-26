@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/scroll.h"
+
 #include <QDateTime>
 #include <QImage>
 #include <QObject>
@@ -91,6 +93,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *) override { m_drag = false; update(); }
     void wheelEvent(QWheelEvent *) override;
     void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; update(); }
+    void resizeEvent(QResizeEvent *) override { m_height = -1; } // the list has another height
 
 private:
     struct Hit { QRect rect; uint id; QString action; bool close; QString group; };
@@ -100,5 +103,6 @@ private:
     QStringList m_expanded; // programs that show all of their messages
     QList<Hit> m_hits;
     QPoint m_mouse{-1, -1};
-    int m_scroll = 0, m_height = 0;
+    int m_height = 0;
+    OverlayBar *m_bar = new OverlayBar(OverlayBar::dark, this);
 };

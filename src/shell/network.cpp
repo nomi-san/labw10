@@ -133,6 +133,8 @@ NetworkPanel::NetworkPanel() : m_password(new QLineEdit(this))
             if (r.ssid == m_open && r.wifi)
                 return connectTo(r, m_password->text());
     });
+    connect(m_bar, &OverlayBar::moved, this, &NetworkPanel::place);
+    connect(m_bar, &OverlayBar::entered, this, [this] { m_mouse = {-1, -1}; update(); });
     connect(Network::instance(), &Network::changed, this, &NetworkPanel::refresh);
     connect(Bluetooth::instance(), &Bluetooth::changed, this, qOverload<>(&QWidget::update));
     refresh();
@@ -143,7 +145,7 @@ void NetworkPanel::reset()
     m_open.clear();
     m_asking = false;
     m_error.clear();
-    m_scroll = 0;
+    m_bar->setValue(0);
     for (const NM::Device::Ptr &d : NM::networkInterfaces())
         if (auto w = d.objectCast<NM::WirelessDevice>())
             w->requestScan();
@@ -226,7 +228,7 @@ static bool hasWifi()
 void NetworkPanel::place()
 {
     const bool cable = !m_rows.isEmpty() && !m_rows.first().wifi;
-    int y = (cable ? 0 : 6) - m_scroll;
+    int y = (cable ? 0 : 6) - m_bar->value();
     bool ask = false;
     for (Row &r : m_rows) {
         const bool open = r.wifi && r.ssid == m_open;
@@ -237,12 +239,13 @@ void NetworkPanel::place()
         }
         y += r.rect.height();
     }
-    m_total = y + m_scroll;
+    m_total = y + m_bar->value();
     m_password->setEnabled(ask); // a hidden field must not collect what is typed
     if (m_password->isVisible() != ask)
         m_password->setVisible(ask);
     updateGeometry();
     update();
+    m_bar->setNumbers(m_total, {0, 0, width(), listHeight()});
 }
 
 int NetworkPanel::listHeight() const { return hasWifi() ? wifiHeight - footer - tileHeight - 4 : qBound(cableHeight, m_total, 520); }
@@ -446,6 +449,5 @@ void NetworkPanel::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPo
 
 void NetworkPanel::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_total - listHeight()));
-    place();
+    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
 }

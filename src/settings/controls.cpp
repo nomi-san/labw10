@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "controls.h"
+#include "common/scroll.h"
 #include "ui.h"
 
 #include <QApplication>
@@ -206,10 +207,13 @@ public:
         setAttribute(Qt::WA_DeleteOnClose);
         setMouseTracking(true);
         const int shown = qMin(most, count());
-        m_first = qBound(0, m_hot - shown / 2, count() - shown);
         const QRect r = box->box();
         resize(r.width(), shown * row + 2 * edge);
-        move(box->mapToGlobal(r.topLeft() - QPoint(0, (qMax(0, m_hot) - m_first) * row + edge)));
+        m_bar->setNumbers(count() * row + 2 * edge - 2, rect().adjusted(1, 1, -1, -1));
+        m_bar->setValue((m_hot - shown / 2) * row);
+        connect(m_bar, &OverlayBar::moved, this, qOverload<>(&QWidget::update));
+        connect(m_bar, &OverlayBar::entered, this, [this] { m_hot = -1; update(); });
+        move(box->mapToGlobal(r.topLeft() - QPoint(0, top(qMax(0, m_hot)))));
     }
 
 protected:
@@ -219,9 +223,9 @@ protected:
         p.fillRect(rect(), Ui::theme().popupLine);
         p.fillRect(rect().adjusted(1, 1, -1, -1), Ui::theme().popup);
         p.setFont(Ui::font(Ui::body));
-        const int shown = (height() - 2 * edge) / row;
-        for (int i = 0; i < shown; ++i) {
-            const int n = m_first + i, y = edge + i * row;
+        p.setClipRect(rect().adjusted(1, 1, -1, -1));
+        for (int n = 0; n < count(); ++n) {
+            const int y = top(n);
             const QRect r(2, y + 1, width() - 4, row - 2);
             if (n == m_box->current())
                 p.fillRect(r, Ui::accent(n == m_hot && m_moved ? 2 : 3));
@@ -229,10 +233,6 @@ protected:
                 p.fillRect(r, ink(m_down ? 20 : 10));
             p.setPen(ink(100));
             Ui::line(p, QPointF(12, y + 6), QFontMetrics(p.font()).elidedText(m_box->items()[n], Qt::ElideRight, width() - 24));
-        }
-        if (shown < count()) {
-            const int h = height() - 2, len = qMax(24, h * shown / count());
-            p.fillRect(width() - 4, 1 + (h - len) * m_first / (count() - shown), 2, len, ink(50));
         }
     }
     void mouseMoveEvent(QMouseEvent *e) override
@@ -254,7 +254,7 @@ protected:
         if (n >= 0 && (std::exchange(m_down, false) || m_moved))
             finish(n);
     }
-    void wheelEvent(QWheelEvent *e) override { scrollTo(m_first - e->angleDelta().y() / 40); }
+    void wheelEvent(QWheelEvent *e) override { m_bar->setValue(m_bar->value() - e->angleDelta().y() * 3 * row / 120); }
     void keyPressEvent(QKeyEvent *e) override
     {
         switch (e->key()) {
@@ -280,16 +280,17 @@ private:
     int count() const { return int(m_box->items().size()); }
     int at(const QPoint &p) const
     {
-        const int i = (p.y() - edge) / row;
-        return !rect().contains(p) || p.y() < edge || edge + (i + 1) * row > height() ? -1 : m_first + i;
+        const int y = p.y() - top(0);
+        return rect().contains(p) && y >= 0 && y / row < count() ? y / row : -1;
     }
-    void scrollTo(int first) { m_first = qBound(0, first, count() - (height() - 2 * edge) / row); update(); }
+    int top(int n) const { return edge + n * row - m_bar->value(); }
     void select(int n)
     {
         m_moved = true;
         m_hot = qBound(0, n, count() - 1);
-        const int shown = (height() - 2 * edge) / row;
-        scrollTo(m_hot < m_first ? m_hot : m_hot >= m_first + shown ? m_hot - shown + 1 : m_first);
+        const int over = edge - top(m_hot), below = top(m_hot) + row + edge - height();
+        m_bar->setValue(m_bar->value() + (over > 0 ? -over : qMax(0, below)));
+        update();
     }
     void finish(int n)
     {
@@ -300,8 +301,9 @@ private:
 
     Combo *m_box;
     std::function<void(int)> m_done;
-    int m_hot, m_first = 0;
+    int m_hot;
     bool m_down = false, m_moved = false;
+    OverlayBar *m_bar = new OverlayBar(OverlayBar::light, this);
 };
 } // namespace
 

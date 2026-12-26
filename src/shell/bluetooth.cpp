@@ -300,6 +300,8 @@ static QRect tileRect(int y) { return {4, y + 8, Look::switchWidth, Look::switch
 BluetoothPanel::BluetoothPanel()
 {
     setMouseTracking(true);
+    connect(m_bar, &OverlayBar::moved, this, &BluetoothPanel::place);
+    connect(m_bar, &OverlayBar::entered, this, [this] { m_mouse = {-1, -1}; update(); });
     connect(Bluetooth::instance(), &Bluetooth::changed, this, &BluetoothPanel::place);
     place();
 }
@@ -307,7 +309,7 @@ BluetoothPanel::BluetoothPanel()
 void BluetoothPanel::reset()
 {
     m_open.clear();
-    m_scroll = 0;
+    m_bar->setValue(0);
     place();
 }
 
@@ -329,7 +331,7 @@ void BluetoothPanel::place()
     if (q.kind != Bluetooth::Question::None)
         m_open = q.device; // a question must be seen
     m_rows.clear();
-    int y = 6 - m_scroll;
+    int y = 6 - m_bar->value();
     for (const BluetoothDevice &d : Bluetooth::instance()->devices()) {
         const bool open = d.path == m_open, status = open || d.connected || d.busy || !d.error.isEmpty();
         if (!m_rows.isEmpty() && m_rows.last().device.paired && !d.paired)
@@ -339,9 +341,10 @@ void BluetoothPanel::place()
         m_rows.last().rect = QRect(0, y, width(), rowHeight + (status ? statusExtra : 0) + (open && !buttons(r).isEmpty() ? openExtra : 0));
         y += m_rows.last().rect.height();
     }
-    m_total = y + m_scroll;
+    m_total = y + m_bar->value();
     updateGeometry();
     update();
+    m_bar->setNumbers(m_total + 6, {0, 0, width(), listHeight()});
 }
 
 int BluetoothPanel::listHeight() const { return qBound(least, m_total + 6, most); }
@@ -450,8 +453,7 @@ void BluetoothPanel::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().to
 
 void BluetoothPanel::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_total + 6 - listHeight()));
-    place();
+    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
 }
 
 #include "bluetooth.moc"

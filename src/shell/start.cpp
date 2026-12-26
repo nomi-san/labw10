@@ -694,7 +694,7 @@ void Rail::leaveEvent(QEvent *) { m_hover = -2; setWide(false); update(); }
 
 // --- start menu ----------------------------------------------------------------------------------
 
-StartMenu::StartMenu() : m_rail(new Rail(this)), m_list(new ThinScroll(new AppList, this)), m_tiles(new ThinScroll(new TileArea, this))
+StartMenu::StartMenu() : m_rail(new Rail(this)), m_list(new ThinScroll(new AppList, this, OverlayBar::start)), m_tiles(new ThinScroll(new TileArea, this, OverlayBar::start))
 {
     setFocusPolicy(Qt::StrongFocus);
     m_rail->raise();

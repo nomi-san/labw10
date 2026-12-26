@@ -314,6 +314,8 @@ ActionCenter::ActionCenter()
     setMouseTracking(true);
     connect(Notifications::instance(), &Notifications::changed, this, qOverload<>(&QWidget::update));
     connect(Backlight::instance(), &Backlight::changed, this, qOverload<>(&QWidget::update));
+    connect(m_bar, &OverlayBar::moved, this, qOverload<>(&QWidget::update));
+    connect(m_bar, &OverlayBar::entered, this, [this] { m_mouse = {-1, -1}; update(); });
 }
 
 static QString ago(const QDateTime &t)
@@ -342,7 +344,12 @@ void ActionCenter::paintEvent(QPaintEvent *)
         p.drawPixmap(width() - 40, s.y - 10, Labw10::symbol(QStringLiteral("brightness"), 20, Qt::white, dpr));
         s.paint(p, Backlight::instance()->percent(), m_drag || s.area().contains(m_mouse));
     }
+    const auto numbers = [this](int total) { // of the scroll bar, once everything is drawn
+        if (std::exchange(m_height, total) != total)
+            QTimer::singleShot(0, this, [this] { m_bar->setNumbers(m_height, {0, 0, width(), bottom() - clearRoom}); });
+    };
     if (store->notes().isEmpty()) {
+        numbers(0);
         p.setFont(px(15));
         p.setPen(grey);
         Look::text(p, rect().adjusted(0, 0, 0, -height() / 4), Qt::AlignHCenter, tr("No new notifications"));
@@ -358,7 +365,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
         groups[n.app] << &n;
     }
     p.setClipRect(0, 0, width(), bottom() - clearRoom);
-    int y = -m_scroll;
+    int y = -m_bar->value();
     for (const QString &app : std::as_const(order)) {
         // the program's icon and name, centred together
         const QList<const Note *> &notes = groups[app];
@@ -408,7 +415,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
             y += 36;
         }
     }
-    m_height = y + m_scroll + 16;
+    numbers(y + m_bar->value() + 16);
     p.setClipping(false);
     p.setFont(px(12));
     p.setPen(clearLink().contains(m_mouse) ? Look::dim : Look::link);
@@ -435,7 +442,7 @@ void ActionCenter::mousePressEvent(QMouseEvent *e)
             if (!hit.group.isNull()) { // "See more" or "See less"
                 if (!m_expanded.removeOne(hit.group))
                     m_expanded.append(hit.group);
-                m_scroll = 0;
+                m_bar->setValue(0);
                 update();
             } else if (hit.close)
                 Notifications::instance()->remove(hit.id, Notifications::Dismissed);
@@ -456,6 +463,5 @@ void ActionCenter::mouseMoveEvent(QMouseEvent *e)
 
 void ActionCenter::wheelEvent(QWheelEvent *e)
 {
-    m_scroll = qBound(0, m_scroll - e->angleDelta().y() / 2, qMax(0, m_height - bottom() + clearRoom));
-    update();
+    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
 }

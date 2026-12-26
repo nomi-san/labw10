@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/scroll.h"
+
 #include <QTimer>
 #include <QWidget>
 
@@ -61,5 +63,6 @@ private:
     QString m_error;
     QLineEdit *m_password;
     QPoint m_mouse{-1, -1};
-    int m_scroll = 0, m_total = 0;
+    int m_total = 0;
+    OverlayBar *m_bar = new OverlayBar(OverlayBar::dark, this);
 };
