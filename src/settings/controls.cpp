@@ -586,8 +586,8 @@ void FocusRing::follow()
     QRect r = w->geometry();
     if (auto *c = qobject_cast<Combo *>(w))
         r = c->box().translated(r.topLeft());
-    else if (qobject_cast<Toggle *>(w))
-        r = QRect(r.x() - 4, r.bottom() - 29, 90, 27);
+    else if (auto *t = qobject_cast<Toggle *>(w))
+        r = QRect(r.topLeft() + t->place() - QPoint(4, 4), QSize(90, 27));
     else if (qobject_cast<Slider *>(w))
         r.adjust(-4, lineHeight + 3, 4, -3); // below its title, 7 px wider on both sides
     QWidget *on = w->parentWidget();
