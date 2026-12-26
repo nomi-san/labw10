@@ -2,13 +2,13 @@
 
 Your Windows 10 workspace on Linux.
 
-labw10 is a desktop for Debian 13 that looks and works like Windows 10: the taskbar, the start menu, the tray popups, the
-window frames, and a matching style for Qt 6 and GTK programs. It runs on Wayland with the [labwc](https://labwc.github.io)
-window manager. The shell is written from scratch in C++ and Qt 6.
+labw10 is a desktop for Debian 13 and Arch Linux that looks and works like Windows 10: the taskbar, the start menu, the tray
+popups, the window frames, and a matching style for Qt 6 and GTK programs. It runs on Wayland with the
+[labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
 
-> **Status:** young. It is developed and tested in a virtual machine. Wi-Fi, Bluetooth, battery and brightness have only
-> been tested with simulated hardware so far. Reports from real computers are very welcome. The messages of the desktop
-> help with that: `journalctl -b -t labw10 -t labw10-login`
+> **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery and
+> brightness have had little testing on real hardware. Reports from other computers are very welcome. The messages of the
+> desktop help with that: `journalctl -b -t labw10 -t labw10-login`
 
 ## What you get
 
@@ -25,8 +25,14 @@ window manager. The shell is written from scratch in C++ and Qt 6.
 
 ## Install
 
-You need Debian 13 (trixie) on a 64-bit PC, an internet connection and a user who may use `sudo`. A fresh Debian without
-a desktop is best. The installer adds about 500 Debian packages, most of them for building labw10.
+You need a 64-bit PC with one of these systems, an internet connection and a user who may use `sudo`:
+
+- **Debian 13** (trixie). A fresh one without a desktop is best. The installer adds about 500 packages, most of them for
+  building labw10.
+- **Arch Linux**, or a system based on it such as CachyOS. Update it first: `sudo pacman -Syu`.
+
+If the computer already has another desktop, such as KDE Plasma, both can live side by side. See
+[below](#next-to-another-desktop).
 
 ### 1. Get the real look (optional)
 
@@ -37,14 +43,14 @@ images, mouse pointers and pictures for the desktop and the lock screen from it,
 powershell -ExecutionPolicy Bypass -File assets\extract-windows.ps1 -SegoeUI
 ```
 
-Then copy the new folder `.local\extracted` to the same place in the project folder on the Debian computer. Leave out
+Then copy the new folder `.local\extracted` to the same place in the project folder on the Linux computer. Leave out
 `-SegoeUI` if you do not want the font. Without these files, labw10 uses open icons, the open font Selawik and a plainer
 look.
 
 ### 2. Run the installer
 
 ```sh
-sudo apt install git
+sudo apt install git        # on Arch: sudo pacman -S git
 git clone https://github.com/nomi-san/labw10.git
 cd labw10
 ./install.sh
@@ -59,18 +65,30 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
 | `--assets <folder>` | takes the Windows files from another folder |
 | `--autologin` | signs you in without asking for a password |
 | `--no-apps` | leaves out the file manager, terminal and text editor |
+| `--login-screen` | replaces the login screen of another desktop with the one of labw10 |
 | `--keep-network` | does not touch the network setup; the network popup then stays empty |
 | `--only <steps>` | runs only some steps, such as `assets,shell` |
-| `--uninstall` | removes labw10 again; the Debian packages stay |
+| `--uninstall` | removes labw10 again; the packages it needed stay |
 
 ### What it changes on your computer
 
-- labwc and newer versions of the libraries it needs go to `/opt/labwc`, and labw10 goes to `/opt/labw10`. No Debian
-  package is replaced.
-- The computer starts to the login screen of labw10. The service greetd runs it. If it does not work on your computer, a
-  login with text takes its place.
-- NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that fails, the
-  old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
+- labwc goes to `/opt/labwc`, on Debian together with newer versions of the libraries it needs, and labw10 goes to
+  `/opt/labw10`. No package is replaced.
+- The computer starts to the login screen of labw10, unless it already has one. The service greetd runs it. If it does not
+  work on your computer, a login with text takes its place.
+- On Debian, NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that
+  fails, the old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
+
+### Next to another desktop
+
+The login screen of the computer stays. Sign out, choose **labw10** in its list of desktops, and sign in. The other desktop
+keeps its look: labw10 has its own settings for GTK programs, and it takes over the language you chose in Plasma. The fonts
+Selawik and Segoe UI are there for all desktops, so some websites may use them.
+
+### After updates of Arch
+
+labw10 uses internal parts of Qt, and Arch gets a new version of Qt every few months. pacman then tells you to build labw10
+again: `./install.sh --only shell`
 
 ## Settings
 
@@ -114,7 +132,8 @@ The login screen looks like the desktop of the user who signed in last. For that
 settings and pictures in `/var/lib/labw10/login`. After adding a user to the computer, run `./install.sh --only login`
 once, so that this user gets a folder there too.
 
-The keyboard layout is the one you chose while installing Debian. It is in `/etc/default/keyboard`.
+The keyboard layout is the one you chose while installing the system. Debian keeps it in `/etc/default/keyboard`, and Arch in
+`/etc/vconsole.conf`. On a sharp screen everything is larger from the first start on. You can change that under Display.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy.
@@ -127,8 +146,8 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 | --- | --- |
 | Firefox | nothing |
 | programs of GNOME | nothing |
-| Chromium from Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
-| Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
+| Chromium on Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
+| Chromium on Arch, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
 | VS Code | the setting `"window.titleBarStyle": "native"` |
 
 If you prefer another look for GTK programs, run `gsettings set org.gnome.desktop.interface gtk-theme Adwaita` and log in
@@ -172,6 +191,7 @@ again.
 | `labwc` | build script, small patches, theme and key bindings for labwc |
 | `gtk` | the look of GTK 3 and GTK 4 programs, written in CSS |
 | `assets` | the script for Windows files, and the font Selawik |
+| `scripts` | small helpers for the network and for updates of Qt, which the installer uses |
 | `tests` | small helpers for trying things out |
 
 The labwc patches only add details. If one does not fit a newer labwc, the build skips it and goes on.
