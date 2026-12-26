@@ -174,13 +174,12 @@ void SearchPanel::mouseMoveEvent(QMouseEvent *e)
 void SearchPanel::mousePressEvent(QMouseEvent *e)
 {
     const int i = at(e->position().toPoint());
-    if (i >= 1000) {
+    if (e->button() == Qt::RightButton) {
+        if (i >= 0 && i < 1000) // look at it first
+            select(i);
+    } else if (i >= 1000) {
         m_entries[i - 1000].action();
     } else if (i >= 0) {
-        if (e->button() == Qt::RightButton) { // look at it first
-            select(i);
-            return;
-        }
         Flyout::dismissAll();
         Apps::launch(m_results[i]);
     }
