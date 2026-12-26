@@ -43,7 +43,7 @@ static QString findProgram(const QString &name, bool asRoot)
         const QFileInfo f(name);
         return f.isFile() && f.isExecutable() ? f.absoluteFilePath() : QString();
     }
-    return QStandardPaths::findExecutable(name, asRoot ? QStringList{QStringLiteral("/usr/local/sbin"), QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/sbin"), QStringLiteral("/usr/bin"), QStringLiteral(LABW10_BIN)} : QStringList());
+    return QStandardPaths::findExecutable(name, asRoot ? QStringList{QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/usr/local/sbin"), QStringLiteral("/usr/sbin"), QStringLiteral(LABW10_BIN)} : QStringList());
 }
 static QString terminal(bool asRoot) { return asRoot ? QStringLiteral("qterminal") : Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString(); }
 
