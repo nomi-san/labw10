@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QLocale>
 #include <QPainter>
+#include <QSet>
 #include <QSettings>
 #include <QWheelEvent>
 
@@ -72,8 +73,14 @@ void Calendar::paintEvent(QPaintEvent *)
 
     p.setFont(px(12));
     p.setPen(Qt::white);
+    QStringList days;
     for (int i = 0; i < 7; ++i)
-        Look::text(p, QRect(gridLeft + i * cellWidth, 166, cellWidth, 22), Qt::AlignHCenter, l.dayName((l.firstDayOfWeek() + i - 1) % 7 + 1, QLocale::ShortFormat).left(2));
+        days << l.dayName((l.firstDayOfWeek() + i - 1) % 7 + 1, QLocale::ShortFormat).left(2);
+    if (QSet<QString>(days.begin(), days.end()).size() < 7) // in some languages they all begin alike
+        for (int i = 0; i < 7; ++i)
+            days[i] = l.dayName((l.firstDayOfWeek() + i - 1) % 7 + 1, QLocale::NarrowFormat);
+    for (int i = 0; i < 7; ++i)
+        Look::text(p, QRect(gridLeft + i * cellWidth, 166, cellWidth, 22), Qt::AlignHCenter, days[i]);
 
     p.setFont(px(15));
     const QDate first = firstCell(), today = now.date();
