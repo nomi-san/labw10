@@ -24,6 +24,9 @@ private:
     struct Figures { // of a process or a whole program
         double cpu = 0;
         quint64 memory = 0;
+        double disk = 0, network = 0, graphics = 0;
+        QString engine;
+        bool all = true; // false: the disk and graphics use of this one is not known
     };
     struct Chosen {
         const Program *program = nullptr;
@@ -39,14 +42,17 @@ private:
     void columnMenu(const QPoint &at);
     QMenu *valuesMenu(QMenu *parent);
     Chosen chosen() const;
-    Figures figuresOf(const Process &p) const { return {p.cpu, p.memory}; }
+    Figures figuresOf(const Process &p) const;
     QStringList texts(const Figures &f, const Program *g, const Process *p, QList<int> *heat) const;
     int compare(const RowList::Row &a, const RowList::Row &b) const;
 
     RowList *m_list;
     std::vector<Program> m_programs;
     QHash<quint64, Figures> m_figures;
-    QStringList m_shown; // ids of the columns
+    QStringList m_shown, m_visible; // ids of the columns. Not visible: those without any numbers on this computer
+    Figures m_total;
     QString m_sort;
-    bool m_descending, m_groups, m_memoryInPercent;
+    bool m_descending, m_groups;
+    QSet<QString> m_inPercent; // columns that show a share instead of a value
+    bool m_graphics = false;   // the driver tells what programs use
 };

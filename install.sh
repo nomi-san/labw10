@@ -81,7 +81,7 @@ step_packages() {
 		# to build the shell and the style
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
-		libdbusmenu-lxqt-dev libpam0g-dev wayland-protocols
+		libdbusmenu-lxqt-dev libpam0g-dev libsystemd-dev wayland-protocols
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
@@ -169,6 +169,14 @@ step_shell() {
 	local rules=system-auth
 	[ ! -e /etc/pam.d/common-auth ] || rules=common-auth
 	sed "s/@rules@/$rules/" "$HERE/src/lock/labw10-lock.pam" | sudo install -Dm644 /dev/stdin /etc/pam.d/labw10-lock
+	# The part of Task Manager that reads the numbers of all programs. systemd starts it only while Task Manager is open.
+	local h=$HERE/src/taskmgr/helper
+	sed "s|@prefix@|$PREFIX|" "$h/labw10-taskmgr.service" | sudo install -Dm644 /dev/stdin /etc/systemd/system/labw10-taskmgr.service
+	sudo install -Dm644 -t /usr/share/dbus-1/system-services "$h/org.labw10.TaskManager1.service"
+	sudo install -Dm644 -t /usr/share/dbus-1/system.d "$h/org.labw10.TaskManager1.conf"
+	sudo install -Dm644 -t /usr/share/polkit-1/actions "$h/org.labw10.taskmanager.policy"
+	sudo systemctl daemon-reload
+	sudo systemctl reload dbus 2>/dev/null || true # it notices new files by itself, but this is quicker
 	[ $SYSTEM != arch ] || {
 		# Arch gets new versions of Qt all the time. After a larger step, labw10 has to be built again.
 		pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
@@ -257,6 +265,9 @@ step_uninstall() {
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
+	sudo systemctl stop labw10-taskmgr 2>/dev/null || true
+	sudo rm -f /etc/systemd/system/labw10-taskmgr.service /usr/share/dbus-1/{system-services/org.labw10.TaskManager1.service,system.d/org.labw10.TaskManager1.conf} /usr/share/polkit-1/actions/org.labw10.taskmanager.policy
+	sudo systemctl daemon-reload
 	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo rm -rf /var/lib/labw10 /var/lib/greetd/.local/state/labw10

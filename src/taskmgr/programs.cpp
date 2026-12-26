@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QMultiHash>
+#include <QSet>
 
 quint64 Program::id() const
 {

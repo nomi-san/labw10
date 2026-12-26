@@ -1,0 +1,34 @@
+[Unit]
+Description=Numbers for Task Manager of labw10
+Documentation=https://github.com/nomi-san/labw10
+
+[Service]
+Type=dbus
+BusName=org.labw10.TaskManager1
+ExecStart=@prefix@/libexec/labw10-taskmgr-helper
+
+# It needs root only to read. Everything else is taken away from it.
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_BPF CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service bpf
+SystemCallFilter=~@resources @chown @setuid @keyring
+MemoryMax=64M
+TasksMax=4

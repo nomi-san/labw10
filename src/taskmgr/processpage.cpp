@@ -3,9 +3,11 @@
 #include "common/toplevels.h"
 #include "ending.h"
 #include "filemanager.h"
+#include "machine.h"
 #include "state.h"
 #include "ui.h"
 #include "units.h"
+#include "usagereader.h"
 
 #include <QActionGroup>
 #include <QCollator>
@@ -33,6 +35,10 @@ static const ColumnInfo allColumns[] = {
     {"command", QT_TRANSLATE_NOOP("ProcessPage", "Command line"), "", 200, false},
     {"cpu", QT_TRANSLATE_NOOP("ProcessPage", "CPU"), QT_TRANSLATE_NOOP("ProcessPage", "Total processor utilization across all cores"), 73, true},
     {"memory", QT_TRANSLATE_NOOP("ProcessPage", "Memory"), QT_TRANSLATE_NOOP("ProcessPage", "Physical memory in use by active processes"), 73, true},
+    {"disk", QT_TRANSLATE_NOOP("ProcessPage", "Disk"), QT_TRANSLATE_NOOP("ProcessPage", "Total utilization across all physical drives"), 73, true},
+    {"network", QT_TRANSLATE_NOOP("ProcessPage", "Network"), QT_TRANSLATE_NOOP("ProcessPage", "Network utilization on the current primary network"), 73, true},
+    {"gpu", QT_TRANSLATE_NOOP("ProcessPage", "GPU"), QT_TRANSLATE_NOOP("ProcessPage", "Highest utilization across all GPU engines"), 73, true},
+    {"engine", QT_TRANSLATE_NOOP("ProcessPage", "GPU engine"), "", 200, false},
 };
 
 static const ColumnInfo &info(const QString &id)
@@ -55,17 +61,18 @@ static int heatOf(double value, std::initializer_list<double> limits)
 ProcessPage::ProcessPage(QWidget *parent) : Page(parent), m_list(new RowList(this))
 {
     const QSettings &s = state();
-    m_shown = s.value(QStringLiteral("processes/columns"), QStringList{QStringLiteral("name"), QStringLiteral("status"), QStringLiteral("cpu"), QStringLiteral("memory")}).toStringList();
+    m_shown = s.value(QStringLiteral("processes/columns"), QStringList{QStringLiteral("name"), QStringLiteral("status"), QStringLiteral("cpu"), QStringLiteral("memory"), QStringLiteral("disk"), QStringLiteral("network"), QStringLiteral("gpu"), QStringLiteral("engine")}).toStringList();
     m_sort = s.value(QStringLiteral("processes/sort"), QStringLiteral("name")).toString();
     m_descending = s.value(QStringLiteral("processes/descending"), false).toBool();
     m_groups = s.value(QStringLiteral("processes/groups"), true).toBool();
-    m_memoryInPercent = s.value(QStringLiteral("processes/memoryInPercent"), false).toBool();
+    const QStringList percent = s.value(QStringLiteral("processes/percent")).toStringList();
+    m_inPercent = QSet<QString>(percent.begin(), percent.end());
     setFocusProxy(m_list);
     makeColumns();
 
     connect(m_list, &RowList::chosenChanged, this, &Page::actionsChanged);
     connect(m_list, &RowList::columnClicked, this, &ProcessPage::sortBy);
-    connect(m_list, &RowList::columnResized, this, [this](int c) { state().setValue(QStringLiteral("processes/width-") + m_shown[c], m_list->columns()[c].width); });
+    connect(m_list, &RowList::columnResized, this, [this](int c) { state().setValue(QStringLiteral("processes/width-") + m_visible[c], m_list->columns()[c].width); });
     connect(m_list, &RowList::menuWanted, this, &ProcessPage::rowMenu);
     connect(m_list, &RowList::columnMenuWanted, this, [this](int, const QPoint &at) { columnMenu(at); });
     connect(m_list, &RowList::activated, this, [this] {
@@ -79,17 +86,21 @@ ProcessPage::ProcessPage(QWidget *parent) : Page(parent), m_list(new RowList(thi
 void ProcessPage::makeColumns()
 {
     QList<RowList::Column> columns;
+    m_visible.clear();
     for (const QString &id : std::as_const(m_shown)) {
+        if (!m_graphics && (id == u"gpu" || id == u"engine"))
+            continue;
+        m_visible << id;
         const ColumnInfo &i = info(id);
         columns << RowList::Column{id, tr(i.title), state().value(QStringLiteral("processes/width-") + id, i.width).toInt(), i.number, {}, i.hint[0] ? tr(i.hint) : QString()};
     }
     m_list->setColumns(columns);
-    m_list->setSorted(int(m_shown.indexOf(m_sort)), m_descending);
+    m_list->setSorted(int(m_visible.indexOf(m_sort)), m_descending);
 }
 
 void ProcessPage::sortBy(int column)
 {
-    const QString id = m_shown[column];
+    const QString id = m_visible[column];
     m_descending = id == m_sort ? !m_descending : info(id).number; // the largest numbers first
     m_sort = id;
     state().setValue(QStringLiteral("processes/sort"), m_sort);
@@ -105,10 +116,16 @@ static QString number(double v, int decimals)
     return v < 0.5 * std::pow(10, -decimals) ? QStringLiteral("0") : l.toString(v, 'f', decimals);
 }
 
+ProcessPage::Figures ProcessPage::figuresOf(const Process &p) const
+{
+    const UsageReader::Rates r = UsageReader::instance()->of(p.id());
+    return {p.cpu, p.memory, r.disk, r.network, r.graphics, r.engine, p.owner == Processes::me() || UsageReader::instance()->complete()};
+}
+
 QStringList ProcessPage::texts(const Figures &f, const Program *g, const Process *p, QList<int> *heat) const
 {
     QStringList out;
-    for (const QString &c : m_shown) {
+    for (const QString &c : m_visible) {
         QString t;
         int h = 1;
         if (c == u"name")
@@ -128,9 +145,27 @@ QStringList ProcessPage::texts(const Figures &f, const Program *g, const Process
             h = heatOf(f.cpu < 0.05 ? 0 : f.cpu, {10, 20, 35, 60, 80, 95});
         } else if (c == u"memory") {
             const double share = 100.0 * double(f.memory) / double(Processes::allMemory());
-            t = m_memoryInPercent ? number(share, 1) + u'%' : tr("%1 MB").arg(number(double(f.memory) / 1048576, 1));
+            t = m_inPercent.contains(c) ? number(share, 1) + u'%' : tr("%1 MB").arg(number(double(f.memory) / 1048576, 1));
             h = heatOf(share, {3, 11, 25, 40, 60, 80});
-        }
+        } else if (c == u"disk") {
+            const double all = m_total.disk, share = all > 0 ? Machine::instance()->diskActive() * f.disk / all : 0, mb = f.disk / 1048576;
+            t = m_inPercent.contains(c) ? number(share, 1) + u'%' : tr("%1 MB/s").arg(number(mb, 1));
+            h = heatOf(mb, {10, 40, 100, 250, 500, 1000});
+            if (!f.all)
+                t.clear(); // no number is better than a wrong one
+        } else if (c == u"network") {
+            const double all = m_total.network, share = all > 0 ? Machine::instance()->networkUse() * f.network / all : 0, mbit = f.network / 1e6;
+            t = m_inPercent.contains(c) ? number(share, 1) + u'%' : tr("%1 Mbps").arg(number(mbit, 1));
+            h = heatOf(mbit, {10, 40, 100, 250, 500, 1000});
+            if (!UsageReader::instance()->knowsNetwork())
+                t.clear();
+        } else if (c == u"gpu") {
+            t = number(f.graphics, 1) + u'%';
+            h = heatOf(f.graphics < 0.05 ? 0 : f.graphics, {10, 20, 35, 60, 80, 95});
+            if (!f.all)
+                t.clear();
+        } else if (c == u"engine")
+            t = f.engine;
         out << t;
         *heat << h;
     }
@@ -146,10 +181,11 @@ int ProcessPage::compare(const RowList::Row &a, const RowList::Row &b) const
         return c;
     }();
     int r = 0;
-    if (m_sort == u"cpu" || m_sort == u"memory") {
+    if (info(m_sort).number) {
         const Figures x = m_figures.value(a.id), y = m_figures.value(b.id);
-        r = m_sort == u"cpu" ? (x.cpu > y.cpu) - (x.cpu < y.cpu) : (x.memory > y.memory) - (x.memory < y.memory);
-    } else if (const qsizetype i = m_shown.indexOf(m_sort); i > 0)
+        const auto value = [this](const Figures &f) { return m_sort == u"cpu" ? f.cpu : m_sort == u"memory" ? double(f.memory) : m_sort == u"disk" ? f.disk : m_sort == u"network" ? f.network : f.graphics; };
+        r = (value(x) > value(y)) - (value(x) < value(y));
+    } else if (const qsizetype i = m_visible.indexOf(m_sort); i > 0)
         r = order.compare(a.text.value(i - 1), b.text.value(i - 1));
     if (!r && m_sort != u"name")
         return order.compare(a.name, b.name); // the same in both directions
@@ -163,8 +199,16 @@ int ProcessPage::compare(const RowList::Row &a, const RowList::Row &b) const
 void ProcessPage::fill()
 {
     const QHash<int, Process> &all = Processes::instance()->all();
+    if (std::exchange(m_graphics, UsageReader::instance()->knowsGraphics()) != m_graphics)
+        makeColumns();
     m_programs = Programs::all();
     m_figures.clear();
+    m_total = {};
+    for (const Process &p : all) {
+        const Figures f = figuresOf(p);
+        m_total.disk += f.disk;
+        m_total.network += f.network;
+    }
     std::vector<RowList::Group> groups(m_groups ? 3 : 1);
     int counts[3] = {};
     for (const Program &g : m_programs) {
@@ -175,12 +219,22 @@ void ProcessPage::fill()
         Figures sum;
         if (g.processes.isEmpty())
             sum.cpu = Processes::instance()->kernelCpu();
+        sum.all = !g.processes.isEmpty() || UsageReader::instance()->complete();
         const bool several = g.processes.size() > 1;
+        double most = 0;
         for (int pid : g.processes) {
             const Process &p = *all.constFind(pid);
             const Figures f = figuresOf(p);
             sum.cpu += f.cpu;
             sum.memory += f.memory;
+            sum.disk += f.disk;
+            sum.network += f.network;
+            sum.graphics += f.graphics;
+            sum.all &= f.all;
+            if (f.graphics > most) {
+                most = f.graphics;
+                sum.engine = f.engine;
+            }
             QList<Toplevel *> windows;
             for (Toplevel *w : g.windows)
                 if (w->pid == pid)
@@ -227,9 +281,16 @@ void ProcessPage::fill()
         const auto value = [&text](const char *name) { return text.mid(text.indexOf(name) + qsizetype(strlen(name))).trimmed().split(' ').first().toULongLong(); };
         used = value("MemTotal:") - value("MemAvailable:");
     }
+    double graphics = 0;
+    for (const auto &card : UsageReader::instance()->engines())
+        for (double percent : card)
+            graphics = qMax(graphics, percent);
     QStringList sums;
-    for (const QString &c : m_shown.mid(1))
-        sums << (c == u"cpu" ? QStringLiteral("%1%").arg(qRound(Processes::instance()->cpu())) : c == u"memory" ? QStringLiteral("%1%").arg(qRound(102400.0 * double(used) / double(Processes::allMemory()))) : QString());
+    for (const QString &c : m_visible.mid(1)) {
+        const double v = c == u"cpu" ? Processes::instance()->cpu() : c == u"memory" ? 102400.0 * double(used) / double(Processes::allMemory())
+            : c == u"disk" ? Machine::instance()->diskActive() : c == u"network" ? Machine::instance()->networkUse() : graphics;
+        sums << (info(c).number ? QStringLiteral("%1%").arg(qRound(v)) : QString());
+    }
     m_list->setSums(sums);
 }
 
@@ -284,17 +345,22 @@ void ProcessPage::endTask()
 QMenu *ProcessPage::valuesMenu(QMenu *parent)
 {
     auto *values = parent->addMenu(tr("Resource &values"));
-    auto *memory = values->addMenu(tr("&Memory"));
-    auto *one = new QActionGroup(memory);
-    for (bool percent : {true, false}) {
-        QAction *a = memory->addAction(percent ? tr("Percents") : tr("Values"), this, [this, percent] {
-            m_memoryInPercent = percent;
-            state().setValue(QStringLiteral("processes/memoryInPercent"), percent);
-            fill();
-        });
-        a->setCheckable(true);
-        a->setChecked(percent == m_memoryInPercent);
-        one->addAction(a);
+    for (const auto &[id, title] : {std::pair(QStringLiteral("memory"), tr("&Memory")), std::pair(QStringLiteral("disk"), tr("Dis&k")), std::pair(QStringLiteral("network"), tr("&Network"))}) {
+        auto *kind = values->addMenu(title);
+        auto *one = new QActionGroup(kind);
+        for (bool percent : {true, false}) {
+            QAction *a = kind->addAction(percent ? tr("Percents") : tr("Values"), this, [this, id, percent] {
+                if (percent)
+                    m_inPercent.insert(id);
+                else
+                    m_inPercent.remove(id);
+                state().setValue(QStringLiteral("processes/percent"), QStringList(m_inPercent.begin(), m_inPercent.end()));
+                fill();
+            });
+            a->setCheckable(true);
+            a->setChecked(percent == m_inPercent.contains(id));
+            one->addAction(a);
+        }
     }
     return values;
 }
@@ -344,7 +410,7 @@ void ProcessPage::columnMenu(const QPoint &at)
     QMenu m(this);
     for (const ColumnInfo &c : allColumns) {
         const QString id = QLatin1StringView(c.id);
-        if (id == u"name")
+        if (id == u"name" || (!m_graphics && (id == u"gpu" || id == u"engine")))
             continue;
         QAction *a = m.addAction(tr(c.title));
         a->setCheckable(true);

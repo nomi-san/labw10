@@ -44,7 +44,8 @@ public:
     enum Speed { High, Normal, Low, Paused };
     Speed speed() const { return m_speed; }
     void setSpeed(Speed s);
-    void refresh();
+    void refresh();  // now, without the numbers from the helper
+    void next();     // one round: asks the helper first
 
 Q_SIGNALS:
     void changed();
@@ -55,6 +56,7 @@ private:
     QHash<int, Process> m_all;
     QTimer m_timer;
     Speed m_speed = Normal;
+    bool m_asking = false;
     quint64 m_ticks = 0, m_idle = 0, m_kernelTicks = 0;
     double m_cpu = 0, m_kernelCpu = 0;
     int m_kernelThreads = 0;

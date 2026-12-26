@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "processes.h"
+#include "machine.h"
 #include "state.h"
+#include "usagereader.h"
 
 #include <QFile>
 #include <QSettings>
@@ -34,9 +36,11 @@ Processes *Processes::instance()
 
 Processes::Processes()
 {
-    connect(&m_timer, &QTimer::timeout, this, &Processes::refresh);
+    connect(&m_timer, &QTimer::timeout, this, &Processes::next);
     setSpeed(Speed(qBound(0, state().value(QStringLiteral("speed"), int(Normal)).toInt(), int(Low))));
     refresh();
+    next();
+    QTimer::singleShot(300, this, &Processes::next); // the first numbers need two looks
 }
 
 uint Processes::me() { return getuid(); }
@@ -93,6 +97,10 @@ void Processes::readOnce(Process &p, int dir)
             p.name = name;
         else if (const QString file = p.file.section(u'/', -1); p.name.size() == 15 && file.startsWith(p.name))
             p.name = file;
+        else if (p.name == u"Isolated Web Co") // the names that Firefox gives its parts
+            p.name = QStringLiteral("Isolated Web Content");
+        else if (p.name == u"Privileged Cont")
+            p.name = QStringLiteral("Privileged Content");
     }
     if (readAt(dir, "cgroup", buffer, sizeof buffer) > 0) {
         QString path = QString::fromLocal8Bit(buffer).section(QStringLiteral("0::"), 1).section(u'\n', 0, 0);
@@ -106,6 +114,17 @@ void Processes::readOnce(Process &p, int dir)
                 p.unit = *it;
         p.plumbing = p.ofUser && (parts.contains(QStringLiteral("session.slice")) || parts.contains(QStringLiteral("init.scope")));
     }
+}
+
+void Processes::next()
+{
+    if (std::exchange(m_asking, true))
+        return; // the helper is slow
+    UsageReader::instance()->read([this] {
+        m_asking = false;
+        Machine::instance()->refresh();
+        refresh();
+    });
 }
 
 void Processes::refresh()
@@ -171,7 +190,7 @@ void Processes::refresh()
         p.threads = int(v[20]);
         p.ticks = used;
         // A process that has just started becomes another program soon.
-        if (!known || !p.name.startsWith(name)) {
+        if (!known || !p.name.startsWith(name)) { // the kernel's name is the beginning of ours
             struct stat s;
             p.owner = fstat(dir, &s) ? 0 : s.st_uid;
             p.name = name;
