@@ -7,6 +7,7 @@
 #include "performancepage.h"
 #include "processes.h"
 #include "processpage.h"
+#include "servicespage.h"
 #include "smallview.h"
 #include "state.h"
 #include "ui.h"
@@ -57,7 +58,7 @@ protected:
     }
 };
 
-Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(new QStackedWidget(this)), m_small(new SmallView(this)), m_processes(new ProcessPage(this)), m_performance(new PerformancePage(this)), m_details(new DetailsPage(this)), m_bar(new CommandBar(this))
+Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(new QStackedWidget(this)), m_small(new SmallView(this)), m_processes(new ProcessPage(this)), m_performance(new PerformancePage(this)), m_details(new DetailsPage(this)), m_services(new ServicesPage(this)), m_bar(new CommandBar(this))
 {
     setWindowTitle(tr("Task Manager"));
     setAttribute(Qt::WA_OpaquePaintEvent);
@@ -66,16 +67,17 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
 
     for (const auto &[id, title] : {std::pair(QStringLiteral("processes"), tr("Processes")), std::pair(QStringLiteral("performance"), tr("Performance")),
                                     std::pair(QStringLiteral("startup"), tr("Startup")), std::pair(QStringLiteral("details"), tr("Details")), std::pair(QStringLiteral("services"), tr("Services"))})
-        addPage(id, title, id == u"processes" ? m_processes : id == u"performance" ? m_performance : id == u"details" ? m_details : new Page(this));
+        addPage(id, title, id == u"processes" ? m_processes : id == u"performance" ? m_performance : id == u"details" ? m_details : id == u"services" ? m_services : new Page(this));
     makeMenus();
 
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);
     connect(m_bar, &CommandBar::moreClicked, this, [this] { setLarge(!m_large); });
     connect(m_small, &Page::actionsChanged, this, &Window::takeActions);
-    connect(m_processes, &ProcessPage::detailsWanted, this, [this](int pid) {
-        m_tabs->setCurrentIndex(int(m_ids.indexOf(QStringLiteral("details"))));
-        m_details->choose({pid});
-        m_details->setFocus();
+    connect(m_processes, &ProcessPage::detailsWanted, this, &Window::showDetails);
+    connect(m_services, &ServicesPage::detailsWanted, this, &Window::showDetails);
+    connect(m_details, &DetailsPage::servicesWanted, this, [this](const QString &unit, bool ofUser) {
+        goTo(m_services);
+        m_services->choose(unit, ofUser);
     });
     connect(m_performance, &PerformancePage::compactWanted, this, &Window::setCompact);
     const auto key = [this](QKeySequence k, auto run) { connect(new QShortcut(k, this), &QShortcut::activated, this, run); };
@@ -232,6 +234,18 @@ void Window::showPage(int index)
     takeActions();
     if (!m_tabs->hasFocus())
         page()->setFocus();
+}
+
+void Window::goTo(Page *page)
+{
+    m_tabs->setCurrentIndex(m_pages->indexOf(page));
+    page->setFocus();
+}
+
+void Window::showDetails(int process)
+{
+    goTo(m_details);
+    m_details->choose({process});
 }
 
 void Window::takeActions()

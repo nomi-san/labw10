@@ -19,9 +19,11 @@ add_executable(labw10-taskmgr
 	rowlist.cpp rowlist.h
 	scanner.cpp scanner.h
 	scheduling.cpp scheduling.h
+	servicespage.cpp servicespage.h
 	smallview.cpp smallview.h
 	state.h
 	table.cpp table.h
+	typing.h
 	ui.cpp ui.h
 	units.cpp units.h
 	usagereader.cpp usagereader.h

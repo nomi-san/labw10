@@ -24,7 +24,7 @@ $S = "$env:windir\System32"; $R = "$env:windir\SystemResources"
 
 # Since Windows 10 1903 most icons are in the .mun files. The DLL is the fallback for older builds.
 $files = [ordered]@{}
-foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe', 'themecpl.dll', 'display.dll') {
+foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'filemgmt.dll', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe', 'themecpl.dll', 'display.dll') {
 	$files[$n] = if (Test-Path "$R\$n.mun") { "$R\$n.mun" } else { "$S\$n" }
 }
 $files['explorer.exe'] = "$env:windir\explorer.exe"

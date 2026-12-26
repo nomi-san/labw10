@@ -523,18 +523,7 @@ void RowList::keyPressEvent(QKeyEvent *e)
     const QString t = e->text();
     if (t.isEmpty() || !t.front().isPrint() || e->modifiers() & (Qt::ControlModifier | Qt::AltModifier))
         return QAbstractScrollArea::keyPressEvent(e);
-    if (!m_lastTyped.isValid() || m_lastTyped.hasExpired(1000))
-        m_typed.clear();
-    m_lastTyped.start();
-    m_typed += t;
-    const bool again = m_typed.count(m_typed.front(), Qt::CaseInsensitive) == m_typed.size(); // the same letter goes to the next one
-    const QString want = again ? m_typed.left(1) : m_typed;
-    const qsizetype n = qsizetype(m_lines.size());
-    for (qsizetype k = 0; k < n; ++k) {
-        const Row *c = m_lines[size_t((qMax(now, qsizetype(0)) + k + (again && now >= 0 ? 1 : 0)) % n)].row;
-        if (c && c->name.startsWith(want, Qt::CaseInsensitive)) {
-            choose(c->id);
-            return;
-        }
-    }
+    const int found = m_typing.find(t, int(now), int(m_lines.size()), [this](int line) { const Row *r = m_lines[size_t(line)].row; return r ? r->name : QString(); });
+    if (found >= 0)
+        choose(m_lines[size_t(found)].row->id);
 }

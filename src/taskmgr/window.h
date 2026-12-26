@@ -7,6 +7,7 @@ class Page;
 class DetailsPage;
 class PerformancePage;
 class ProcessPage;
+class ServicesPage;
 class QMenu;
 class QMenuBar;
 class QStackedWidget;
@@ -39,6 +40,8 @@ private:
     void setCompact(int compact);
     Qt::Edges edgesAt(const QPoint &pos) const;
     void showPage(int index);
+    void goTo(Page *page);
+    void showDetails(int process);
     void takeActions();
     void layOut();
     int tabsTop() const;
@@ -52,6 +55,7 @@ private:
     ProcessPage *m_processes;
     PerformancePage *m_performance;
     DetailsPage *m_details;
+    ServicesPage *m_services;
     CommandBar *m_bar;
     QStringList m_ids;
     bool m_large = false;

@@ -304,12 +304,11 @@ void Table::choose(const QList<quint64> &ids)
     scrollTo(first, PositionAtCenter);
 }
 
-// Typing the beginning of a name goes there, also if another column was clicked last.
 void Table::keyboardSearch(const QString &typed)
 {
-    if (const QModelIndex i = currentIndex(); i.column() > 0)
-        selectionModel()->setCurrentIndex(i.siblingAtColumn(0), QItemSelectionModel::NoUpdate);
-    QTreeView::keyboardSearch(typed);
+    const int found = m_typing.find(typed, currentIndex().row(), m_model->rowCount(), [this](int line) { return m_model->rows[size_t(line)].text.value(0); });
+    if (found >= 0)
+        setCurrentIndex(m_model->index(found, 0));
 }
 
 void Table::selectionChanged(const QItemSelection &now, const QItemSelection &before)

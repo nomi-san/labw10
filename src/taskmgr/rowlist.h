@@ -2,8 +2,9 @@
 // The list of Task Manager: rows with an icon and a name that can unfold, headlines for groups, and columns with numbers whose
 // colour shows how large they are.
 #pragma once
+#include "typing.h"
+
 #include <QAbstractScrollArea>
-#include <QElapsedTimer>
 #include <QIcon>
 #include <QSet>
 #include <vector>
@@ -95,8 +96,8 @@ private:
     std::vector<Line> m_lines;
     QSet<quint64> m_open;
     RowHeader *m_header;
-    QString m_empty, m_typed;
-    QElapsedTimer m_lastTyped;
+    QString m_empty;
+    Typing m_typing;
     quint64 m_chosen = 0, m_touched = 0;
     int m_sorted = 0, m_height = 0;
     bool m_descending = false;

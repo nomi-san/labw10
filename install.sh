@@ -147,6 +147,9 @@ step_assets() {
 			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"
 		done
 		[ ! -d "$ASSETS/wallpapers" ] || sudo cp -r "$ASSETS/wallpapers" "$s/labw10/"
+		for f in "$HERE"/assets/fallback/*.svg; do # for icons that an older folder does not have
+			n=$(basename "$f" .svg); compgen -G "$ASSETS/icons/*/*/$n.png" > /dev/null || sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$f"
+		done
 	else
 		echo "No Windows files in $ASSETS: using open icons and a plain look instead."
 		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"

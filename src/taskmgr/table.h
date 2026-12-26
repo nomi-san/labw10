@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The tables of the tabs "Details" and "Services", which look like the classic lists of Windows.
 #pragma once
+#include "typing.h"
+
 #include <QIcon>
 #include <QTreeView>
 #include <vector>
@@ -61,6 +63,7 @@ private:
     friend class TableHeader;
     void fit();
     TableModel *m_model;
+    Typing m_typing;
     QString m_wide;
     int m_touched = -1;
     bool m_fitting = false;

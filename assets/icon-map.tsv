@@ -277,3 +277,4 @@ actions/view-list-compact	shell32.dll	62999
 apps/preferences-desktop-theme	themecpl.dll	1
 apps/preferences-desktop-wallpaper	themecpl.dll	1
 apps/preferences-desktop-display	display.dll	1
+apps/preferences-system-services	filemgmt.dll	236
