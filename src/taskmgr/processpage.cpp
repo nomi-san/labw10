@@ -12,14 +12,12 @@
 #include <QActionGroup>
 #include <QCollator>
 #include <QDesktopServices>
-#include <QFile>
 #include <QLocale>
 #include <QMenu>
 #include <QSettings>
 #include <QUrl>
 #include <QUrlQuery>
 #include <cmath>
-#include <cstring>
 
 struct ColumnInfo {
     const char *id, *title, *hint;
@@ -275,19 +273,13 @@ void ProcessPage::fill()
     }
     m_list->setGroups(std::move(groups));
 
-    quint64 used = 0;
-    if (QFile f(QStringLiteral("/proc/meminfo")); f.open(QIODevice::ReadOnly)) {
-        const QByteArray text = f.readAll();
-        const auto value = [&text](const char *name) { return text.mid(text.indexOf(name) + qsizetype(strlen(name))).trimmed().split(' ').first().toULongLong(); };
-        used = value("MemTotal:") - value("MemAvailable:");
-    }
     double graphics = 0;
     for (const auto &card : UsageReader::instance()->engines())
         for (double percent : card)
             graphics = qMax(graphics, percent);
     QStringList sums;
     for (const QString &c : m_visible.mid(1)) {
-        const double v = c == u"cpu" ? Processes::instance()->cpu() : c == u"memory" ? 102400.0 * double(used) / double(Processes::allMemory())
+        const double v = c == u"cpu" ? Processes::instance()->cpu() : c == u"memory" ? 100.0 * double(Machine::instance()->memory().used()) / double(qMax(quint64(1), Machine::instance()->memory().total))
             : c == u"disk" ? Machine::instance()->diskActive() : c == u"network" ? Machine::instance()->networkUse() : graphics;
         sums << (info(c).number ? QStringLiteral("%1%").arg(qRound(v)) : QString());
     }

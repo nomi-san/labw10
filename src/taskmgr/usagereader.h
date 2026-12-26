@@ -35,6 +35,8 @@ public:
     // Percent for every engine of every card, all programs together, by the address of the card
     const QMap<QString, QMap<QString, double>> &engines() const { return m_engines; }
     static QString engineName(const QString &raw);
+    // Bytes that all programs together have on a card, and in the computer's memory for it
+    std::pair<quint64, quint64> cardMemory(const QString &address) const { return m_memory.value(address); }
 
 private:
     UsageReader() = default;
@@ -47,6 +49,7 @@ private:
     QHash<quint64, Before> m_before;
     QHash<quint64, Rates> m_rates;
     QMap<QString, QMap<QString, double>> m_engines;
+    QHash<QString, std::pair<quint64, quint64>> m_memory;
     Scanner m_own;
     quint64 m_time = 0;
     int m_waitForHelper = 0;

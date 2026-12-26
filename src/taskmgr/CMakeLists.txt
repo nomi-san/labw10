@@ -5,8 +5,11 @@ add_executable(labw10-taskmgr
 	commandbar.cpp commandbar.h
 	ending.cpp ending.h
 	filemanager.cpp filemanager.h
+	frame.cpp frame.h
+	graph.cpp graph.h
 	machine.cpp machine.h
 	page.h
+	performancepage.cpp performancepage.h
 	processes.cpp processes.h
 	processpage.cpp processpage.h
 	programs.cpp programs.h
@@ -17,9 +20,11 @@ add_executable(labw10-taskmgr
 	ui.cpp ui.h
 	units.cpp units.h
 	usagereader.cpp usagereader.h
+	wifi.cpp wifi.h
 	window.cpp window.h)
 target_include_directories(labw10-taskmgr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-taskmgr PRIVATE toplevels Qt6::DBus)
+use_protocols(labw10-taskmgr ${PROJECT_SOURCE_DIR}/../protocols/server-decoration.xml)
+target_link_libraries(labw10-taskmgr PRIVATE toplevels Qt6::DBus Qt6::GuiPrivate)
 # Reads for Task Manager what only root may read. It runs as root, so it is small and has no part of Qt in it.
 pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 add_executable(labw10-taskmgr-helper helper/main.cpp helper/netcount.cpp helper/netcount.h scanner.cpp scanner.h)
@@ -28,7 +33,7 @@ target_link_libraries(labw10-taskmgr-helper PRIVATE PkgConfig::SYSTEMD)
 install(TARGETS labw10-taskmgr-helper DESTINATION libexec)
 
 if(LABW10_TESTS)
-	add_executable(test-programs ../../tests/programs.cpp ../common/appscope.cpp machine.cpp processes.cpp programs.cpp scanner.cpp units.cpp usagereader.cpp)
+	add_executable(test-programs ../../tests/programs.cpp ../common/appscope.cpp machine.cpp processes.cpp programs.cpp scanner.cpp units.cpp usagereader.cpp wifi.cpp)
 	target_include_directories(test-programs PRIVATE ..)
 	target_link_libraries(test-programs PRIVATE toplevels Qt6::DBus)
 endif()

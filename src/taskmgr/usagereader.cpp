@@ -125,6 +125,7 @@ void UsageReader::take(quint64 time, const std::vector<Usage> &usage, const std:
     }
 
     m_engines.clear();
+    m_memory.clear();
     QHash<std::pair<int, QString>, double> totals; // of cycles, for drivers that count these instead of time
     for (const GraphicsUse &g : graphics) {
         const quint64 id = ids.value(g.pid);
@@ -143,7 +144,11 @@ void UsageReader::take(quint64 time, const std::vector<Usage> &usage, const std:
         Rates &r = rates[id];
         if (what.startsWith(u"memory-")) {
             // VRAM belongs to the card. Everything else is ordinary memory.
-            (what.contains(u"vram") || what.contains(u"local0") ? r.dedicated : r.shared) += what == u"memory-cpu" ? 0 : g.value;
+            if (what == u"memory-cpu")
+                continue;
+            const bool onCard = what.contains(u"vram") || what.contains(u"local0");
+            (onCard ? r.dedicated : r.shared) += g.value;
+            (onCard ? m_memory[device].first : m_memory[device].second) += g.value;
             continue;
         }
         if (what.startsWith(u"total-cycles-"))

@@ -4,6 +4,7 @@
 
 class CommandBar;
 class Page;
+class PerformancePage;
 class QMenu;
 class QMenuBar;
 class QStackedWidget;
@@ -26,11 +27,15 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override { layOut(); }
     void closeEvent(QCloseEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
 
 private:
     void addPage(const QString &id, const QString &title, Page *page);
     void makeMenus();
     void setLarge(bool large);
+    void setCompact(int compact);
+    Qt::Edges edgesAt(const QPoint &pos) const;
     void showPage(int index);
     void takeActions();
     void layOut();
@@ -42,7 +47,10 @@ private:
     QTabBar *m_tabs;
     QStackedWidget *m_pages;
     Page *m_small;
+    PerformancePage *m_performance;
     CommandBar *m_bar;
     QStringList m_ids;
     bool m_large = false;
+    QSize m_fullSize; // before the compact view
+    QPoint m_pressed;
 };

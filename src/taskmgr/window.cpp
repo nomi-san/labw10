@@ -2,6 +2,8 @@
 #include "window.h"
 #include "commandbar.h"
 #include "common/toplevels.h"
+#include "frame.h"
+#include "performancepage.h"
 #include "processes.h"
 #include "processpage.h"
 #include "smallview.h"
@@ -9,6 +11,7 @@
 #include "ui.h"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QGuiApplication>
 #include <QMenuBar>
@@ -20,8 +23,9 @@
 #include <QStandardPaths>
 #include <QTabBar>
 #include <QTimer>
+#include <QWindow>
 
-static constexpr int menuHeight = 19, tabsHeight = 28, tabLineAt = 22;
+static constexpr int menuHeight = 19, tabsHeight = 28, tabLineAt = 22, compactTop = 8;
 static constexpr QSize smallSize(363, 333), largeSize(664, 561);
 
 QSettings &state()
@@ -52,7 +56,7 @@ protected:
     }
 };
 
-Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(new QStackedWidget(this)), m_small(new SmallView(this)), m_bar(new CommandBar(this))
+Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(new QStackedWidget(this)), m_small(new SmallView(this)), m_performance(new PerformancePage(this)), m_bar(new CommandBar(this))
 {
     setWindowTitle(tr("Task Manager"));
     setAttribute(Qt::WA_OpaquePaintEvent);
@@ -61,12 +65,13 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
 
     for (const auto &[id, title] : {std::pair(QStringLiteral("processes"), tr("Processes")), std::pair(QStringLiteral("performance"), tr("Performance")),
                                     std::pair(QStringLiteral("startup"), tr("Startup")), std::pair(QStringLiteral("details"), tr("Details")), std::pair(QStringLiteral("services"), tr("Services"))})
-        addPage(id, title, id == u"processes" ? new ProcessPage(this) : new Page(this));
+        addPage(id, title, id == u"processes" ? new ProcessPage(this) : id == u"performance" ? m_performance : new Page(this));
     makeMenus();
 
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);
     connect(m_bar, &CommandBar::moreClicked, this, [this] { setLarge(!m_large); });
     connect(m_small, &Page::actionsChanged, this, &Window::takeActions);
+    connect(m_performance, &PerformancePage::compactWanted, this, &Window::setCompact);
     const auto key = [this](QKeySequence k, auto run) { connect(new QShortcut(k, this), &QShortcut::activated, this, run); };
     key(Qt::Key_Escape, [this] { close(); });
     key(Qt::Key_F5, [] { Processes::instance()->refresh(); });
@@ -75,7 +80,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
             if (a.enabled)
                 return a.run();
     });
-    const auto step = [this](int by) { if (m_large) m_tabs->setCurrentIndex((m_tabs->currentIndex() + by + m_tabs->count()) % m_tabs->count()); };
+    const auto step = [this](int by) { if (m_large && !m_performance->compact()) m_tabs->setCurrentIndex((m_tabs->currentIndex() + by + m_tabs->count()) % m_tabs->count()); };
     key(Qt::CTRL | Qt::Key_Tab, [step] { step(1); });
     key(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab, [step] { step(-1); });
 
@@ -131,6 +136,7 @@ void Window::setLarge(bool large)
 {
     if (large == m_large)
         return;
+    setCompact(PerformancePage::Full);
     const auto key = [](bool l) { return l ? QStringLiteral("largeSize") : QStringLiteral("smallSize"); };
     if (isVisible() && !isMaximized())
         state().setValue(key(m_large), size());
@@ -147,6 +153,71 @@ void Window::setLarge(bool large)
     layOut();
     takeActions();
     page()->setFocus();
+}
+
+// Shows only the graphs, or only the list, of the performance page. The window has no frame then and can be moved with every part of it.
+void Window::setCompact(int compact)
+{
+    const auto to = PerformancePage::Compact(compact);
+    if (to == m_performance->compact())
+        return;
+    QSize size = m_fullSize;
+    if (to) {
+        m_fullSize = isMaximized() ? QSize() : this->size();
+        const QSize full = isMaximized() ? state().value(QStringLiteral("largeSize"), largeSize).toSize() : m_fullSize;
+        size = m_performance->sizeOf(to, full - QSize(0, CommandBar::high + 1 + tabsTop() + tabsHeight)) + QSize(2, to == PerformancePage::GraphOnly ? compactTop + 1 : 2);
+        if (isMaximized())
+            showNormal();
+    }
+    m_performance->setCompact(to);
+    m_menu->setVisible(!to);
+    m_tabs->setVisible(!to);
+    m_bar->setVisible(!to);
+    unsetCursor();
+    if (to)
+        Frame::take(windowHandle());
+    else
+        Frame::giveBack();
+    setMinimumSize(to ? QSize(120, 60) : QSize(300, 240));
+    if (size.isValid())
+        resize(size);
+    else
+        showMaximized();
+    layOut();
+    page()->setFocus();
+}
+
+Qt::Edges Window::edgesAt(const QPoint &pos) const
+{
+    constexpr int reach = 5;
+    Qt::Edges e;
+    e.setFlag(Qt::LeftEdge, pos.x() < reach);
+    e.setFlag(Qt::RightEdge, pos.x() >= width() - reach);
+    e.setFlag(Qt::TopEdge, pos.y() < reach);
+    e.setFlag(Qt::BottomEdge, pos.y() >= height() - reach);
+    return e;
+}
+
+void Window::mousePressEvent(QMouseEvent *e)
+{
+    m_pressed = e->position().toPoint();
+    if (const Qt::Edges edges = edgesAt(m_pressed); edges && m_performance->compact() && e->button() == Qt::LeftButton)
+        windowHandle()->startSystemResize(edges);
+}
+
+void Window::mouseMoveEvent(QMouseEvent *e)
+{
+    if (!m_performance->compact())
+        return;
+    const QPoint at = e->position().toPoint();
+    if (e->buttons() & Qt::LeftButton) {
+        if ((at - m_pressed).manhattanLength() >= QApplication::startDragDistance())
+            windowHandle()->startSystemMove();
+        return;
+    }
+    const Qt::Edges edges = edgesAt(at);
+    const bool sides = edges & (Qt::LeftEdge | Qt::RightEdge), ends = edges & (Qt::TopEdge | Qt::BottomEdge);
+    setCursor(sides && ends ? (edges == (Qt::LeftEdge | Qt::TopEdge) || edges == (Qt::RightEdge | Qt::BottomEdge) ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor) : sides ? Qt::SizeHorCursor : ends ? Qt::SizeVerCursor : Qt::ArrowCursor);
 }
 
 void Window::showPage(int index)
@@ -168,6 +239,12 @@ int Window::tabsTop() const { return 3 + qMax(menuHeight, m_menu->sizeHint().hei
 
 void Window::layOut()
 {
+    if (const int compact = m_performance->compact()) {
+        const int top = compact == PerformancePage::GraphOnly ? compactTop : 1;
+        m_pages->setGeometry(1, top, width() - 2, height() - top - 1);
+        update();
+        return;
+    }
     const int bottom = height() - CommandBar::high, top = tabsTop() + tabsHeight;
     m_menu->setGeometry(0, -1, width(), tabsTop() - 2); // one line up, which puts the text where Windows has it
     m_tabs->setGeometry(0, tabsTop(), width(), tabsHeight);
@@ -181,6 +258,11 @@ void Window::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.fillRect(rect(), Qt::white);
+    if (m_performance->compact()) {
+        for (const QRect &side : {QRect(0, 0, width(), 1), QRect(0, height() - 1, width(), 1), QRect(0, 0, 1, height()), QRect(width() - 1, 0, 1, height())})
+            p.fillRect(side, 0x707070); // like the frame of labwc
+        return;
+    }
     p.fillRect(0, height() - CommandBar::high - 1, width(), 1, Ui::line);
     if (!m_large)
         return;
@@ -191,15 +273,16 @@ void Window::paintEvent(QPaintEvent *)
 
 void Window::closeEvent(QCloseEvent *e)
 {
-    state().setValue(QStringLiteral("maximized"), isMaximized());
-    if (!isMaximized())
-        state().setValue(m_large ? QStringLiteral("largeSize") : QStringLiteral("smallSize"), size());
+    state().setValue(QStringLiteral("maximized"), m_performance->compact() ? !m_fullSize.isValid() : isMaximized());
+    if (const QSize s = m_performance->compact() ? m_fullSize : size(); !isMaximized() && s.isValid())
+        state().setValue(m_large ? QStringLiteral("largeSize") : QStringLiteral("smallSize"), s);
     QWidget::closeEvent(e);
 }
 
 void Window::open(const QString &tab)
 {
     if (const qsizetype i = m_ids.indexOf(tab.toLower()); i >= 0) {
+        setCompact(PerformancePage::Full);
         m_tabs->setCurrentIndex(int(i));
         setLarge(true);
     }

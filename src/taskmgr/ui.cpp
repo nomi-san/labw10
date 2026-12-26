@@ -12,9 +12,15 @@ QColor heat(int level)
     return colours[qBound(0, level, 9)];
 }
 
-QFont font(int px, int weight) { return Labw10::uiFont(px * 0.75, weight); }
+QFont font(int px, int weight)
+{
+    QFont f = Labw10::uiFont(px * 0.75, weight);
+    if (px == 11) // Windows rounds the width of each letter, which shows most at this size
+        f.setLetterSpacing(QFont::AbsoluteSpacing, 0.2);
+    return f;
+}
 
-int lineHeight(int px) { return px == 11 ? 13 : px == 21 ? 28 : int(px * 1.33); }
+int lineHeight(int px) { return px == 11 ? 13 : int(px * 1.33); }
 int ascent(int px) { return px == 11 ? 11 : qRound(px * 1.079 - 0.6); }
 
 int widthOf(const QFont &f, const QString &text) { return qCeil(QFontMetricsF(f).horizontalAdvance(text)); }
