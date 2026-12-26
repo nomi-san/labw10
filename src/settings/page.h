@@ -22,6 +22,7 @@ public:
     Toggle *toggle(const QString &title, const QString &key, bool fallback, int above);
     Link *link(const QString &text, const QString &page, int above);
 
+    void setAbove(QWidget *entry, int above);
     void setEdge(int left); // from the left edge of the window or of the sidebar
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override { return arrange(width, false); }

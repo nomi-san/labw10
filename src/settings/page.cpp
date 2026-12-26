@@ -3,6 +3,7 @@
 #include "common/scroll.h"
 #include "store.h"
 
+#include <QCoreApplication>
 #include <QEvent>
 #include <QSignalBlocker>
 #include <algorithm>
@@ -18,6 +19,13 @@ void Page::insert(QWidget *w, int above, int widest)
 {
     w->setParent(this);
     m_entries.append({w, above, widest});
+}
+
+void Page::setAbove(QWidget *w, int above)
+{
+    for (Entry &e : m_entries)
+        if (e.widget == w && std::exchange(e.above, above) != above)
+            QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
 }
 
 void Page::setEdge(int left)

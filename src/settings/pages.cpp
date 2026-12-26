@@ -20,17 +20,20 @@ const QList<PageInfo> &pages()
     static const QList<PageInfo> all = {
         {QStringLiteral("display"), QStringLiteral("system"), QStringLiteral("display"), tr("Display"),
          {tr("Change brightness for the built-in display|screen dim bright"), tr("Change the size of text, apps, and other items|scale scaling dpi zoom bigger"),
-          tr("Display resolution|screen size pixels"), tr("Display orientation|rotate turn portrait landscape")}, newDisplayPage},
+          tr("Display resolution|screen size pixels"), tr("Display orientation|rotate turn portrait landscape"),
+          tr("Multiple displays|second screen monitor extend duplicate projector"), tr("Rearrange your displays|second screen monitor arrange order")}, newDisplayPage},
         {QStringLiteral("display-advanced"), {}, QStringLiteral("display"), tr("Advanced display settings"),
          {tr("Refresh rate|hertz hz monitor")}, newAdvancedDisplayPage},
         {QStringLiteral("fonts"), QStringLiteral("personalization"), QStringLiteral("fonts"), tr("Fonts"),
          {tr("Fonts|typeface text letters selawik segoe")}, newFontsPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),
          {tr("Watermark|activate linux windows license")}, newActivationPage},
-#ifdef LABW10_TESTS
-        {QStringLiteral("test"), QStringLiteral("personalization"), QStringLiteral("taskbar"), QStringLiteral("Taskbar"), {}, newTestPage},
-#endif
     };
+#ifdef LABW10_TESTS
+    static const QList<PageInfo> withTest = all + QList<PageInfo>{{QStringLiteral("test"), QStringLiteral("personalization"), QStringLiteral("taskbar"), QStringLiteral("Taskbar"), {}, newTestPage}};
+    if (QCoreApplication::arguments().contains(QStringLiteral("test"))) // only when it is asked for
+        return withTest;
+#endif
     return all;
 }
 

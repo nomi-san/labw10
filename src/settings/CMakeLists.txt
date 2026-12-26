@@ -10,6 +10,8 @@ add_executable(labw10-settings
 	page.cpp page.h
 	pages.cpp pages.h
 	activation.cpp
+	arrange.cpp arrange.h
+	arrangement.cpp arrangement.h
 	fonts.cpp
 	search.cpp search.h
 	startpage.cpp startpage.h

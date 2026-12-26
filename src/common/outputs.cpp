@@ -53,7 +53,7 @@ struct OutputsPrivate {
     struct Request {
         QHash<QString, ScreenState> wanted;
         std::function<void(bool)> done;
-        bool again = true; // once, if the screens changed in between
+        int tries = 3;
     };
 
     void publish()
@@ -81,6 +81,7 @@ struct OutputsPrivate {
     }
 
     void apply(Request *r);
+    static OutputsPrivate *of(Outputs *o) { return o->d; }
 };
 
 template<class T> static T *as(void *data) { return static_cast<T *>(data); }
@@ -143,9 +144,28 @@ static const wl_registry_listener registryListener = {
     .global_remove = [](void *, wl_registry *, uint32_t) {},
 };
 
+// labwc moves a screen aside as long as it never got a place of its own. Then the same request again puts it right.
+static bool inPlace(const OutputsPrivate::Request *r)
+{
+    for (auto it = r->wanted.cbegin(); it != r->wanted.cend(); ++it)
+        if (const ScreenInfo *s = Outputs::instance()->find(it.key()); s && s->now.on && it->on && s->now.at != it->at)
+            return false;
+    return true;
+}
+
 static void finish(OutputsPrivate::Request *r, zwlr_output_configuration_v1 *c, bool ok)
 {
     zwlr_output_configuration_v1_destroy(c);
+    if (ok && --r->tries > 0) { // the new places arrive a moment later
+        QTimer::singleShot(60, Outputs::instance(), [r] {
+            if (!inPlace(r))
+                return OutputsPrivate::of(Outputs::instance())->apply(r);
+            if (r->done)
+                r->done(true);
+            delete r;
+        });
+        return;
+    }
     if (r->done)
         r->done(ok);
     delete r;
@@ -156,15 +176,21 @@ static const zwlr_output_configuration_v1_listener resultListener = {
     .failed = [](void *d, zwlr_output_configuration_v1 *c) { finish(as<OutputsPrivate::Request>(d), c, false); },
     .cancelled = [](void *d, zwlr_output_configuration_v1 *c) { // the screens changed in between
         auto *r = as<OutputsPrivate::Request>(d);
-        if (!std::exchange(r->again, false))
+        if (--r->tries <= 0)
             return finish(r, c, false);
         zwlr_output_configuration_v1_destroy(c);
-        QTimer::singleShot(100, Outputs::instance(), [r] { Outputs::instance()->apply(r->wanted, r->done); delete r; });
+        QTimer::singleShot(100, Outputs::instance(), [r] { OutputsPrivate::of(Outputs::instance())->apply(r); });
     },
 };
 
 void OutputsPrivate::apply(Request *r)
 {
+    if (!manager) {
+        if (r->done)
+            r->done(false);
+        delete r;
+        return;
+    }
     zwlr_output_configuration_v1 *c = zwlr_output_manager_v1_create_configuration(manager, serial);
     zwlr_output_configuration_v1_add_listener(c, &resultListener, r);
     for (const Head *h : std::as_const(heads)) {
@@ -219,8 +245,5 @@ const ScreenInfo *Outputs::find(const QString &name) const
 
 void Outputs::apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done)
 {
-    if (d->manager)
-        d->apply(new OutputsPrivate::Request{wanted, std::move(done)});
-    else if (done)
-        done(false);
+    d->apply(new OutputsPrivate::Request{wanted, std::move(done)});
 }

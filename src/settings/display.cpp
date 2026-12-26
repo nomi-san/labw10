@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "arrange.h"
+#include "arrangement.h"
 #include "common/backlight.h"
 #include "common/screens.h"
 #include "dialog.h"
@@ -6,6 +8,7 @@
 #include "pages.h"
 #include "store.h"
 
+#include <QEvent>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QTimer>
@@ -22,11 +25,17 @@ States now()
     return all;
 }
 
-// Remembers how the screens are now, for the next time and for the login screen
+QString saved(const QString &screen) { return Store::get(QStringLiteral("screens/") + screen).toString().trimmed(); }
+
+// Remembers how the screens are now, for the next time and for the login screen. A screen that is off keeps the rest of its entry.
 void save()
 {
-    for (const ScreenInfo &s : Outputs::instance()->screens())
-        Store::set(QStringLiteral("screens/") + s.name, Labw10::screenText(s.now));
+    for (const ScreenInfo &s : Outputs::instance()->screens()) {
+        QString text = Labw10::screenText(s.now);
+        if (!s.now.on)
+            text = saved(s.name).remove(QStringLiteral("off")).simplified() + QStringLiteral(" off");
+        Store::set(QStringLiteral("screens/") + s.name, text.trimmed());
+    }
 }
 
 // Asks after a change that could leave the screen black. Without an answer the old settings come back.
@@ -58,13 +67,13 @@ void keepOrRevert(QWidget *window, const States &before, const QString &screen)
     d->setFocusOn(1); // a second Enter too many does no harm
 }
 
-// Changes one screen. ask: whether to ask afterwards
-void change(QWidget *page, const QString &screen, const ScreenState &to, bool ask, std::function<void()> refresh)
+// Changes screens. ask: whether to ask afterwards, on this screen
+void change(QWidget *page, const States &to, const QString &screen, bool ask, std::function<void()> refresh)
 {
     const States before = now();
-    if (before.value(screen) == to)
+    if (before == to)
         return;
-    Outputs::instance()->apply({{screen, to}}, [window = QPointer(page->window()), before, screen, ask, refresh](bool ok) {
+    Outputs::instance()->apply(to, [window = QPointer(page->window()), before, screen, ask, refresh](bool ok) {
         if (!window)
             return;
         if (!ok)
@@ -74,6 +83,107 @@ void change(QWidget *page, const QString &screen, const ScreenState &to, bool as
         else
             QTimer::singleShot(200, window, save); // labwc first reports the new state
     });
+}
+
+// The other screens make room when one of them changes its size. Screens with the same picture change together.
+States with(const QString &name, const ScreenState &to)
+{
+    States all = now();
+    const ScreenState old = all.value(name);
+    QStringList first; // of each picture
+    QList<QRect> places;
+    int own = 0;
+    for (const ScreenInfo &s : Outputs::instance()->screens()) {
+        if (!s.now.on)
+            continue;
+        const QRect r(s.now.at, s.now.room());
+        if (s.now.at == old.at)
+            own = int(places.contains(r) ? places.indexOf(r) : places.size());
+        if (!std::any_of(places.cbegin(), places.cend(), [&r](const QRect &p) { return p.topLeft() == r.topLeft(); })) {
+            places << r;
+            first << s.name;
+        }
+    }
+    const QList<QRect> after = Arrange::resized(places, own, to.room());
+    for (const ScreenInfo &s : Outputs::instance()->screens()) {
+        if (!s.now.on)
+            continue;
+        ScreenState &x = all[s.name];
+        if (s.now.at == old.at) {
+            const int refresh = x.refresh;
+            x = to;
+            if (s.name != name) // another monitor has other refresh rates
+                if (const ScreenMode *m = s.mode(to.size, refresh))
+                    x.refresh = m->refresh;
+        }
+        for (int i = 0; i < places.size(); ++i)
+            if (places[i].topLeft() == s.now.at)
+                x.at = after[i].topLeft();
+    }
+    return all;
+}
+
+// Sizes that all screens can show, the largest first
+QList<QSize> common()
+{
+    QList<QSize> sizes;
+    const auto &all = Outputs::instance()->screens();
+    for (const ScreenMode &m : all.isEmpty() ? QList<ScreenMode>() : all.first().modes)
+        if (!sizes.contains(m.size) && std::all_of(all.cbegin(), all.cend(), [&m](const ScreenInfo &s) { return s.mode(m.size); }))
+            sizes << m.size;
+    std::sort(sizes.begin(), sizes.end(), [](const QSize &a, const QSize &b) { return a.width() * a.height() > b.width() * b.height(); });
+    return sizes;
+}
+
+States duplicated()
+{
+    States all;
+    for (const ScreenInfo &s : Outputs::instance()->screens()) {
+        ScreenState x;
+        x.size = common().first();
+        x.refresh = s.mode(x.size, 60000)->refresh;
+        all.insert(s.name, x);
+    }
+    return all;
+}
+
+States extended()
+{
+    States all;
+    QList<QRect> places;
+    const auto &screens = Outputs::instance()->screens();
+    const States is = now();
+    bool copies = false;
+    for (const ScreenInfo &s : screens)
+        for (const ScreenInfo &t : screens)
+            copies |= &s != &t && s.now.on && t.now.on && s.now.at == t.now.at;
+    for (const ScreenInfo &s : screens) {
+        ScreenState x = Labw10::screenState(saved(s.name).remove(QStringLiteral("off")), s);
+        if (const ScreenMode *m = s.preferred(); m && (copies || !x.size.isValid()))
+            x.size = m->size, x.refresh = m->refresh;
+        x.on = true;
+        all.insert(s.name, x);
+        places << QRect(x.at, x.room());
+    }
+    bool overlap = false;
+    for (int i = 0; i < places.size(); ++i)
+        for (int k = 0; k < i; ++k)
+            overlap |= places[i].intersects(places[k]);
+    for (int i = 0, x = 0; overlap && i < places.size(); x += places[i++].width())
+        places[i].moveTopLeft({x, 0});
+    places = Arrange::join(places, -1);
+    for (int i = 0; i < screens.size(); ++i)
+        all[screens[i].name].at = places[i].topLeft();
+    return all;
+}
+
+States only(const QString &name)
+{
+    States all = extended();
+    for (auto it = all.begin(); it != all.end(); ++it)
+        it->on = it.key() == name;
+    all[name].at = {0, 0};
+    return all;
 }
 
 // The size Windows would choose: letters as large as on a normal screen
@@ -87,15 +197,76 @@ int recommendedScale(const ScreenInfo &s)
 
 QString sizeText(const QSize &s) { return QStringLiteral("%1 × %2").arg(s.width()).arg(s.height()); }
 
+// Buttons at the right end of a line
+class ButtonRow : public QWidget
+{
+public:
+    ButtonRow() { setProperty("row", true); } // for the frame around the button that has the focus
+    Button *button(const QString &text)
+    {
+        auto *b = new Button(text, this);
+        m_all << b;
+        return b;
+    }
+    QSize sizeHint() const override { return {565, 31}; }
+
+protected:
+    bool event(QEvent *e) override
+    {
+        if (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest) {
+            int x = width();
+            for (auto it = m_all.crbegin(); it != m_all.crend(); ++it)
+                if (!(*it)->isHidden()) {
+                    x -= (*it)->sizeHint().width();
+                    (*it)->setGeometry(x, 0, (*it)->sizeHint().width(), 31);
+                    x -= 20;
+                }
+        }
+        return QWidget::event(e);
+    }
+
+private:
+    QList<Button *> m_all;
+};
+
 class DisplayPage : public Page
 {
     Q_OBJECT
 public:
     DisplayPage()
     {
+        m_several << heading(tr("Rearrange your displays"), 1)
+                  << add(new Text(tr("Select a display below to change the settings for it. Press and hold (or select) a display, then drag to rearrange it.")), 20, 565);
+        m_layout = add(new Arrangement, 24, 565);
+        auto *row = add(new ButtonRow, 4, 565);
+        m_several << m_layout << row;
+        m_apply = row->button(tr("Apply"));
+        m_cancel = row->button(tr("Cancel"));
+        connect(row->button(tr("Identify")), &QPushButton::clicked, this, &identifyScreens);
+        connect(m_layout, &Arrangement::chosen, this, [this](const QString &name) { m_screen = name; refresh(false); });
+        const auto offer = [this] {
+            m_apply->setVisible(m_layout->isMoved());
+            m_cancel->setVisible(m_layout->isMoved());
+        };
+        connect(m_layout, &Arrangement::moved, this, offer);
+        connect(m_cancel, &QPushButton::clicked, this, [this, offer] { m_layout->reset(); offer(); });
+        connect(m_apply, &QPushButton::clicked, this, [this] {
+            Store::set(QStringLiteral("taskbar/screen"), mainScreen()); // it stays the main one wherever it goes
+            States all = now();
+            const auto places = m_layout->places();
+            for (const ScreenInfo &s : Outputs::instance()->screens())
+                for (auto it = places.cbegin(); it != places.cend(); ++it)
+                    if (s.now.on && all.value(it.key()).at == s.now.at && it.value() != s.now.at)
+                        all[s.name].at = it.value();
+            change(this, all, m_screen, false, [this] { refresh(); });
+        });
+
         Backlight *light = Backlight::instance();
         if (light->available()) {
-            heading(tr("Brightness and color"), 2);
+            auto *look = new QTimer(this); // a laptop's own keys change it too
+            connect(look, &QTimer::timeout, light, &Backlight::refresh);
+            look->start(1000);
+            m_lightHead = heading(tr("Brightness and color"), 1);
             m_light = add(new Slider(tr("Change brightness for the built-in display")), 20);
             connect(m_light, &QSlider::valueChanged, light, &Backlight::setPercent);
             const auto show = [this, light] {
@@ -108,16 +279,25 @@ public:
             light->refresh();
             show();
         }
-        heading(tr("Scale and layout"), m_light ? 31 : 2);
+        m_scaleHead = heading(tr("Scale and layout"), m_light ? 31 : 1);
         m_scale = add(new Combo(tr("Change the size of text, apps, and other items")), 20);
         m_size = add(new Combo(tr("Display resolution")), 12);
         m_turn = add(new Combo(tr("Display orientation")), 12);
+        m_several << heading(tr("Multiple displays"), 31);
+        m_use = add(new Combo(tr("Multiple displays")), 20);
+        m_main = add(new Check(tr("Make this my main display")), 12);
+        m_several << m_use << m_main;
         link(tr("Advanced display settings"), QStringLiteral("display-advanced"), 28);
 
+        connect(m_use, &Combo::chosen, this, [this](int i) { change(this, m_uses.value(i)(), m_screen, true, [this] { refresh(); }); });
+        connect(m_main, &QCheckBox::clicked, this, [this] {
+            Store::set(QStringLiteral("taskbar/screen"), m_screen);
+            refresh();
+        });
         connect(m_scale, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
             s.scale = m_scales.value(i) / 100.0;
-            change(this, m_screen, s, false, [this] { refresh(); });
+            change(this, with(m_screen, s), m_screen, false, [this] { refresh(); });
         });
         connect(m_size, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
@@ -125,14 +305,14 @@ public:
             if (const ScreenMode *m = screen()->mode(s.size, s.refresh ? s.refresh : 60000))
                 s.refresh = m->refresh;
             s.scale = qMin(s.scale, qMax(1.0, most(s.size) / 100.0));
-            change(this, m_screen, s, true, [this] { refresh(); });
+            change(this, with(m_screen, s), m_screen, true, [this] { refresh(); });
         });
         connect(m_turn, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
             s.turn = ScreenState::Turn(i);
-            change(this, m_screen, s, true, [this] { refresh(); });
+            change(this, with(m_screen, s), m_screen, true, [this] { refresh(); });
         });
-        connect(Outputs::instance(), &Outputs::changed, this, &DisplayPage::refresh);
+        connect(Outputs::instance(), &Outputs::changed, this, [this] { refresh(); });
         refresh();
     }
 
@@ -151,15 +331,35 @@ private:
         return best;
     }
 
-    void refresh()
+    // The screen with the main taskbar, by the same rule as in the shell
+    static QString mainScreen()
+    {
+        const QString set = Store::get(QStringLiteral("taskbar/screen")).toString();
+        const ScreenInfo *s = Outputs::instance()->find(set);
+        if (s && s->now.on)
+            return set;
+        for (const ScreenInfo &x : Outputs::instance()->screens())
+            if (x.now.on && x.now.at.isNull())
+                return x.name;
+        return {};
+    }
+
+    void refresh(bool places = true)
     {
         const auto &all = Outputs::instance()->screens();
-        if (!screen())
-            m_screen = all.isEmpty() ? QString() : all.first().name;
+        if (!screen() || (places && !screen()->now.on)) // one that has just been switched off is no longer the chosen one
+            m_screen = mainScreen().isEmpty() && !all.isEmpty() ? all.first().name : mainScreen();
         const ScreenInfo *s = screen();
         for (Combo *c : {m_scale, m_size, m_turn})
-            c->setEnabled(s);
+            c->setEnabled(s && s->now.on);
+        for (QWidget *w : std::as_const(m_several))
+            w->setVisible(all.size() > 1);
+        setAbove(m_light ? m_lightHead : m_scaleHead, all.size() > 1 ? 48 : 1);
         if (!s)
+            return;
+        if (all.size() > 1)
+            showSeveral(places);
+        if (!s->now.on)
             return;
 
         const int percent = qRound(s->now.scale * 100), right = recommendedScale(*s);
@@ -189,12 +389,60 @@ private:
         m_turn->setItems({tr("Landscape"), tr("Portrait"), tr("Landscape (flipped)"), tr("Portrait (flipped)")}, s->now.turn);
     }
 
+    void showSeveral(bool places)
+    {
+        const auto &all = Outputs::instance()->screens();
+        if (places) {
+            m_layout->show(all, m_screen);
+            m_apply->hide();
+            m_cancel->hide();
+        }
+        QStringList texts;
+        m_uses.clear();
+        int on = 0, use = -1;
+        bool copies = true;
+        QPoint at;
+        for (const ScreenInfo &s : all)
+            if (s.now.on) {
+                copies &= !on || s.now.at == at;
+                at = s.now.at;
+                ++on;
+            }
+        if (!common().isEmpty()) {
+            texts << tr("Duplicate these displays");
+            m_uses << &duplicated;
+        }
+        if (on == all.size() && copies)
+            use = 0;
+        texts << tr("Extend these displays");
+        m_uses << &extended;
+        if (on == all.size() && !copies)
+            use = int(texts.size()) - 1;
+        for (int i = 0; i < all.size(); ++i) {
+            texts << tr("Show only on %1").arg(i + 1);
+            m_uses << [name = all[i].name] { return only(name); };
+            if (on == 1 && all[i].now.on)
+                use = int(texts.size()) - 1;
+        }
+        m_use->setItems(texts, use);
+        const bool main = mainScreen() == m_screen || (screen()->now.on && Outputs::instance()->find(mainScreen()) && Outputs::instance()->find(mainScreen())->now.at == screen()->now.at);
+        m_main->setChecked(main);
+        m_main->setEnabled(!main && screen()->now.on);
+    }
+
     static constexpr int steps[] = {100, 125, 150, 175, 200, 225, 250, 300, 350};
     QString m_screen;
     QList<int> m_scales;
     QList<QSize> m_sizes;
     Slider *m_light = nullptr;
-    Combo *m_scale, *m_size, *m_turn;
+    Text *m_lightHead = nullptr, *m_scaleHead;
+    Combo *m_scale, *m_size, *m_turn, *m_use;
+    // for two or more screens
+    QList<QWidget *> m_several;
+    Arrangement *m_layout;
+    Button *m_apply, *m_cancel;
+    Check *m_main;
+    QList<std::function<States()>> m_uses;
 };
 
 class AdvancedDisplayPage : public Page
@@ -203,7 +451,7 @@ class AdvancedDisplayPage : public Page
 public:
     AdvancedDisplayPage()
     {
-        m_choose = heading(tr("Choose display"), 2);
+        m_choose = heading(tr("Choose display"), 1);
         m_which = add(new Combo(tr("Select a display to view or change the settings for it.")), 20);
         heading(tr("Display information"), 0);
         m_facts = add(new Text({}, Text::Body), 20);
@@ -218,7 +466,7 @@ public:
             if (const ScreenInfo *s = Outputs::instance()->find(m_screen)) {
                 ScreenState to = s->now;
                 to.refresh = m_rates.value(i);
-                change(this, m_screen, to, true, [this] { refresh(); });
+                change(this, with(m_screen, to), m_screen, true, [this] { refresh(); });
             }
         });
         connect(Outputs::instance(), &Outputs::changed, this, &AdvancedDisplayPage::refresh);

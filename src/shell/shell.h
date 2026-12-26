@@ -4,6 +4,7 @@
 #pragma once
 #include <QHash>
 #include <QObject>
+#include <QTimer>
 
 class Flyout;
 class QScreen;
@@ -48,7 +49,7 @@ Q_SIGNALS:
     void unreadChanged();
 
 private:
-    void addScreen(QScreen *s);
+    void updateScreens();
     void removeScreen(QScreen *s);
     void pickMain();
     void applyFont();
@@ -60,4 +61,5 @@ private:
     Flyout *m_popups[PopupCount] = {};
     QString m_searchText, m_font;
     int m_unread = 0;
+    QTimer m_screensLater;
 };

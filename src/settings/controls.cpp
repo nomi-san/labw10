@@ -505,7 +505,7 @@ bool FocusRing::eventFilter(QObject *o, QEvent *e)
     const bool keys = e->type() == QEvent::KeyPress ? true : e->type() == QEvent::MouseButtonPress ? false : m_keys;
     if (std::exchange(m_keys, keys) != keys)
         follow();
-    if (o == m_target && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Hide))
+    if (m_target && (o == m_target || o == m_target->parentWidget()) && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Hide))
         follow();
     return false;
 }
@@ -526,9 +526,14 @@ void FocusRing::follow()
     else if (qobject_cast<Toggle *>(w))
         r = QRect(r.x() - 4, r.bottom() - 29, 90, 27);
     else if (qobject_cast<Slider *>(w))
-        r.setTop(r.top() + lineHeight);
-    if (parentWidget() != w->parentWidget())
-        setParent(w->parentWidget());
+        r.adjust(-4, lineHeight + 3, 4, -3); // below its title, 7 px wider on both sides
+    QWidget *on = w->parentWidget();
+    if (on->property("row").toBool()) { // no room for the frame in there
+        r.translate(on->pos());
+        on = on->parentWidget();
+    }
+    if (parentWidget() != on)
+        setParent(on);
     setGeometry(r.adjusted(-out, -out, out, out));
     raise();
     show();

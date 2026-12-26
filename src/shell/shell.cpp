@@ -44,10 +44,15 @@ void Shell::start()
     m_font = Labw10::fontName();
     Toplevels::instance();
     Labw10::setUpScreens();
-    for (QScreen *s : QGuiApplication::screens())
-        addScreen(s);
-    connect(qGuiApp, &QGuiApplication::screenAdded, this, &Shell::addScreen);
-    connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Shell::removeScreen);
+    m_screensLater.setSingleShot(true);
+    m_screensLater.setInterval(50); // several things change at once
+    connect(&m_screensLater, &QTimer::timeout, this, &Shell::updateScreens);
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, &Shell::updateScreens);
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen *s) {
+        removeScreen(s);
+        updateScreens();
+    });
+    updateScreens();
 
     createPopups();
     Tray::instance()->start();
@@ -120,17 +125,29 @@ void Shell::applyFont()
     QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
 }
 
-void Shell::addScreen(QScreen *s)
+// Every screen gets a taskbar and a wallpaper. Screens that show the same picture share them.
+void Shell::updateScreens()
 {
-    if (s->geometry().isEmpty() || s->name().isEmpty()) // Qt's stand-in while no screen is connected
-        return;
-    m_desks.insert(s, {nullptr, new Wallpaper(s), new Watermark(s)});
-    m_desks[s].wallpaper->show();
-    connect(s, &QScreen::geometryChanged, this, &Shell::pickMain);
+    QList<QScreen *> own;
+    for (QScreen *s : QGuiApplication::screens()) {
+        if (s->geometry().isEmpty() || s->name().isEmpty()) // Qt's stand-in while no screen is connected
+            continue;
+        connect(s, &QScreen::geometryChanged, &m_screensLater, qOverload<>(&QTimer::start), Qt::UniqueConnection);
+        const QString key = QStringLiteral("screens/") + s->name();
+        if (!Labw10::settings().contains(key)) // so that the settings file shows what can be set
+            Labw10::settings().setValue(key, QString());
+        if (std::none_of(own.cbegin(), own.cend(), [s](const QScreen *o) { return o->geometry() == s->geometry(); }))
+            own << s;
+    }
+    for (QScreen *s : m_desks.keys())
+        if (!own.contains(s))
+            removeScreen(s);
+    for (QScreen *s : std::as_const(own))
+        if (!m_desks.contains(s)) {
+            m_desks.insert(s, {nullptr, new Wallpaper(s), new Watermark(s)});
+            m_desks[s].wallpaper->show();
+        }
     pickMain();
-    const QString key = QStringLiteral("screens/") + s->name();
-    if (!Labw10::settings().contains(key)) // so that the settings file shows what can be set
-        Labw10::settings().setValue(key, QString());
 }
 
 void Shell::removeScreen(QScreen *s)
@@ -143,7 +160,6 @@ void Shell::removeScreen(QScreen *s)
     delete d.bar;
     delete d.wallpaper;
     delete d.watermark;
-    pickMain();
 }
 
 // The main taskbar goes to the screen named in the settings, or else to the one at the top left of the layout.
@@ -151,7 +167,11 @@ void Shell::pickMain()
 {
     const QString wanted = Labw10::settings().value(QStringLiteral("taskbar/screen")).toString();
     m_main = nullptr;
-    const auto score = [&](const QScreen *s) { return s->name() == wanted ? 2 : s->geometry().topLeft().isNull() ? 1 : 0; };
+    QRect place;
+    for (const QScreen *s : QGuiApplication::screens())
+        if (s->name() == wanted)
+            place = s->geometry(); // another screen with the same picture may stand for it
+    const auto score = [&](const QScreen *s) { return s->name() == wanted || s->geometry() == place ? 2 : s->geometry().topLeft().isNull() ? 1 : 0; };
     for (QScreen *s : QGuiApplication::screens())
         if (m_desks.contains(s) && (!m_main || score(s) > score(m_main)))
             m_main = s;

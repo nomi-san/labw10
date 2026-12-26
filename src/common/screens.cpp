@@ -54,19 +54,35 @@ void Labw10::setUpScreens()
     static QHash<QString, QString> done; // screens that are connected, and what was applied to them
     static const bool once = [] { QObject::connect(Outputs::instance(), &Outputs::changed, [] { setUpScreens(); }); return true; }();
     Q_UNUSED(once)
+    const auto &screens = Outputs::instance()->screens();
+    QStringList names;
+    for (const ScreenInfo &s : screens)
+        names << s.name;
+    names.sort();
+    static QStringList before;
+    if (std::exchange(before, names) != names)
+        done.clear(); // a screen came or went, so all of them get their places again
+
     QHash<QString, ScreenState> wanted;
-    QStringList gone = done.keys();
-    for (const ScreenInfo &s : Outputs::instance()->screens()) {
-        gone.removeOne(s.name);
+    bool light = false; // is any screen on afterwards?
+    for (const ScreenInfo &s : screens) {
         const QString text = settings().value(QStringLiteral("screens/") + s.name).toString().trimmed();
-        if (text.isEmpty() || done.value(s.name) == text)
+        if (text.isEmpty() || done.value(s.name) == text) {
+            light |= s.now.on;
             continue;
+        }
         done.insert(s.name, text);
-        if (const ScreenState w = screenState(text, s); w != s.now)
+        const ScreenState w = screenState(text, s);
+        light |= w.on;
+        if (w != s.now)
             wanted.insert(s.name, w);
     }
-    for (const QString &name : std::as_const(gone))
-        done.remove(name);
+    if (!light) // the only screen that was on is gone, such as after a presentation
+        for (const ScreenInfo &s : screens) {
+            ScreenState w = wanted.value(s.name, screenState(settings().value(QStringLiteral("screens/") + s.name).toString(), s));
+            w.on = true;
+            wanted.insert(s.name, w);
+        }
     if (!wanted.isEmpty())
         Outputs::instance()->apply(wanted);
 }
