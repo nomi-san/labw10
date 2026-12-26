@@ -26,6 +26,7 @@ Page *newActivationPage();
 Page *newAdvancedDisplayPage();
 Page *newDisplayPage();
 Page *newBackgroundPage();
+Page *newColorsPage();
 Page *newFontsPage();
 #ifdef LABW10_TESTS
 Page *newTestPage();

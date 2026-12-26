@@ -27,6 +27,7 @@ private:
     void layOut();
     QString m_title;
     QWidget *m_content;
+    class ThinScroll *m_view;
     QList<QWidget *> m_buttons;
     std::function<void(int)> m_done;
     QRect m_box;

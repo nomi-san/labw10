@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The desktop background: a picture, a colour or a slideshow
+#include "colorpicker.h"
 #include "common/backdrop.h"
 #include "common/battery.h"
 #include "common/data.h"
@@ -47,7 +48,11 @@ public:
 
         m_plain << add(new Text(tr("Choose your background color")), 48);
         m_colors = add(new ColorTiles(tr("Choose your background color")), 8);
-        m_plain << m_colors;
+        auto *custom = add(new SymbolEntry(QStringLiteral("add"), tr("Custom color"), true), 22);
+        connect(custom, &QPushButton::clicked, this, [this] {
+            askForColor(window(), tr("Choose a custom background color"), Backdrop::scene().color, false, [](const QColor &c) { Store::set(QStringLiteral("background/color"), c.name()); });
+        });
+        m_plain << m_colors << custom;
         connect(m_colors, &ColorTiles::chosen, this, [](const QColor &c) { Store::set(QStringLiteral("background/color"), c.name()); });
 
         m_slides << add(new Text(tr("Choose albums for your slideshow")), 28);
@@ -114,7 +119,7 @@ private:
         return good;
     }
 
-    void choose(const QString &file)
+    void choose(QString file)
     {
         QStringList recent = choices();
         recent.removeAll(file);

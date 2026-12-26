@@ -20,14 +20,11 @@ constexpr int clockWidth = 61;
 constexpr int actionWidth = 48;
 constexpr int peekWidth = 5;
 
-inline const QColor bar(0x10, 0x10, 0x10);
-inline const QColor barActive(0x33, 0x33, 0x33);
-inline const QColor flyout(0x1f, 0x1f, 0x1f);
-inline const QColor flyoutLine(0x4c, 0x4c, 0x4c);
-inline const QColor tile(0x35, 0x35, 0x35), tileLight(0x8f, 0x8f, 0x8f);
-inline const QColor underline(0x76, 0xb9, 0xed), underlineMore(0x5e, 0x94, 0xbe);
-inline const QColor searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b), selection(0x00, 0x78, 0xd7);
-inline const QColor link(0xa6, 0xd8, 0xff), dim(0x9f, 0x9f, 0x9f);
+// These change with the accent colour, or are made from it if "Start, taskbar, and action center" are to show it.
+inline QColor bar, barActive, flyout, flyoutLine, rail, card, cardHover, tile, tileLight, underline, underlineMore, link, selection;
+bool takeColors(); // reads them from the settings. Returns whether one is new.
+
+inline const QColor searchPanel(0x1f, 0x1f, 0x1f), searchBox(0xf3, 0xf3, 0xf3), searchLine(0xc2, 0xc2, 0xc2), searchText(0x2b, 0x2b, 0x2b), dim(0x9f, 0x9f, 0x9f);
 
 // White over a dark surface, the way Windows shows hover and press.
 QColor over(const QColor &base, int alpha);

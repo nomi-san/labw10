@@ -640,7 +640,7 @@ void Rail::collapse()
 void Rail::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    p.fillRect(0, 0, inner(), height(), width() > narrow ? QColor(0x2c, 0x2c, 0x2c) : Look::flyout);
+    p.fillRect(0, 0, inner(), height(), width() > narrow ? Look::rail : Look::flyout);
     if (width() > narrow) { // the open sidebar lies over the list and casts a shadow on it
         static constexpr uchar alpha[shadow] = {0x3a, 0x31, 0x21, 0x19, 0x19, 0x10, 0x08, 0x08, 0x08};
         for (int i = 0; i < shadow; ++i)

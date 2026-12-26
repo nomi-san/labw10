@@ -3,6 +3,7 @@
 #include "common/data.h"
 #include "flyout.h"
 
+#include <QSettings>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QFile>
@@ -22,6 +23,29 @@
 #include <QtMath>
 
 namespace Look {
+
+bool takeColors()
+{
+    using Labw10::accent;
+    const bool own = Labw10::settings().value(QStringLiteral("accentOnTaskbar")).toBool();
+    const QColor dark = own ? accent(-1) : QColor(0x1f, 0x1f, 0x1f), low = own ? accent(-1) : QColor(0x10, 0x10, 0x10);
+    bool fresh = false;
+    const auto set = [&](QColor &c, const QColor &to) { fresh |= std::exchange(c, to) != to; };
+    set(bar, low);
+    set(barActive, own ? over(low, 0x25) : QColor(0x33, 0x33, 0x33));
+    set(flyout, dark);
+    set(flyoutLine, own ? over(dark, 0x33) : QColor(0x4c, 0x4c, 0x4c));
+    set(rail, own ? accent(-2) : QColor(0x2c, 0x2c, 0x2c));
+    set(card, own ? over(dark, 0x0a) : QColor(0x28, 0x28, 0x28));
+    set(cardHover, own ? over(dark, 0x1b) : QColor(0x37, 0x37, 0x37));
+    set(tile, own ? over(dark, 0x19) : QColor(0x35, 0x35, 0x35));
+    set(tileLight, own ? over(dark, 0x80) : QColor(0x8f, 0x8f, 0x8f));
+    set(underline, accent(2));
+    set(underlineMore, accent(2).darker(126));
+    set(link, accent(3));
+    set(selection, accent());
+    return fresh;
+}
 
 QColor over(const QColor &base, int alpha)
 {

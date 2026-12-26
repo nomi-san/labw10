@@ -8,6 +8,7 @@
 #include <QDirIterator>
 #include <QRandomGenerator>
 #include <QSettings>
+#include <QThreadPool>
 
 Background *Background::instance()
 {
@@ -28,8 +29,19 @@ Background::Background() : QObject(qApp)
 
 void Background::show(const Backdrop::Scene &scene)
 {
-    if (std::exchange(m_scene, scene) != scene)
+    const bool fresh = std::exchange(m_scene, scene) != scene, wanted = Labw10::settings().value(QStringLiteral("accentAuto")).toBool();
+    if (fresh)
         Q_EMIT changed();
+    if ((std::exchange(m_auto, wanted) == wanted && !fresh) || !wanted)
+        return;
+    QThreadPool::globalInstance()->start([scene] {
+        const QSize size(192, 108);
+        const QColor c = scene.file.isEmpty() ? scene.color : Labw10::accentFor(Backdrop::paint({scene.file, Backdrop::Fill, scene.color}, size, QRect({}, size)));
+        QMetaObject::invokeMethod(qApp, [c] {
+            Labw10::settings().setValue(QStringLiteral("accent"), c.name()); // the shell notices the change like any other
+            Labw10::settings().sync();
+        });
+    });
 }
 
 void Background::refresh()

@@ -6,6 +6,8 @@ add_executable(labw10-settings
 	../common/backlight.cpp ../common/backlight.h
 	../common/battery.cpp ../common/battery.h
 	background.cpp
+	colorpicker.cpp colorpicker.h
+	colors.cpp
 	controls.cpp controls.h
 	dialog.cpp dialog.h
 	display.cpp

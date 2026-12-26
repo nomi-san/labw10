@@ -27,12 +27,6 @@ QSettings &settings()
     return s;
 }
 
-QColor accent()
-{
-    const QColor c(settings().value(QStringLiteral("accent")).toString());
-    return c.isValid() ? c : QColor(0x00, 0x78, 0xd7);
-}
-
 QString fontName()
 {
     const QString name = settings().value(QStringLiteral("font")).toString().trimmed();

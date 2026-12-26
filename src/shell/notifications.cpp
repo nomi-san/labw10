@@ -385,7 +385,7 @@ void ActionCenter::paintEvent(QPaintEvent *)
             const int textWidth = width() - 2 * cardMargin - 32, h = 62 + textHeight(*n, textWidth, 6) + (buttonsOf(*n).isEmpty() ? 0 : 40);
             const QRect r(cardMargin, y, width() - 2 * cardMargin, h);
             const bool hover = r.contains(m_mouse);
-            p.fillRect(r, hover ? QColor(0x37, 0x37, 0x37) : QColor(0x28, 0x28, 0x28));
+            p.fillRect(r, hover ? Look::cardHover : Look::card);
             const QRect text(r.x() + 16, r.y() + 20, textWidth, h);
             p.setPen(Qt::white);
             const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);

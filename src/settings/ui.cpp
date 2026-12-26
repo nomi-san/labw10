@@ -14,16 +14,7 @@ QColor ink(int percent)
     return c;
 }
 
-QColor accent(int shade)
-{
-    const QColor c = Labw10::accent();
-    if (!shade)
-        return c;
-    // Windows' own shades of its blue keep the hue. The other colours follow the same steps.
-    static constexpr float dark[] = {0.735f, 0.545f, 0.31f}, light[] = {0.26f, 0.49f, 0.71f};
-    const float l = c.lightnessF();
-    return QColor::fromHslF(qMax(0.0f, c.hslHueF()), c.hslSaturationF(), shade < 0 ? l * dark[-shade - 1] : l + (1 - l) * light[shade - 1]);
-}
+QColor accent(int shade) { return Labw10::accent(shade); }
 
 QFont font(int px, int weight)
 {

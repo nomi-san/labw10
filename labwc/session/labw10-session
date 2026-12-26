@@ -49,17 +49,34 @@ config=$settings/labwc
 font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
 [ -n "$font" ] && fc-list -q "$font" || font=Selawik
 
-# labwc takes the font of the window titles from rc.xml only. So it gets a folder with links to the files above, and with
-# another font than Selawik, a changed copy of rc.xml.
+# Title bars and window borders in the accent color. The writing is white or black, whichever can be read on it.
+accent=$(sed -n 's/^accent=#\([0-9a-fA-F]\{6\}\)$/\1/p' "$settings/labw10.conf" 2>/dev/null | tail -n 1)
+accent=${accent:-0078d7} theme=labw10
+if grep -qx 'accentOnTitles=true' "$settings/labw10.conf" 2>/dev/null; then
+	ink=000000
+	echo "$accent" | awk '{
+		s = tolower($0); d = "0123456789abcdef"
+		for (i = 0; i < 3; i++) {
+			v = (16 * index(d, substr(s, 2 * i + 1, 1)) + index(d, substr(s, 2 * i + 2, 1)) - 17) / 255
+			c[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4
+		}
+		exit !(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 0.3)
+	}' && ink=ffffff theme=labw10-white
+fi
+
+# labwc takes the font of the window titles and the theme from rc.xml, and other colors from themerc-override. So it gets a
+# folder with links to the files above and, where something differs, changed copies.
 if [ -d "$XDG_RUNTIME_DIR" ]; then
 	run=$XDG_RUNTIME_DIR/labw10-labwc
 	rm -rf "$run"
 	mkdir -p "$run"
 	ln -s "$config"/* "$run/"
-	if [ "$font" != Selawik ]; then
+	if [ "$font" != Selawik ] || [ "$theme" != labw10 ]; then
 		rm "$run/rc.xml"
-		sed "s|<name>Selawik</name>|<name>$font</name>|" "$config/rc.xml" >"$run/rc.xml"
+		sed -e "s|<name>Selawik</name>|<name>$font</name>|" -e "s|<name>labw10</name>|<name>$theme</name>|" "$config/rc.xml" >"$run/rc.xml"
 	fi
+	[ -z "$ink" ] || [ -e "$run/themerc-override" ] ||
+		printf 'window.active.%s\n' "title.bg.color: #$accent" "border.color: #$accent" "label.text.color: #$ink" >"$run/themerc-override"
 	config=$run
 fi
 

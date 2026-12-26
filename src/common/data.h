@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Where the installed images are, the user's settings, and the colours shared by the shell and the style.
 #pragma once
+#include "accent.h"
+
 #include <QColor>
 #include <QFont>
 #include <QPixmap>
@@ -19,7 +21,6 @@ QString expanded(const QString &path);
 QSettings &settings();
 
 // Windows' default blue unless the user picked another accent colour.
-QColor accent();
 
 // The font named in the settings, which is Selawik unless the user picked another one, with Selawik and Open Sans
 // for the letters it lacks. weight is a QFont::Weight.

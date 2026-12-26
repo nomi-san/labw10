@@ -75,6 +75,9 @@ step_assets() {
 	local s=$PREFIX/share
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
+	# the same with white symbols, for title bars in a dark accent color
+	sudo rm -rf "$s/themes/labw10-white"; sudo cp -r "$s/themes/labw10" "$s/themes/labw10-white"
+	sudo sed -i 's/"#000"/"#fff"/g' "$s"/themes/labw10-white/labwc/*-active.svg
 	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
 	sudo install -Dm644 -t "$s/labw10/login" "$HERE"/labwc/login/{rc.xml,menu.xml}
 	for v in 3.0 4.0; do

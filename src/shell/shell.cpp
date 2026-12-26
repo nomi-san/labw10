@@ -12,6 +12,7 @@
 #include "desktop.h"
 #include "flyout.h"
 #include "loginshare.h"
+#include "look.h"
 #include "network.h"
 #include "notifications.h"
 #include "power.h"
@@ -44,6 +45,9 @@ Shell *Shell::instance()
 void Shell::start()
 {
     m_font = Labw10::fontName();
+    Look::takeColors();
+    if (Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool()) // labw10-session has already told labwc
+        m_titles = Labw10::accent().name();
     Toplevels::instance();
     Labw10::setUpScreens();
     m_screensLater.setSingleShot(true);
@@ -73,13 +77,16 @@ void Shell::start()
         Background::instance()->refresh();
         Daily::instance()->refresh();
         pickMain();
-        applyFont();
+        applyLook();
         Labw10::setUpScreens();
     });
     // There is no settings window, so the file lists every setting with its current value.
     QSettings &cfg = Labw10::settings();
     const std::pair<const char *, QVariant> defaults[] = {
         {"accent", QStringLiteral("#0078d7")},
+        {"accentAuto", false}, // take it from the desktop picture
+        {"accentOnTaskbar", false}, // also Start and the popups
+        {"accentOnTitles", false}, // title bars and window borders
         {"font", QStringLiteral("Selawik")}, // or any installed font
         {"wallpaper", QString()}, // empty: the one that was installed
         {"watermark", QStringLiteral("off")}, // off, windows, linux
@@ -130,14 +137,17 @@ void Shell::start()
 }
 
 // Programs take over a new font when they are started again. The shell and the window titles follow at once.
-void Shell::applyFont()
+void Shell::applyLook()
 {
-    if (std::exchange(m_font, Labw10::fontName()) == Labw10::fontName())
-        return;
-    QApplication::setFont(Labw10::uiFont());
-    for (QWidget *w : QApplication::allWidgets())
-        w->update();
-    QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
+    const bool font = std::exchange(m_font, Labw10::fontName()) != Labw10::fontName(), colors = Look::takeColors();
+    if (font)
+        QApplication::setFont(Labw10::uiFont());
+    if (font || colors)
+        for (QWidget *w : QApplication::allWidgets())
+            w->update();
+    const QString titles = Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool() ? Labw10::accent().name() : QString();
+    if ((std::exchange(m_titles, titles) != titles) | font)
+        QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
 }
 
 // Every screen gets a taskbar and a wallpaper. Screens that show the same picture share them.

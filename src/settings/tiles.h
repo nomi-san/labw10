@@ -43,7 +43,7 @@ public:
     void setColors(const QList<QColor> &colors, const QColor &current);
 
 Q_SIGNALS:
-    void chosen(const QColor &color);
+    void chosen(QColor color); // a copy, because the list may change while it is used
 
 private:
     int count() const override { return int(m_colors.size()); }
@@ -60,7 +60,7 @@ public:
     void setFiles(const QStringList &files);
 
 Q_SIGNALS:
-    void chosen(const QString &file);
+    void chosen(QString file);
 
 private:
     int count() const override { return int(m_files.size()); }

@@ -25,6 +25,6 @@ private:
     Backdrop::Scene m_scene;
     QString m_folder;
     double m_minutes = 0;
-    bool m_shuffle = false;
+    bool m_shuffle = false, m_auto = false;
     QTimer m_turn;
 };

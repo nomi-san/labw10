@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "preview.h"
+#include "store.h"
 #include "ui.h"
 
 #include <QPainter>
@@ -34,7 +35,7 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     p.drawPixmap(0, 0, m_picture);
 
     // The taskbar and the start menu, drawn as in Windows
-    const QColor accent = Ui::accent(), dark(Qt::black), text(0xcc, 0xcc, 0xcc);
+    const QColor accent = Ui::accent(), dark = Store::isOn(QStringLiteral("accentOnTaskbar"), false) ? Ui::accent(-1) : QColor(Qt::black), text(0xcc, 0xcc, 0xcc);
     const int floor = height() - bar, top = floor - 120;
     p.fillRect(0, floor, width(), bar, dark);
     p.setClipRect(0, top, 157, 120);
@@ -49,7 +50,7 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     for (const QRect &r : {big, QRect(126, top + 34, 24, 25), QRect(126, top + 60, 24, 24), QRect(76, top + 85, 12, 12), QRect(89, top + 85, 11, 12), QRect(76, top + 98, 12, 12), QRect(89, top + 98, 11, 12),
                            QRect(101, top + 85, 49, 25), QRect(76, top + 111, 49, 25), QRect(126, top + 111, 24, 25)})
         p.fillRect(r, accent);
-    p.setPen(Qt::white);
+    p.setPen(Labw10::wantsWhite(accent) ? Qt::white : Qt::black);
     p.setFont(Ui::font(Ui::body));
     p.drawText(big.adjusted(0, -1, 0, 0), Qt::AlignCenter, QStringLiteral("Aa"));
     p.setClipping(false);
@@ -59,7 +60,10 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     const QRect w(QPoint(qRound((width() - 115) / 2.0 + 80), qRound((floor - 105) / 2.0)), QSize(115, 105));
     p.fillRect(w, accent);
     p.fillRect(w.adjusted(1, 1, -1, -1), Ui::theme().window);
-    p.fillRect(w.x() + 9, w.y() + 7, 25, 2, Ui::ink(100));
+    const bool title = Store::isOn(QStringLiteral("accentOnTitles"), false);
+    if (title)
+        p.fillRect(w.x() + 1, w.y() + 1, w.width() - 2, 14, accent);
+    p.fillRect(w.x() + 9, w.y() + 7, 25, 2, title && Labw10::wantsWhite(accent) ? QColor(Qt::white) : Ui::ink(100));
     p.setPen(Ui::ink(100));
     p.setFont(Ui::font(Ui::small));
     Ui::line(p, w.topLeft() + QPointF(9, 19), tr("Sample Text"));

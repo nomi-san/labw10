@@ -54,14 +54,14 @@ private:
     void updateScreens();
     void removeScreen(QScreen *s);
     void pickMain();
-    void applyFont();
+    void applyLook();
     void createPopups();
 
     struct Desk { Taskbar *bar; Wallpaper *wallpaper; Watermark *watermark; };
     QHash<QScreen *, Desk> m_desks;
     QScreen *m_main = nullptr;
     Flyout *m_popups[PopupCount] = {};
-    QString m_searchText, m_font;
+    QString m_searchText, m_font, m_titles;
     int m_unread = 0;
     QTimer m_screensLater;
 };

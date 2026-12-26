@@ -96,7 +96,7 @@ void SearchPanel::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     const qreal dpr = devicePixelRatioF();
-    p.fillRect(rect(), Look::flyout);
+    p.fillRect(rect(), Look::searchPanel);
     p.fillRect(leftWidth, 0, width() - leftWidth, height(), QColor(0x2b, 0x2b, 0x2b));
     const QFont normal = Labw10::uiFont(), bold = Labw10::uiFont(9, QFont::DemiBold);
     const bool searching = !m_input->text().trimmed().isEmpty();
@@ -118,7 +118,7 @@ void SearchPanel::paintEvent(QPaintEvent *)
         if (r.bottom() > height())
             break;
         if (i == m_selected || i == m_hover)
-            p.fillRect(r, Look::over(Look::flyout, i == m_selected ? 0x30 : 0x1c));
+            p.fillRect(r, Look::over(Look::searchPanel, i == m_selected ? 0x30 : 0x1c));
         const bool best = searching && i == 0;
         const int size = best ? 32 : 24;
         p.drawPixmap(16, r.y() + (r.height() - size) / 2, Look::pixmap(Look::appIcon(a->icon), size, dpr));

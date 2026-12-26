@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dialog.h"
+#include "common/scroll.h"
 #include "controls.h"
 #include "ui.h"
 
@@ -50,7 +51,8 @@ Dialog::Dialog(QWidget *window, const QString &title, QWidget *content, const QS
     setAccessibleName(title);
     setFocusPolicy(Qt::NoFocus);
     setProperty("covers", true);
-    content->setParent(this);
+    m_view = new ThinScroll(content, this, OverlayBar::light);
+    m_view->viewport()->installEventFilter(this);
     for (int i = 0; i < buttons.size(); ++i) {
         auto *b = new Button(buttons[i], this);
         connect(b, &QPushButton::clicked, this, [this, i] { choose(i); });
@@ -98,12 +100,15 @@ void Dialog::layOut()
         setGeometry(parentWidget()->rect());
     const int inner = qBound(320, m_content->sizeHint().width(), parentWidget() ? qMin(500, width() - 2 * room - 40) : 500);
     const int high = m_content->hasHeightForWidth() ? m_content->heightForWidth(inner) : m_content->sizeHint().height();
-    m_box = QRect(0, 0, inner + 2 * room, room + titleHeight + 16 + high + 28 + 32 + room);
+    const int head = m_title.isEmpty() ? 19 : room + titleHeight + 16, foot = 28 + 32 + room;
+    const int seen = parentWidget() ? qMin(high, qMax(80, height() - head - foot)) : high;
+    m_box = QRect(0, 0, inner + 2 * room, head + seen + foot);
     if (parentWidget())
         m_box.moveCenter(rect().center());
     else
         setFixedSize(m_box.size());
-    m_content->setGeometry(m_box.x() + room, m_box.y() + room + titleHeight + 16, inner, high);
+    m_content->setMinimumHeight(high);
+    m_view->setGeometry(m_box.x() + room, m_box.y() + head, inner, seen);
     const int n = int(m_buttons.size()), w = (inner - (n - 1) * gap) / qMax(1, n);
     for (int i = 0; i < n; ++i)
         m_buttons[i]->setGeometry(m_box.x() + room + i * (w + gap), m_box.bottom() + 1 - room - 32, w, 32);
@@ -130,10 +135,12 @@ void Dialog::keyPressEvent(QKeyEvent *e)
         b->click();
 }
 
-bool Dialog::eventFilter(QObject *, QEvent *e)
+bool Dialog::eventFilter(QObject *o, QEvent *e)
 {
-    if (e->type() == QEvent::Resize)
+    if (e->type() == (o == parentWidget() ? QEvent::Resize : QEvent::LayoutRequest)) { // of the window, or of the content
         layOut();
+        update();
+    }
     return false;
 }
 
