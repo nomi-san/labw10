@@ -47,6 +47,10 @@
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>
+  <!-- As in Windows: moving two fingers up on a touchpad scrolls down, as if they moved the page. "no" turns it around. -->
+  <libinput>
+    <device category="touchpad"><naturalScroll>yes</naturalScroll></device>
+  </libinput>
   <keyboard>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>

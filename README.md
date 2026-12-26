@@ -136,7 +136,7 @@ The keyboard layout is the one you chose while installing the system. Debian kee
 `/etc/vconsole.conf`. On a sharp screen everything is larger from the first start on. You can change that under Display.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
-the copy.
+the copy. There you can also turn around the direction of scrolling on a touchpad (`naturalScroll` in `rc.xml`).
 
 ### Programs that draw their own title bar
 

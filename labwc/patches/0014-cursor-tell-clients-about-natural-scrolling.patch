@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 17:48:37 +0700
+Subject: [PATCH] cursor: tell clients about natural scrolling
+
+Sliders, such as the one for the volume, should follow the fingers and not
+the direction of scrolling.
+---
+ src/input/cursor.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 0cb7554..43c8590 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -1494,6 +1494,15 @@ handle_axis(struct wl_listener *listener, void *data)
+ 	bool notify = process_cursor_axis(event->orientation,
+ 		event->delta, event->delta_discrete);
+ 
++	/*
++	 * wlroots does not set this for the scroll events of newer versions of
++	 * libinput. Clients need it for sliders, so that moving two fingers up
++	 * on a touchpad makes the value larger in either direction of scrolling.
++	 */
++	if (get_natural_scroll_factor(&event->pointer->base) < 0) {
++		event->relative_direction = WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED;
++	}
++
+ 	if (notify) {
+ 		/* Notify the client with pointer focus of the axis event. */
+ 		wlr_seat_pointer_notify_axis(seat->wlr_seat, event->time_msec,
