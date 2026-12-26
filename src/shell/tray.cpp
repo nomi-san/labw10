@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "tray.h"
-#include "apps.h"
 #include "audio.h"
 #include "battery.h"
 #include "bluetooth.h"
+#include "common/apps.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"

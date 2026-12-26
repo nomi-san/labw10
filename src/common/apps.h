@@ -2,6 +2,7 @@
 // Installed programs, from their .desktop files.
 #pragma once
 #include <QHash>
+#include <QIcon>
 #include <QObject>
 #include <QStringList>
 
@@ -30,6 +31,9 @@ public:
 
     // What was started most often, filled up with the first programs of the list.
     QList<const App *> mostUsed(int max) const;
+
+    // The icon that a .desktop file names, or the one for programs without an icon.
+    static QIcon icon(const QString &name);
 
     static bool launch(const App *app);
     static bool usedOften(const App *app); // more than once

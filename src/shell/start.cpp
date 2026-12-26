@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "start.h"
-#include "apps.h"
+#include "common/apps.h"
 #include "common/data.h"
 #include "common/scroll.h"
 #include "flyout.h"

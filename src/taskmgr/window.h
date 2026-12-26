@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <QWidget>
+
+class CommandBar;
+class Page;
+class QMenu;
+class QMenuBar;
+class QStackedWidget;
+class QTabBar;
+
+class Window : public QWidget
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.labw10.TaskManager")
+public:
+    Window();
+    // Shows a tab, such as "startup", and nothing else if the name is empty.
+    void open(const QString &tab);
+
+public Q_SLOTS:
+    // Called by a second start of the program
+    Q_SCRIPTABLE void Open(const QString &tab);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override { layOut(); }
+    void closeEvent(QCloseEvent *) override;
+
+private:
+    void addPage(const QString &id, const QString &title, Page *page);
+    void makeMenus();
+    void setLarge(bool large);
+    void showPage(int index);
+    void takeActions();
+    void layOut();
+    int tabsTop() const;
+    Page *page() const;
+
+    QMenuBar *m_menu;
+    QMenu *m_view = nullptr;
+    QTabBar *m_tabs;
+    QStackedWidget *m_pages;
+    Page *m_small;
+    CommandBar *m_bar;
+    QStringList m_ids;
+    bool m_large = false;
+};

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=Manage running apps and view system performance
+Exec=labw10-taskmgr
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+Keywords=processes;performance;services;startup;kill;cpu;memory;
+StartupNotify=false

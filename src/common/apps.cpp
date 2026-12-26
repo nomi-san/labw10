@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "apps.h"
-#include "common/data.h"
+#include "data.h"
 
 #include <QCollator>
 #include <QDir>
@@ -13,6 +13,18 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
+
+QIcon Apps::icon(const QString &name)
+{
+    QIcon i;
+    if (name.startsWith(u'/'))
+        i = QIcon(name);
+    else if (!name.isEmpty())
+        i = QIcon::fromTheme(name);
+    if (i.isNull())
+        i = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+    return i;
+}
 
 Apps *Apps::instance()
 {

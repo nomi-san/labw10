@@ -480,18 +480,6 @@ void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QStrin
     text(p, QRect(r.x() + 4, r.y() + 45, r.width() - 8, 15), Qt::AlignLeft, name);
 }
 
-QIcon appIcon(const QString &name)
-{
-    QIcon i;
-    if (name.startsWith(u'/'))
-        i = QIcon(name);
-    else if (!name.isEmpty())
-        i = QIcon::fromTheme(name);
-    if (i.isNull())
-        i = QIcon::fromTheme(QStringLiteral("application-x-executable"));
-    return i;
-}
-
 static QPixmap inSize(const QIcon &icon, int size, qreal dpr)
 {
     const int want = qRound(size * dpr);

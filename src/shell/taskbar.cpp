@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "taskbar.h"
+#include "common/apps.h"
 #include "common/data.h"
+#include "common/toplevels.h"
 #include "flyout.h"
 #include "look.h"
 #include "preview.h"
 #include "searchbox.h"
 #include "shell.h"
 #include "tasklist.h"
-#include "toplevels.h"
 #include "tray.h"
 
 #include <QApplication>
@@ -396,6 +397,8 @@ void Taskbar::contextMenu(int along)
     m->addMenu(search);
     m->addSeparator();
     m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
+    m->addSeparator();
+    m->addAction(tr("Task Manager"), this, [] { Apps::run(QStringLiteral("labw10-taskmgr")); });
     m->addSeparator();
     m->addAction(Labw10::symbol(QStringLiteral("gear"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
                  [] { Shell::instance()->openSettings(QStringLiteral("taskbar")); });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "network.h"
-#include "apps.h"
 #include "bluetooth.h"
+#include "common/apps.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"

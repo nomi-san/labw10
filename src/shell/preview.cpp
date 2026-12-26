@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "preview.h"
-#include "apps.h"
+#include "common/apps.h"
 #include "common/data.h"
+#include "common/toplevels.h"
 #include "look.h"
-#include "toplevels.h"
 
 #include <QMouseEvent>
 #include <QPainter>

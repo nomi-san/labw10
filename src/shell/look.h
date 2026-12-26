@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Sizes and colours of the Windows 10 shell, measured on Windows 10 22H2 at 100% scale, and small helpers.
 #pragma once
+#include "common/apps.h"
+
 #include <LayerShellQt/window.h>
 #include <QColor>
 #include <QIcon>
@@ -93,7 +95,7 @@ struct Slider {
 constexpr int switchWidth = 85, switchHeight = 64;
 void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse);
 
-QIcon appIcon(const QString &name);
+inline QIcon appIcon(const QString &name) { return Apps::icon(name); }
 // Icons that are symbols of one colour come out in white.
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);
 

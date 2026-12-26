@@ -12,7 +12,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS CorePrivate GuiPrivate WidgetsPrivate)
 
-add_library(common STATIC common/accent.cpp common/accent.h common/backdrop.cpp common/backdrop.h common/data.cpp common/data.h common/frames.cpp common/frames.h common/login.h common/scroll.cpp common/scroll.h common/spotlight.cpp common/spotlight.h)
+add_library(common STATIC common/accent.cpp common/accent.h common/apps.cpp common/apps.h common/backdrop.cpp common/backdrop.h common/data.cpp common/data.h common/frames.cpp common/frames.h common/login.h common/scroll.cpp common/scroll.h common/spotlight.cpp common/spotlight.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)
@@ -41,10 +41,20 @@ add_library(screens STATIC common/outputs.cpp common/outputs.h common/screens.cp
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
+# The open windows. Used by the taskbar and by Task Manager.
+add_library(toplevels STATIC common/toplevels.cpp common/toplevels.h)
+use_protocols(toplevels
+	${PROJECT_SOURCE_DIR}/../protocols/wlr-foreign-toplevel-management-unstable-v1.xml
+	${PROTOCOLS}/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
+	${PROTOCOLS}/staging/ext-image-capture-source/ext-image-capture-source-v1.xml
+	${PROTOCOLS}/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml)
+target_link_libraries(toplevels PUBLIC common)
+
 option(LABW10_TESTS "Build the test programs" OFF)
 add_subdirectory(style)
 add_subdirectory(shell)
 add_subdirectory(settings)
+add_subdirectory(taskmgr)
 add_subdirectory(lock)
 add_subdirectory(session)
 add_subdirectory(spotlight)

@@ -10,6 +10,7 @@
 #include "common/data.h"
 #include "common/screens.h"
 #include "common/spotlight.h"
+#include "common/toplevels.h"
 #include "desktop.h"
 #include "flyout.h"
 #include "loginshare.h"
@@ -22,7 +23,6 @@
 #include "start.h"
 #include "taskbar.h"
 #include "tasklist.h"
-#include "toplevels.h"
 #include "tray.h"
 
 #include <QApplication>
