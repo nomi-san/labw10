@@ -8,6 +8,7 @@
 #include <QVariantList>
 
 class Flyout;
+class QKeyEvent;
 class QScreen;
 class Taskbar;
 class Wallpaper;
@@ -29,8 +30,11 @@ public:
     // The screen with the main taskbar, where the key bindings open popups and notifications appear.
     QScreen *mainScreen() const { return m_main; }
 
-    // Opens the search panel with text that was typed in the start menu.
-    void startTyping(const QString &text);
+    // While the start menu is open, the search box has the caret. Text that arrives there opens the search. Returns false for
+    // any other key.
+    bool takeTyping(QKeyEvent *e);
+    // The right-click menu of the search box, while the search or the start menu is open
+    void searchBoxMenu(const QPoint &pointer);
     void openSettings(const QString &page = {}); // the Settings app
 
     QString searchText() const { return m_searchText; }
@@ -60,7 +64,7 @@ private:
     void pickMain();
     void applyLook();
     void createPopups();
-    bool ownSearchBox(const QScreen *screen) const; // whether the search panel has to bring one
+    void prepareSearch(QScreen *screen);
 
     struct Desk { Taskbar *bar = nullptr; Wallpaper *wallpaper = nullptr; Watermark *watermark = nullptr; };
     QHash<QScreen *, Desk> m_desks;

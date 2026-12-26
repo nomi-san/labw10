@@ -260,10 +260,12 @@ Taskbar::Taskbar(QScreen *screen, bool main)
         m_clock->setChecked(shell->isOpen(Shell::CalendarInfo, m_screen));
         m_action->setChecked(shell->isOpen(Shell::NotificationList, m_screen));
         m_searchIcon->setChecked(shell->isOpen(Shell::Search, m_screen));
-        m_search->update();
         if (m_slide && shell->anyOpen(m_screen))
             slide(true);
+        askForKeyboard();
     });
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &Taskbar::askForKeyboard);
+    m_search->installEventFilter(this);
     connect(shell, &Shell::settingsChanged, this, &Taskbar::applySettings);
     applySettings();
 
@@ -330,6 +332,8 @@ void Taskbar::place()
     m_tasks->resize(dock.size(qMax(0, to - from)));
 }
 
+int Taskbar::searchBoxStart() const { return Look::dock.along(m_search->pos()); }
+
 // While the taskbar is hidden, a line of two pixels stays.
 void Taskbar::slide(bool in)
 {
@@ -361,8 +365,29 @@ bool Taskbar::inUse() const
 void Taskbar::enterEvent(QEnterEvent *)
 {
     slide(true);
-    W::get(windowHandle())->setKeyboardInteractivity(W::KeyboardInteractivityOnDemand);
+    m_entered = true;
+    askForKeyboard();
+}
+
+// The start menu and the search keep the keyboard during a click into the search box, because it belongs to them. Otherwise it would go
+// to a program once the right-click menu of the box is closed.
+void Taskbar::askForKeyboard()
+{
+    const Shell *shell = Shell::instance();
+    const bool theirs = m_search->underMouse() && (shell->isOpen(Shell::Start, m_screen) || shell->isOpen(Shell::Search, m_screen));
+    const auto want = theirs ? W::KeyboardInteractivityNone : W::KeyboardInteractivityOnDemand;
+    W *panel = W::get(windowHandle());
+    if (!m_entered || panel->keyboardInteractivity() == want || (theirs && QGuiApplication::focusWindow() == windowHandle())) // they do not have it yet
+        return;
+    panel->setKeyboardInteractivity(want);
     update(0, 0, 1, 1); // sends the change
+}
+
+bool Taskbar::eventFilter(QObject *, QEvent *e)
+{
+    if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) // the search box
+        askForKeyboard();
+    return false;
 }
 
 void Taskbar::keyPressEvent(QKeyEvent *e)

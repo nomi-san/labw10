@@ -42,17 +42,14 @@ SearchPanel::SearchPanel() : m_input(new QLineEdit(this)), m_box(new SearchBox({
 QSize SearchPanel::sizeHint() const { return {fullWidth, fullHeight + (m_box->isHidden() ? 0 : boxHeight)}; }
 int SearchPanel::top() const { return m_box->isHidden() || Look::dock.edge == Look::Edge::Bottom ? 0 : boxHeight; }
 
-void SearchPanel::reset(const QString &text, bool ownBox)
+void SearchPanel::reset(bool ownBox)
 {
     m_box->setVisible(ownBox);
     m_box->move(0, top() ? 0 : fullHeight);
     updateGeometry();
-    m_input->setText(text);
     m_input->setFocus();
     refresh();
 }
-
-void SearchPanel::append(const QString &text) { m_input->insert(text); }
 
 void SearchPanel::refresh()
 {

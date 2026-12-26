@@ -39,6 +39,7 @@ public:
     Taskbar(QScreen *screen, bool main);
     bool isMain() const { return m_main; }
     bool hasSearchBox() const { return !m_search->isHidden(); }
+    int searchBoxStart() const; // its place along the edge
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -46,10 +47,12 @@ protected:
     void enterEvent(QEnterEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
+    bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
     void applySettings();
     void contextMenu(const QPoint &pointer);
+    void askForKeyboard();
     void place();
     void slide(bool in);
     bool inUse() const;
@@ -59,7 +62,7 @@ private:
     QWidget *m_strip; // holds everything. It moves out of the window while the taskbar hides itself.
     class QPropertyAnimation *m_slide = nullptr;
     QTimer m_watch;
-    bool m_in = true;
+    bool m_in = true, m_entered = false;
     BarButton *m_start, *m_clock, *m_action, *m_peek, *m_searchIcon;
     QWidget *m_search, *m_tray = nullptr;
     class TaskList *m_tasks;

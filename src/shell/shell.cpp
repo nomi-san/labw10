@@ -32,6 +32,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QProcess>
 #include <QScreen>
 #include <QSettings>
@@ -266,7 +268,13 @@ void Shell::createPopups()
     add(BluetoothList, new BluetoothPanel, Flyout::AtTray, "labw10-bluetooth");
     connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
     add(Overflow, new TrayOverflow, Flyout::AtAnchor, "labw10-overflow");
-    connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) setSearchText({}); });
+    connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) searchInput()->setText({}); });
+    connect(searchInput(), &QLineEdit::textEdited, this, [this] { // typed or pasted into the start menu
+        if (isOpen(Start) && !isOpen(Search)) {
+            prepareSearch(m_popups[Start]->screen());
+            m_popups[Search]->open(m_popups[Start]->screen());
+        }
+    });
 }
 
 bool Shell::isOpen(Popup p, const QScreen *screen) const
@@ -282,10 +290,13 @@ bool Shell::anyOpen(const QScreen *screen) const
     return false;
 }
 
-bool Shell::ownSearchBox(const QScreen *screen) const
+// The search stands above the search box. If the taskbar has none, it brings one along and begins at the start button.
+void Shell::prepareSearch(QScreen *screen)
 {
-    const Taskbar *bar = m_desks.value(const_cast<QScreen *>(screen)).bar;
-    return !bar || !bar->hasSearchBox();
+    const Taskbar *bar = m_desks.value(screen).bar;
+    const bool box = bar && bar->hasSearchBox();
+    m_popups[Search]->setAnchor(box ? bar->searchBoxStart() : 0);
+    static_cast<SearchPanel *>(m_popups[Search]->content())->reset(!box);
 }
 
 void Shell::toggle(Popup p, QScreen *screen, int along)
@@ -295,7 +306,7 @@ void Shell::toggle(Popup p, QScreen *screen, int along)
         Preview::instance()->hideNow();
         switch (p) {
         case Start: static_cast<StartMenu *>(f->content())->reset(); break;
-        case Search: static_cast<SearchPanel *>(f->content())->reset({}, ownSearchBox(screen)); break;
+        case Search: prepareSearch(screen); break;
         case Volume: static_cast<VolumePanel *>(f->content())->reset(); break;
         case NetworkList: static_cast<NetworkPanel *>(f->content())->reset(); break;
         case NotificationList: setUnread(0); Backlight::instance()->refresh(); break;
@@ -307,16 +318,17 @@ void Shell::toggle(Popup p, QScreen *screen, int along)
     f->toggle(screen);
 }
 
-void Shell::startTyping(const QString &text)
+bool Shell::takeTyping(QKeyEvent *e)
 {
-    auto *search = static_cast<SearchPanel *>(m_popups[Search]->content());
-    if (m_popups[Search]->isOpen()) { // it does not have the keyboard yet
-        search->append(text);
-        return;
-    }
-    search->reset(text, ownSearchBox(m_popups[Start]->screen()));
-    m_popups[Search]->open(m_popups[Start]->screen());
+    const QString t = e->text();
+    if ((t.isEmpty() || !t.at(0).isPrint() || e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) && !e->matches(QKeySequence::Paste))
+        return false;
+    QCoreApplication::sendEvent(searchInput(), e);
+    return true;
 }
+
+// It belongs to the popup, because that is in a layer above the taskbar and would cover it.
+void Shell::searchBoxMenu(const QPoint &pointer) { Look::textMenu(searchInput(), m_popups[isOpen(Search) ? Search : Start]->content(), pointer); }
 
 QLineEdit *Shell::searchInput() const { return static_cast<SearchPanel *>(m_popups[Search]->content())->input(); }
 

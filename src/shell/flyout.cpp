@@ -46,8 +46,8 @@ void Flyout::focusMoved(QWindow *to)
     if (!m_open)
         return;
     if (to && to == windowHandle()) {
-        m_hadFocus = true;
-        dismissAll(this);
+        if (!std::exchange(m_hadFocus, true)) // not when a menu gives it back, which may just have opened the next popup
+            dismissAll(this);
     } else if (!to && m_hadFocus) {
         dismiss();
     }
@@ -60,7 +60,7 @@ void Flyout::place()
     m_content->resize(s);
     const Look::Dock &bar = Look::dock;
     const int right = width() - s.width(), bottom = height() - s.height();
-    const auto along = [this](int size, int last) { return m_place == AtStart ? 0 : m_place == AtTray ? last : qBound(0, m_anchor - size / 2, qMax(0, last)); };
+    const auto along = [this](int size, int last) { return m_place == AtTray ? last : qBound(0, m_place == AtStart ? m_anchor : m_anchor - size / 2, qMax(0, last)); };
     m_there = bar.upright() ? QPoint(bar.edge == Look::Edge::Left ? 0 : right, along(s.height(), bottom))
                             : QPoint(along(s.width(), right), bar.edge == Look::Edge::Top ? 0 : bottom);
     put();

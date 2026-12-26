@@ -6,10 +6,12 @@
 
 #include <QSettings>
 #include <QApplication>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
@@ -253,7 +255,47 @@ public:
 } // namespace
 
 namespace {
-class DarkMenu : public QMenu
+// The light menu of text fields: only text, which is larger than in the dark ones
+class TextMenuStyle : public QProxyStyle
+{
+    static constexpr int row = 32, side = 12;
+
+public:
+    int pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const override
+    {
+        return m == PM_MenuPanelWidth ? 1 : m == PM_MenuHMargin ? 0 : m == PM_MenuVMargin ? 8 : QProxyStyle::pixelMetric(m, o, w);
+    }
+    QSize sizeFromContents(ContentsType t, const QStyleOption *o, const QSize &s, const QWidget *w) const override
+    {
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        return t == CT_MenuItem && item ? QSize(qRound(QFontMetricsF(fieldFont(15)).horizontalAdvance(item->text)) + 2 * side, row) : QProxyStyle::sizeFromContents(t, o, s, w);
+    }
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == PE_PanelMenu) {
+            p->fillRect(o->rect, QColor(0xcc, 0xcc, 0xcc));
+            p->fillRect(o->rect.adjusted(1, 1, -1, -1), QColor(0xf2, 0xf2, 0xf2));
+        } else if (e != PE_FrameMenu) {
+            QProxyStyle::drawPrimitive(e, o, p, w);
+        }
+    }
+    void drawControl(ControlElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (e == CE_MenuEmptyArea)
+            return;
+        if (e != CE_MenuItem || !item)
+            return QProxyStyle::drawControl(e, o, p, w);
+        const bool enabled = o->state & State_Enabled;
+        if (enabled && (o->state & State_Selected))
+            p->fillRect(o->rect, QColor(0, 0, 0, 0x19));
+        p->setPen(QColor(0, 0, 0, enabled ? 0xff : 0x66));
+        p->setFont(fieldFont(15));
+        Look::text(*p, o->rect.adjusted(side, 0, 0, 0), Qt::AlignLeft, item->text, Ink::Field);
+    }
+};
+
+class ShellMenu : public QMenu
 {
 public:
     using QMenu::QMenu;
@@ -272,7 +314,7 @@ protected:
 QMenu *darkMenu(QWidget *parent, bool jumpList)
 {
     static DarkMenuStyle *const styles[] = {new DarkMenuStyle(false), new DarkMenuStyle(true)};
-    auto *m = new DarkMenu(parent);
+    auto *m = new ShellMenu(parent);
     m->setStyle(styles[jumpList]);
     m->setAttribute(Qt::WA_DeleteOnClose);
     return m;
@@ -301,6 +343,28 @@ void popUpAt(QMenu *menu, QWidget *w, const QPoint &pointer)
     const QRect all = w->screen()->geometry();
     const int right = all.x() + all.width() - s.width(), bottom = all.y() + all.height() - s.height();
     menu->popup({qBound(all.x(), pointer.x(), qMax(all.x(), right)), pointer.y() <= bottom ? pointer.y() : qMax(all.y(), pointer.y() - s.height())});
+}
+
+void textMenu(QLineEdit *field, QWidget *w, const QPoint &pointer)
+{
+    static auto *const style = new TextMenuStyle;
+    auto *m = new ShellMenu(w);
+    m->setStyle(style);
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    if (field->hasSelectedText()) {
+        m->addAction(QObject::tr("Cut"), field, &QLineEdit::cut);
+        m->addAction(QObject::tr("Copy"), field, &QLineEdit::copy);
+    }
+    // Only one line. It is read now, because Qt drops what other programs have copied when the menu closes.
+    const QString copied = QGuiApplication::clipboard()->text().section(u'\n', 0, 0).trimmed();
+    m->addAction(QObject::tr("Paste"), field, [field, copied] { field->insert(copied); })->setEnabled(!copied.isEmpty());
+    if (field->isUndoAvailable())
+        m->addAction(QObject::tr("Undo"), field, &QLineEdit::undo);
+    if (field->isRedoAvailable())
+        m->addAction(QObject::tr("Redo"), field, &QLineEdit::redo);
+    if (!field->text().isEmpty())
+        m->addAction(QObject::tr("Select All"), field, &QLineEdit::selectAll);
+    popUpAt(m, w, pointer - QPoint((m->sizeHint().width() + 1) / 2, 0));
 }
 
 namespace {
@@ -372,7 +436,7 @@ void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text
 // draws the taskbar's clock and menu, and to captures of the popups at 100% and 150%.
 static void draw(QPainter &p, const QPointF &baseline, const QString &text, Ink ink)
 {
-    if (!(p.font().styleStrategy() & QFont::NoSubpixelAntialias) || text.isEmpty()) { // smoothed with colour
+    if (ink == Ink::Field || !(p.font().styleStrategy() & QFont::NoSubpixelAntialias) || text.isEmpty()) { // the latter: smoothed with colour
         p.drawText(baseline, text);
         return;
     }
@@ -410,6 +474,14 @@ static void draw(QPainter &p, const QPointF &baseline, const QString &text, Ink 
     p.scale(1 / scale, 1 / scale);
     p.drawImage(p.deviceTransform().inverted().map(QPointF(corner)), i);
     p.restore();
+}
+
+QFont fieldFont(int px)
+{
+    QFont f = Labw10::uiFont();
+    f.setPixelSize(px);
+    f.setHintingPreference(QFont::PreferVerticalHinting);
+    return f;
 }
 
 static int pixelSize(const QFont &f) { return f.pixelSize() > 0 ? f.pixelSize() : qRound(f.pointSizeF() * 96 / 72); }

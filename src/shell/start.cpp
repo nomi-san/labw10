@@ -810,9 +810,6 @@ void StartMenu::resizeEvent(QResizeEvent *)
 
 void StartMenu::keyPressEvent(QKeyEvent *e)
 {
-    const QString t = e->text();
-    if (!t.isEmpty() && t.at(0).isPrint() && !(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))
-        Shell::instance()->startTyping(t); // typing in the start menu searches
-    else
+    if (!Shell::instance()->takeTyping(e))
         QWidget::keyPressEvent(e);
 }

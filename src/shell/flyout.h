@@ -12,7 +12,7 @@ class Flyout : public QWidget
 {
     Q_OBJECT
 public:
-    // Beside the start button, the tray, or the point of the taskbar that was set with setAnchor()
+    // At the start button, the tray, or with its middle at a point of the taskbar
     enum Place { AtStart, AtTray, AtAnchor };
 
     // Takes ownership of content.
@@ -25,7 +25,7 @@ public:
     QWidget *content() const { return m_content; }
     // Call when the content wants another size.
     void place();
-    void setAnchor(int along) { m_anchor = along; }
+    void setAnchor(int along) { m_anchor = along; } // that point, or how far from the start button it begins
 
     static void dismissAll(const Flyout *except = nullptr);
 

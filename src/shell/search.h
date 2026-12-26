@@ -13,8 +13,7 @@ class SearchPanel : public QWidget
 public:
     SearchPanel();
     QSize sizeHint() const override;
-    void reset(const QString &text, bool ownBox);
-    void append(const QString &text);
+    void reset(bool ownBox);
     QLineEdit *input() const { return m_input; }
 
 protected:
