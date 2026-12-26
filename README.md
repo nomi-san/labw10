@@ -3,7 +3,7 @@
 Your Windows 10 workspace on Linux.
 
 labw10 is a desktop for Debian 13 and Arch Linux that looks and works like Windows 10: the taskbar, the start menu, the tray
-popups, the window frames, and a matching style for Qt 6 and GTK programs. It runs on Wayland with the
+popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland with the
 [labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
 
 > **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery and
@@ -21,7 +21,7 @@ popups, the window frames, and a matching style for Qt 6 and GTK programs. It ru
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
 - **Password window** in the look of "Windows Security", for programs that need administrator rights.
-- **Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
+- **Qt 5, Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
 - **An "Activate Windows" watermark**, or "Activate Linux". It is a joke and it is off by default.
 
@@ -231,7 +231,7 @@ again.
 | `src/spotlight` | fetches the picture of the day |
 | `src/lock` | the login and lock screen, a small program of its own |
 | `src/security` | the window that asks for your password, and the small program that waits for such questions |
-| `src/style` | the style, colors and icons of Qt 6 programs |
+| `src/style` | the style, colors and icons of Qt 5 and Qt 6 programs |
 | `src/common` | what the programs above share, such as the settings file, screens and colors |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
