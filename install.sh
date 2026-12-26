@@ -158,6 +158,8 @@ step_assets() {
 step_shell() {
 	say "Shell, lock screen and Qt6 style"
 	local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build/shell
+	# The build folder remembers where the source was. Start again if that has changed.
+	[ ! -f "$b/CMakeCache.txt" ] || grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$HERE/src" "$b/CMakeCache.txt" || rm -rf "$b"
 	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" ${CMAKE_EXTRA:-} >/dev/null
 	cmake --build "$b"
 	sudo cmake --install "$b" >/dev/null
