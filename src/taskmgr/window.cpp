@@ -97,7 +97,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     connect(m_performance, &PerformancePage::compactWanted, this, &Window::setCompact);
     const auto key = [this](QKeySequence k, auto run) { connect(new QShortcut(k, this), &QShortcut::activated, this, run); };
     key(Qt::Key_Escape, [this] { close(); });
-    key(Qt::Key_F5, [] { Processes::instance()->refresh(); });
+    key(Qt::Key_F5, [] { Processes::instance()->next(); });
     key(Qt::Key_Delete, [this] {
         for (const auto &a : page()->actions())
             if (a.enabled)
@@ -153,7 +153,7 @@ void Window::makeMenus()
     connect(m_view, &QMenu::aboutToShow, this, [this] {
         m_view->clear();
         auto *p = Processes::instance();
-        m_view->addAction(tr("&Refresh now") + QStringLiteral("\tF5"), p, &Processes::refresh);
+        m_view->addAction(tr("&Refresh now") + QStringLiteral("\tF5"), p, &Processes::next);
         QMenu *speeds = m_view->addMenu(tr("&Update speed"));
         auto *one = new QActionGroup(speeds);
         for (const auto &[speed, text] : {std::pair(Processes::High, tr("&High")), std::pair(Processes::Normal, tr("&Normal")), std::pair(Processes::Low, tr("&Low")), std::pair(Processes::Paused, tr("&Paused"))}) {
