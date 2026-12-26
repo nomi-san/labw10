@@ -12,6 +12,7 @@ class AppList : public QWidget
     Q_OBJECT
 public:
     explicit AppList(QWidget *parent = nullptr);
+    void reload();
     QSize sizeHint() const override;
 
 protected:
@@ -22,7 +23,6 @@ protected:
     void leaveEvent(QEvent *) override { m_hover = m_down = -1; update(); }
 
 private:
-    void reload();
     struct Row { QString heading; const App *app = nullptr; bool isNew = false; };
     QList<Row> m_rows;
     int m_hover = -1, m_down = -1;
@@ -40,7 +40,10 @@ public:
     bool isPinned(const QString &id) const;
     void setPinned(const QString &id, bool on);
 
-    static constexpr int cell = 48, gap = 4, columns = 6, groupWidth = columns * cell + (columns - 1) * gap;
+    static constexpr int cell = 48, gap = 4;
+    static int columns(); // 6, or 8 with "Show more tiles on Start"
+    static int groupWidth() { return columns() * (cell + gap) - gap; }
+    void refresh() { place(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -81,8 +84,15 @@ class Rail : public QWidget
 public:
     explicit Rail(QWidget *parent);
     void collapse();
+    void refresh(); // after a change of the settings
+    // Without the app list next to the tiles, two buttons at the top switch between them.
+    enum View { Both, Pins, AllApps };
+    void setView(View v) { m_view = v; update(); }
 
     static constexpr int narrow = 48, wide = 256, shadow = 9; // the shadow is to the right of the open sidebar
+
+Q_SIGNALS:
+    void viewChosen(Rail::View v);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -93,12 +103,16 @@ protected:
 
 private:
     struct Button { QString symbol, text; std::function<void()> action; };
-    QRect rectOf(int i) const; // -1 is the button at the top
+    enum { Menu = -1, PinsButton = -2, AppsButton = -3, None = -4 }; // the buttons at the top
+    QRect rectOf(int i) const;
+    int first() const { return m_view == Both ? Menu : AppsButton; }
+    bool fits(int i) const; // folders that have no room in a low menu are left out
     int inner() const { return width() > narrow ? qMax(+narrow, width() - shadow) : width(); }
     int at(const QPoint &p) const;
     void setWide(bool on);
     QList<Button> m_buttons;
-    int m_hover = -2;
+    int m_hover = None;
+    View m_view = Both;
     bool m_wide = false;
     QTimer m_widen;
 };
@@ -117,6 +131,11 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
 
 private:
+    void refresh();
+    void show(Rail::View v);
+    Rail::View m_view = Rail::Both;
+    QVariantList m_options; // that the menu was built with
     Rail *m_rail;
+    AppList *m_apps;
     class ThinScroll *m_list, *m_tiles;
 };

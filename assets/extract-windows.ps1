@@ -74,6 +74,8 @@ $glyphs = [ordered]@{
 	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996
 	# of the Settings app
 	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930
+	# of the sidebar in Start
+	music = 0xEC4F; video = 0xE714; 'personal-folder' = 0xEC25; 'all-apps' = 0xE71D
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93

@@ -31,6 +31,10 @@ const QList<PageInfo> &pages()
           tr("Start, taskbar, and action center|accent color"), tr("Title bars and window borders|accent color")}, newColorsPage},
         {QStringLiteral("fonts"), QStringLiteral("personalization"), QStringLiteral("fonts"), tr("Fonts"),
          {tr("Fonts|typeface text letters selawik segoe")}, newFontsPage},
+        {QStringLiteral("start"), QStringLiteral("personalization"), QStringLiteral("start"), tr("Start"),
+         {tr("Show more tiles on Start"), tr("Show app list in Start menu"), tr("Show recently added apps"), tr("Show most used apps")}, newStartMenuPage},
+        {QStringLiteral("start-folders"), {}, QStringLiteral("start"), tr("Choose which folders appear on Start"),
+         {tr("Documents|start menu sidebar folder"), tr("Downloads|start menu sidebar folder"), tr("Pictures|start menu sidebar folder")}, newStartFoldersPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),
          {tr("Watermark|activate linux windows license")}, newActivationPage},
     };

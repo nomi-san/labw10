@@ -105,6 +105,12 @@ void Shell::start()
         {"lock/blur", true}, // of that picture while the password is typed
         {"power/lockOnSleep", true},
         {"start/height", 605},
+        {"start/moreTiles", false},
+        {"start/appList", true},
+        {"start/recentlyAdded", true},
+        {"start/mostUsed", false},
+        // the sidebar: documents, downloads, music, pictures, videos, personal, explorer, settings
+        {"start/folders", QStringList{QStringLiteral("downloads"), QStringLiteral("explorer"), QStringLiteral("settings")}},
         {"taskbar/pinned", TaskList::pinned()},
         {"taskbar/screen", QString()}, // the screen with the tray, such as DP-1. Empty: the one at the top left
         {"taskbar/search", true},

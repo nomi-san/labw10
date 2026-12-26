@@ -217,6 +217,8 @@ QList<const App *> Apps::mostUsed(int max) const
     return l.mid(0, max);
 }
 
+bool Apps::usedOften(const App *a) { return usage().value(a->id).toInt() >= 2; }
+
 bool Apps::launch(const App *app)
 {
     if (!app)

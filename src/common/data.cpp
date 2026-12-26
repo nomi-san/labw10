@@ -92,7 +92,10 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("background"), QStringLiteral("view-preview")}, {QStringLiteral("colors"), QStringLiteral("color-management")},
         {QStringLiteral("lockscreen"), QStringLiteral("system-lock-screen")}, {QStringLiteral("fonts"), QStringLiteral("font")},
         {QStringLiteral("start"), QStringLiteral("view-grid")}, {QStringLiteral("taskbar"), QStringLiteral("dock-bottom")},
-        {QStringLiteral("activation"), QStringLiteral("dialog-ok")},
+        {QStringLiteral("activation"), QStringLiteral("dialog-ok")}, {QStringLiteral("document"), QStringLiteral("text-x-generic")},
+        {QStringLiteral("music"), QStringLiteral("folder-music-symbolic")}, {QStringLiteral("picture"), QStringLiteral("folder-pictures-symbolic")},
+        {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
+        {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging

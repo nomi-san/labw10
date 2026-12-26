@@ -28,6 +28,8 @@ Page *newDisplayPage();
 Page *newBackgroundPage();
 Page *newColorsPage();
 Page *newFontsPage();
+Page *newStartMenuPage();
+Page *newStartFoldersPage();
 #ifdef LABW10_TESTS
 Page *newTestPage();
 #endif

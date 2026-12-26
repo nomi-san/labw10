@@ -451,9 +451,9 @@ class AdvancedDisplayPage : public Page
 public:
     AdvancedDisplayPage()
     {
-        m_choose = heading(tr("Choose display"), 1);
+        m_choose = heading(tr("Choose display"), 16);
         m_which = add(new Combo(tr("Select a display to view or change the settings for it.")), 20);
-        heading(tr("Display information"), 0);
+        m_about = heading(tr("Display information"), 16);
         m_facts = add(new Text({}, Text::Body), 20);
         m_rateHead = heading(tr("Refresh Rate"), 43);
         m_rateText = add(new Text(tr("Choose a refresh rate for your display. A higher rate gives smoother motion, but also uses more power.")), 20);
@@ -484,6 +484,7 @@ private:
         const ScreenInfo *s = Outputs::instance()->find(m_screen);
         m_choose->setVisible(all.size() > 1);
         m_which->setVisible(all.size() > 1);
+        setAbove(m_about, all.size() > 1 ? 43 : 16);
         if (!s)
             return;
         QStringList names;
@@ -515,7 +516,7 @@ private:
 
     QString m_screen;
     QList<int> m_rates;
-    Text *m_choose, *m_facts, *m_rateHead, *m_rateText;
+    Text *m_choose, *m_about, *m_facts, *m_rateHead, *m_rateText;
     Combo *m_which, *m_rate;
 };
 } // namespace

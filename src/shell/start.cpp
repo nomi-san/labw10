@@ -2,10 +2,10 @@
 #include "start.h"
 #include "apps.h"
 #include "common/data.h"
+#include "common/scroll.h"
 #include "flyout.h"
 #include "look.h"
 #include "power.h"
-#include "common/scroll.h"
 #include "shell.h"
 #include "tasklist.h"
 
@@ -81,10 +81,22 @@ void AppList::reload()
             fresh.append({d, a});
     }
     std::stable_sort(fresh.begin(), fresh.end(), [](const auto &x, const auto &y) { return x.first > y.first; });
+    const auto wants = [](const char *key, bool fallback) { return Labw10::settings().value(QLatin1StringView(key), fallback).toBool(); };
+    if (!wants("start/recentlyAdded", true))
+        fresh.clear();
     if (!fresh.isEmpty()) {
         m_rows.append(Row{tr("Recently added"), nullptr, false});
         for (qsizetype i = 0; i < qMin<qsizetype>(3, fresh.size()); ++i)
             m_rows.append(Row{{}, fresh[i].second, false});
+    }
+    if (wants("start/mostUsed", false)) {
+        // Programs that are pinned are at hand anyway.
+        QList<const App *> used = Apps::instance()->mostUsed(20);
+        used.removeIf([](const App *a) { return !Apps::usedOften(a) || TaskList::isPinned(a->id) || (TileArea::instance() && TileArea::instance()->isPinned(a->id)); });
+        if (!used.isEmpty())
+            m_rows.append(Row{tr("Most used"), nullptr, false});
+        for (const App *a : used.first(qMin<qsizetype>(6, used.size())))
+            m_rows.append(Row{{}, a, false});
     }
 
     QString letter;
@@ -168,6 +180,8 @@ static QString tilesFile() { return QStandardPaths::writableLocation(QStandardPa
 
 static constexpr int headerHeight = 40, firstHeader = 49;
 
+int TileArea::columns() { return Labw10::settings().value(QStringLiteral("start/moreTiles")).toBool() ? 8 : 6; }
+
 TileArea::TileArea(QWidget *parent) : QWidget(parent)
 {
     theTiles = this;
@@ -216,18 +230,19 @@ void TileArea::save() const
 
 void TileArea::place()
 {
+    const int across = columns();
     int y = 0;
     for (int g = 0; g < m_groups.size(); ++g) {
         Group &group = m_groups[g];
         const int h = g == 0 ? firstHeader : headerHeight;
-        group.header = QRect(0, y, groupWidth, h);
+        group.header = QRect(0, y, groupWidth(), h);
         y += h;
-        QList<std::array<bool, columns>> used; // rows of cells
+        QList<std::array<bool, 8>> used; // rows of cells
         const auto fits = [&](int c, int r, int n) {
-            if (c + n > columns)
+            if (c + n > across)
                 return false;
             while (used.size() < r + n)
-                used.append(std::array<bool, columns>{});
+                used.append(std::array<bool, 8>{});
             for (int i = 0; i < n * n; ++i)
                 if (used[r + i / n][c + i % n])
                     return false;
@@ -237,7 +252,7 @@ void TileArea::place()
         for (Tile &t : group.tiles) {
             const int n = t.small ? 1 : 2;
             for (int k = 0;; ++k) {
-                const int c = k % columns, r = k / columns;
+                const int c = k % across, r = k / across;
                 if (!fits(c, r, n))
                     continue;
                 for (int i = 0; i < n * n; ++i)
@@ -256,7 +271,7 @@ void TileArea::place()
     update();
 }
 
-QSize TileArea::sizeHint() const { return {groupWidth, minimumHeight()}; }
+QSize TileArea::sizeHint() const { return {groupWidth(), minimumHeight()}; }
 
 bool TileArea::isPinned(const QString &id) const
 {
@@ -563,15 +578,24 @@ Rail::Rail(QWidget *parent) : QWidget(parent)
 {
     setMouseTracking(true);
     resize(narrow, 100);
+    m_widen.setSingleShot(true);
+    m_widen.setInterval(900);
+    connect(&m_widen, &QTimer::timeout, this, [this] { setWide(true); });
+    refresh();
+}
+
+void Rail::refresh()
+{
     const passwd *pw = getpwuid(getuid());
     QString user = pw ? QString::fromLocal8Bit(pw->pw_gecos).section(u',', 0, 0) : QString();
     if (user.isEmpty() && pw)
         user = QString::fromLocal8Bit(pw->pw_name);
 
-    const auto openFolder = [](QStandardPaths::StandardLocation l) {
+    using Paths = QStandardPaths;
+    const auto openFolder = [](Paths::StandardLocation l) {
         return [l] {
             Flyout::dismissAll();
-            QString dir = QStandardPaths::writableLocation(l);
+            QString dir = Paths::writableLocation(l);
             Apps::run(QStringLiteral("pcmanfm-qt \"%1\"").arg(QDir(dir).exists() ? dir : QDir::homePath()));
         };
     };
@@ -582,38 +606,56 @@ Rail::Rail(QWidget *parent) : QWidget(parent)
         const QRect r = rectOf(button);
         m->popup(mapToGlobal(QPoint(0, r.top() - m->sizeHint().height())));
     };
-    m_buttons = {
-        {QStringLiteral("user"), user, [popUp] {
-             popUp(0, {{QStringLiteral("lock"), tr("Lock"), Power::lock}, {QStringLiteral("signout"), tr("Sign out"), Power::signOut}});
-         }},
-        {QStringLiteral("download"), tr("Downloads"), openFolder(QStandardPaths::DownloadLocation)},
-        {QStringLiteral("explorer"), tr("File manager"), openFolder(QStandardPaths::HomeLocation)},
-        {QStringLiteral("settings"), tr("Settings"), [] { Flyout::dismissAll(); Shell::instance()->openSettings(); }},
-        {QStringLiteral("power"), tr("Power"), [popUp] {
-             QList<std::tuple<QString, QString, std::function<void()>>> e;
-             if (Power::canSleep())
-                 e.append({QStringLiteral("sleep"), tr("Sleep"), Power::sleep});
-             e.append({QStringLiteral("power"), tr("Shut down"), Power::shutDown});
-             e.append({QStringLiteral("restart"), tr("Restart"), Power::restart});
-             popUp(4, e);
-         }},
+    m_buttons = {{QStringLiteral("user"), user, [popUp] {
+        popUp(0, {{QStringLiteral("lock"), tr("Lock"), Power::lock}, {QStringLiteral("signout"), tr("Sign out"), Power::signOut}});
+    }}};
+    const QStringList wanted = Labw10::settings().value(QStringLiteral("start/folders"), QStringList{QStringLiteral("downloads"), QStringLiteral("explorer"), QStringLiteral("settings")}).toStringList();
+    const std::tuple<const char *, const char *, QString, std::function<void()>> folders[] = {
+        {"documents", "document", tr("Documents"), openFolder(Paths::DocumentsLocation)},
+        {"downloads", "download", tr("Downloads"), openFolder(Paths::DownloadLocation)},
+        {"music", "music", tr("Music"), openFolder(Paths::MusicLocation)},
+        {"pictures", "picture", tr("Pictures"), openFolder(Paths::PicturesLocation)},
+        {"videos", "video", tr("Videos"), openFolder(Paths::MoviesLocation)},
+        {"personal", "personal-folder", tr("Personal folder"), openFolder(Paths::HomeLocation)},
+        {"explorer", "explorer", tr("File manager"), openFolder(Paths::HomeLocation)},
+        {"settings", "settings", tr("Settings"), [] { Flyout::dismissAll(); Shell::instance()->openSettings(); }},
     };
-    m_widen.setSingleShot(true);
-    m_widen.setInterval(900);
-    connect(&m_widen, &QTimer::timeout, this, [this] { setWide(true); });
+    for (const auto &[id, symbol, text, action] : folders)
+        if (wanted.contains(QLatin1StringView(id), Qt::CaseInsensitive))
+            m_buttons.append({QString::fromLatin1(symbol), text, action});
+    m_buttons.append({QStringLiteral("power"), tr("Power"), [this, popUp] {
+        QList<std::tuple<QString, QString, std::function<void()>>> e;
+        if (Power::canSleep())
+            e.append({QStringLiteral("sleep"), tr("Sleep"), Power::sleep});
+        e.append({QStringLiteral("power"), tr("Shut down"), Power::shutDown});
+        e.append({QStringLiteral("restart"), tr("Restart"), Power::restart});
+        popUp(int(m_buttons.size()) - 1, e);
+    }});
+    update();
 }
 
 QRect Rail::rectOf(int i) const
 {
-    return i < 0 ? QRect(0, 4, inner(), narrow) : QRect(0, height() - (int(m_buttons.size()) - i) * narrow, inner(), narrow);
+    if (i < 0)
+        return QRect(0, 4 + (Menu - i) * narrow, inner(), narrow);
+    int place = int(m_buttons.size()) - i; // from the bottom
+    for (int k = i + 1; k < m_buttons.size(); ++k)
+        place -= !fits(k);
+    return QRect(0, height() - place * narrow, inner(), narrow);
+}
+
+bool Rail::fits(int i) const
+{
+    const int room = (height() - 4 + first() * narrow) / narrow;
+    return i <= 0 || int(m_buttons.size()) - i < room;
 }
 
 int Rail::at(const QPoint &p) const
 {
-    for (int i = -1; i < m_buttons.size(); ++i)
-        if (rectOf(i).contains(p))
+    for (int i = first(); i < m_buttons.size(); ++i)
+        if (fits(i) && rectOf(i).contains(p))
             return i;
-    return -2;
+    return None;
 }
 
 void Rail::setWide(bool on)
@@ -633,7 +675,7 @@ void Rail::collapse()
 {
     m_widen.stop();
     m_wide = false;
-    m_hover = -2;
+    m_hover = None;
     resize(narrow, height());
 }
 
@@ -647,7 +689,9 @@ void Rail::paintEvent(QPaintEvent *)
             p.fillRect(inner() + i, 0, 1, height(), QColor(0, 0, 0, alpha[i]));
     }
     const qreal dpr = devicePixelRatioF();
-    for (int i = -1; i < m_buttons.size(); ++i) {
+    for (int i = first(); i < m_buttons.size(); ++i) {
+        if (!fits(i))
+            continue;
         const QRect r = rectOf(i);
         if (i == m_hover)
             p.fillRect(r, Look::over(Look::flyout, 0x28));
@@ -659,14 +703,18 @@ void Rail::paintEvent(QPaintEvent *)
             p.setRenderHint(QPainter::Antialiasing, false);
             p.drawPixmap(19, r.y() + 18, Labw10::symbol(m_buttons[i].symbol, 12, QColor(0x33, 0x33, 0x33), dpr));
         } else {
-            p.drawPixmap(17, r.y() + 16, Labw10::symbol(i < 0 ? QStringLiteral("menu") : m_buttons[i].symbol, 16, Qt::white, dpr));
+            const bool chosen = i == (m_view == AllApps ? AppsButton : PinsButton);
+            if (chosen)
+                p.fillRect(0, r.y() + 12, 4, 24, Labw10::accent());
+            const QString symbol = i == Menu ? QStringLiteral("menu") : i == PinsButton ? QStringLiteral("start") : i == AppsButton ? QStringLiteral("all-apps") : m_buttons[i].symbol;
+            p.drawPixmap(17, r.y() + 16, Labw10::symbol(symbol, 16, chosen ? Look::underline : QColor(Qt::white), dpr));
         }
         if (width() > narrow) {
             p.setPen(Qt::white);
-            QFont f = Labw10::uiFont(9, i < 0 ? QFont::Bold : QFont::Normal);
+            QFont f = Labw10::uiFont(9, i == Menu ? QFont::Bold : QFont::Normal);
             f.setPixelSize(15);
             p.setFont(f);
-            Look::text(p, r.adjusted(49, 0, -8, 0), Qt::AlignLeft, i < 0 ? tr("START") : m_buttons[i].text);
+            Look::text(p, r.adjusted(49, 0, -8, 0), Qt::AlignLeft, i == Menu ? tr("START") : i == PinsButton ? tr("Pinned tiles") : i == AppsButton ? tr("All apps") : m_buttons[i].text);
         }
     }
 }
@@ -681,8 +729,10 @@ void Rail::mouseMoveEvent(QMouseEvent *e)
 void Rail::mousePressEvent(QMouseEvent *e)
 {
     const int i = at(e->position().toPoint());
-    if (i == -1)
+    if (i == Menu)
         setWide(!m_wide);
+    else if (i == PinsButton || i == AppsButton)
+        Q_EMIT viewChosen(i == PinsButton ? Pins : AllApps);
     else if (i >= 0) {
         m_widen.stop();
         m_buttons[i].action();
@@ -690,25 +740,57 @@ void Rail::mousePressEvent(QMouseEvent *e)
 }
 
 void Rail::enterEvent(QEnterEvent *) { m_widen.start(); }
-void Rail::leaveEvent(QEvent *) { m_hover = -2; setWide(false); update(); }
+void Rail::leaveEvent(QEvent *) { m_hover = None; setWide(false); update(); }
 
 // --- start menu ----------------------------------------------------------------------------------
 
-StartMenu::StartMenu() : m_rail(new Rail(this)), m_list(new ThinScroll(new AppList, this, OverlayBar::start)), m_tiles(new ThinScroll(new TileArea, this, OverlayBar::start))
+StartMenu::StartMenu() : m_rail(new Rail(this)), m_apps(new AppList), m_list(new ThinScroll(m_apps, this, OverlayBar::start)), m_tiles(new ThinScroll(new TileArea, this, OverlayBar::start))
 {
     setFocusPolicy(Qt::StrongFocus);
     m_rail->raise();
+    connect(m_rail, &Rail::viewChosen, this, &StartMenu::show);
+    connect(Shell::instance(), &Shell::settingsChanged, this, &StartMenu::refresh);
+    refresh();
 }
+
+static bool withList() { return Labw10::settings().value(QStringLiteral("start/appList"), true).toBool(); }
 
 QSize StartMenu::sizeHint() const
 {
     const int height = Labw10::settings().value(QStringLiteral("start/height"), 605).toInt();
-    return {Rail::narrow + 260 + 16 + TileArea::groupWidth + 16, qMax(300, height)};
+    return {Rail::narrow + (withList() ? 260 : 0) + 16 + TileArea::groupWidth() + 16, qMax(300, height)};
+}
+
+void StartMenu::refresh()
+{
+    QVariantList now;
+    for (const char *key : {"start/moreTiles", "start/appList", "start/recentlyAdded", "start/mostUsed", "start/folders", "start/height"})
+        now << Labw10::settings().value(QLatin1StringView(key));
+    if (std::exchange(m_options, now) == now)
+        return;
+    m_rail->refresh();
+    m_apps->reload();
+    TileArea::instance()->refresh();
+    show(withList() ? Rail::Both : Rail::Pins);
+    updateGeometry();
+}
+
+void StartMenu::show(Rail::View v)
+{
+    m_view = v;
+    m_rail->setView(v);
+    m_list->setVisible(v != Rail::Pins);
+    m_tiles->setVisible(v != Rail::AllApps);
+    m_list->setGeometry(Rail::narrow, 0, v == Rail::Both ? 260 : qMax(260, width() - Rail::narrow), height());
+    m_tiles->setGeometry(Rail::narrow + (v == Rail::Both ? 260 : 0) + 16, 0, TileArea::groupWidth() + 12, height());
 }
 
 void StartMenu::reset()
 {
     m_rail->collapse();
+    if (Labw10::settings().value(QStringLiteral("start/mostUsed")).toBool())
+        m_apps->reload(); // it may have changed since the last time
+    show(withList() ? Rail::Both : Rail::Pins);
     m_list->verticalScrollBar()->setValue(0);
     m_tiles->verticalScrollBar()->setValue(0);
     setFocus();
@@ -723,8 +805,7 @@ void StartMenu::paintEvent(QPaintEvent *)
 void StartMenu::resizeEvent(QResizeEvent *)
 {
     m_rail->resize(m_rail->width(), height());
-    m_list->setGeometry(Rail::narrow, 0, 260, height());
-    m_tiles->setGeometry(Rail::narrow + 260 + 16, 0, TileArea::groupWidth + 12, height());
+    show(m_view);
 }
 
 void StartMenu::keyPressEvent(QKeyEvent *e)

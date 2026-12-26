@@ -19,6 +19,7 @@ add_executable(labw10-settings
 	arrangement.cpp arrangement.h
 	fonts.cpp
 	search.cpp search.h
+	startmenu.cpp
 	startpage.cpp startpage.h
 	store.cpp store.h
 	tiles.cpp tiles.h
