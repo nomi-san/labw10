@@ -6,6 +6,7 @@ find_package(dbusmenu-lxqt REQUIRED)
 
 add_executable(labw10-shell
 	main.cpp
+	../common/appscope.cpp ../common/appscope.h
 	../common/battery.cpp ../common/battery.h
 	audio.cpp audio.h
 	background.cpp background.h

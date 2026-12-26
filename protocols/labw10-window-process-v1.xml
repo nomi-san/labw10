@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="labw10_window_process_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <description summary="which process a window belongs to">
+    wlr-foreign-toplevel-management lists the open windows, but not the
+    processes behind them. A task manager needs both.
+  </description>
+
+  <interface name="labw10_window_process_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="the object is no longer needed"/>
+    </request>
+
+    <request name="get">
+      <description summary="ask for the process of a window">
+        The answer is a process event with the same cookie. There is none if
+        the window is gone.
+      </description>
+      <arg name="handle" type="uint" summary="protocol id of a zwlr_foreign_toplevel_handle_v1 of this client"/>
+      <arg name="cookie" type="uint" summary="any number"/>
+    </request>
+
+    <event name="process">
+      <description summary="the process of a window"/>
+      <arg name="cookie" type="uint" summary="from the request"/>
+      <arg name="pid" type="int" summary="the process that opened the connection for this window, 0 if not known"/>
+    </event>
+  </interface>
+</protocol>

@@ -2,6 +2,7 @@
 #include "toplevels.h"
 
 #include <QGuiApplication>
+#include <QHash>
 #include <QPointer>
 #include <QScreen>
 #include <QTimer>
@@ -16,6 +17,7 @@ extern "C" {
 #include "ext-foreign-toplevel-list-v1.h"
 #include "ext-image-capture-source-v1.h"
 #include "ext-image-copy-capture-v1.h"
+#include "labw10-window-process-v1.h"
 #include "wlr-foreign-toplevel-management-unstable-v1.h"
 }
 
@@ -33,6 +35,9 @@ struct ToplevelsPrivate {
     ext_foreign_toplevel_list_v1 *list = nullptr;
     ext_foreign_toplevel_image_capture_source_manager_v1 *sources = nullptr;
     ext_image_copy_capture_manager_v1 *copier = nullptr;
+    labw10_window_process_v1 *processes = nullptr;
+    QHash<uint32_t, Toplevel *> asked; // for the process of a window
+    uint32_t lastAsked = 0;
     QList<Toplevel *> windows;
     QList<CaptureHandle *> captures;
     QList<QPointer<Toplevel>> hidden; // by toggleShowDesktop()
@@ -52,6 +57,10 @@ struct ToplevelsPrivate {
         if (!t)
             return;
         const bool first = !std::exchange(t->announced, true);
+        if (first && processes) {
+            asked.insert(++lastAsked, t);
+            labw10_window_process_v1_get(processes, wl_proxy_get_id(reinterpret_cast<wl_proxy *>(h)), lastAsked);
+        }
         if (first)
             Q_EMIT q->added(t);
         else
@@ -72,6 +81,7 @@ struct ToplevelsPrivate {
     {
         if (Toplevel *t = find(h)) {
             windows.removeOne(t);
+            asked.removeIf([t](auto it) { return it.value() == t; });
             if (t->announced)
                 Q_EMIT q->removed(t);
             t->deleteLater();
@@ -121,6 +131,16 @@ static const zwlr_foreign_toplevel_manager_v1_listener managerListener = {
     .finished = [](void *, auto *) {},
 };
 
+static const labw10_window_process_v1_listener processListener = {
+    .process = [](void *data, auto *, uint32_t cookie, int32_t pid) {
+        auto *d = ToplevelsPrivate::self(data);
+        if (Toplevel *t = d->asked.take(cookie)) {
+            t->pid = pid;
+            Q_EMIT d->q->changed(t);
+        }
+    },
+};
+
 static const ext_foreign_toplevel_handle_v1_listener captureHandleListener = {
     .closed = [](void *d, auto *h) {
         auto &l = ToplevelsPrivate::self(d)->captures;
@@ -163,7 +183,10 @@ static const wl_registry_listener registryListener = {
             ext_foreign_toplevel_list_v1_add_listener(d->list, &listListener, d);
         } else if (is(ext_foreign_toplevel_image_capture_source_manager_v1_interface))
             d->sources = static_cast<ext_foreign_toplevel_image_capture_source_manager_v1 *>(bind(ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1));
-        else if (is(ext_image_copy_capture_manager_v1_interface))
+        else if (is(labw10_window_process_v1_interface)) {
+            d->processes = static_cast<labw10_window_process_v1 *>(bind(labw10_window_process_v1_interface, 1));
+            labw10_window_process_v1_add_listener(d->processes, &processListener, d);
+        } else if (is(ext_image_copy_capture_manager_v1_interface))
             d->copier = static_cast<ext_image_copy_capture_manager_v1 *>(bind(ext_image_copy_capture_manager_v1_interface, 1));
     },
     .global_remove = [](void *, wl_registry *, uint32_t) {},

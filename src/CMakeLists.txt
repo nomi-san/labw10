@@ -44,6 +44,7 @@ target_link_libraries(screens PUBLIC common)
 # The open windows. Used by the taskbar and by Task Manager.
 add_library(toplevels STATIC common/toplevels.cpp common/toplevels.h)
 use_protocols(toplevels
+	${PROJECT_SOURCE_DIR}/../protocols/labw10-window-process-v1.xml
 	${PROJECT_SOURCE_DIR}/../protocols/wlr-foreign-toplevel-management-unstable-v1.xml
 	${PROTOCOLS}/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
 	${PROTOCOLS}/staging/ext-image-capture-source/ext-image-capture-source-v1.xml

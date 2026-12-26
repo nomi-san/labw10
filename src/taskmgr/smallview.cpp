@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "smallview.h"
-#include "common/apps.h"
 #include "common/toplevels.h"
+#include "ending.h"
+#include "filemanager.h"
 #include "rowlist.h"
 
 #include <QCollator>
-#include <QGuiApplication>
+#include <QCoreApplication>
+#include <QMenu>
 #include <QTimer>
 
 SmallView::SmallView(QWidget *parent) : Page(parent), m_list(new RowList(this))
@@ -20,22 +22,28 @@ SmallView::SmallView(QWidget *parent) : Page(parent), m_list(new RowList(this))
     auto *all = Toplevels::instance();
     for (auto signal : {&Toplevels::added, &Toplevels::changed, &Toplevels::removed})
         connect(all, signal, later, qOverload<>(&QTimer::start));
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) fill(); });
+    connect(m_list, &RowList::activated, this, [this] {
+        for (const Program &g : m_programs)
+            if (g.id() == m_list->chosen() && !g.windows.isEmpty())
+                g.windows.first()->activate();
+    });
+    connect(m_list, &RowList::menuWanted, this, &SmallView::rowMenu);
     fill();
 }
 
 void SmallView::fill()
 {
     std::vector<RowList::Row> rows;
-    QSet<quint64> seen;
-    for (const Toplevel *w : Toplevels::instance()->windows()) {
-        if (w->appId == QGuiApplication::desktopFileName())
+    m_programs = Programs::all();
+    for (const Program &g : m_programs) {
+        if (g.kind != Program::Application || g.processes.contains(int(QCoreApplication::applicationPid())))
             continue;
-        const App *app = Apps::instance()->byAppId(w->appId);
-        const QString name = app ? app->name : w->title;
-        const quint64 id = qHash(app ? app->id : w->appId) | 1;
-        if (!seen.contains(id))
-            rows.push_back({id, name, Apps::icon(app ? app->icon : w->appId), {}, {}, {}});
-        seen.insert(id);
+        RowList::Row r;
+        r.id = g.id();
+        r.name = g.name;
+        r.icon = g.icon;
+        rows.push_back(std::move(r));
     }
     QCollator c;
     c.setCaseSensitivity(Qt::CaseInsensitive);
@@ -50,10 +58,25 @@ QList<Page::Action> SmallView::actions() const
 
 void SmallView::endTask()
 {
-    for (Toplevel *w : Toplevels::instance()->windows()) {
-        const App *app = Apps::instance()->byAppId(w->appId);
-        if ((qHash(app ? app->id : w->appId) | 1) == m_list->chosen())
-            w->close();
+    for (const Program &g : m_programs)
+        if (g.id() == m_list->chosen())
+            return Ending::end(window(), g.processes, g.name, false);
+}
+
+void SmallView::rowMenu(quint64 id, const QPoint &at)
+{
+    for (const Program &g : m_programs) {
+        if (g.id() != id || g.windows.isEmpty())
+            continue;
+        const QString file = Processes::instance()->all().value(g.processes.value(0)).file;
+        QMenu m(this);
+        m.setDefaultAction(m.addAction(tr("Switch &to"), g.windows.first(), &Toplevel::activate));
+        m.addAction(tr("&End task"), this, &SmallView::endTask);
+        m.addSeparator();
+        m.addAction(tr("&Open file location"), this, [file] { FileManager::show(file); })->setEnabled(!file.isEmpty());
+        m.addAction(tr("Propert&ies"), this, [file] { FileManager::properties(file); })->setEnabled(!file.isEmpty());
+        m.exec(at);
+        return;
     }
 }
 

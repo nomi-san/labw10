@@ -197,7 +197,7 @@ QList<const App *> Apps::search(const QString &typed, int max) const
     return out;
 }
 
-bool Apps::run(const QString &exec, bool terminal, const QString &dir)
+bool Apps::run(const QString &exec, bool terminal, const QString &dir, const QString &id)
 {
     // field codes stand for files that we do not pass
     QString line = exec;
@@ -213,7 +213,11 @@ bool Apps::run(const QString &exec, bool terminal, const QString &dir)
     p.setWorkingDirectory(dir.isEmpty() ? QDir::homePath() : dir);
     p.setStandardOutputFile(QProcess::nullDevice());
     p.setStandardErrorFile(QProcess::nullDevice());
-    return p.startDetached();
+    qint64 pid = 0;
+    if (!p.startDetached(&pid))
+        return false;
+    Q_EMIT instance()->started(id.isEmpty() ? p.program().section(u'/', -1) : id, pid);
+    return true;
 }
 
 static QSettings &usage()
@@ -236,7 +240,7 @@ bool Apps::launch(const App *app)
     if (!app)
         return false;
     usage().setValue(app->id, usage().value(app->id).toInt() + 1);
-    return run(app->exec, app->terminal, app->path);
+    return run(app->exec, app->terminal, app->path, app->id);
 }
 
-bool Apps::launchAction(const App *app, const App::Action &action) { return app && run(action.exec, app->terminal, app->path); }
+bool Apps::launchAction(const App *app, const App::Action &action) { return app && run(action.exec, app->terminal, app->path, app->id); }

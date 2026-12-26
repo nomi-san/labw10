@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 19:09:54 +0700
+Subject: [PATCH] foreign-toplevel: tell clients the process of a window
+
+The new protocol answers one question: which process opened the connection
+that a window belongs to. Task Manager lists programs with it.
+---
+ include/foreign-toplevel/window-process.h |  7 +++
+ protocols/labw10-window-process-v1.xml    | 32 ++++++++++++
+ protocols/meson.build                     |  1 +
+ src/foreign-toplevel/meson.build          |  1 +
+ src/foreign-toplevel/window-process.c     | 64 +++++++++++++++++++++++
+ src/foreign-toplevel/wlr-foreign.c        |  1 +
+ src/server.c                              |  2 +
+ 7 files changed, 108 insertions(+)
+ create mode 100644 include/foreign-toplevel/window-process.h
+ create mode 100644 protocols/labw10-window-process-v1.xml
+ create mode 100644 src/foreign-toplevel/window-process.c
+
+diff --git a/include/foreign-toplevel/window-process.h b/include/foreign-toplevel/window-process.h
+new file mode 100644
+index 0000000..19deab8
+--- /dev/null
++++ b/include/foreign-toplevel/window-process.h
+@@ -0,0 +1,7 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_WINDOW_PROCESS_H
++#define LABWC_WINDOW_PROCESS_H
++
++void window_process_init(void);
++
++#endif /* LABWC_WINDOW_PROCESS_H */
+diff --git a/protocols/labw10-window-process-v1.xml b/protocols/labw10-window-process-v1.xml
+new file mode 100644
+index 0000000..37659ab
+--- /dev/null
++++ b/protocols/labw10-window-process-v1.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="labw10_window_process_v1">
++  <copyright>
++    SPDX-License-Identifier: MIT
++  </copyright>
++
++  <description summary="which process a window belongs to">
++    wlr-foreign-toplevel-management lists the open windows, but not the
++    processes behind them. A task manager needs both.
++  </description>
++
++  <interface name="labw10_window_process_v1" version="1">
++    <request name="destroy" type="destructor">
++      <description summary="the object is no longer needed"/>
++    </request>
++
++    <request name="get">
++      <description summary="ask for the process of a window">
++        The answer is a process event with the same cookie. There is none if
++        the window is gone.
++      </description>
++      <arg name="handle" type="uint" summary="protocol id of a zwlr_foreign_toplevel_handle_v1 of this client"/>
++      <arg name="cookie" type="uint" summary="any number"/>
++    </request>
++
++    <event name="process">
++      <description summary="the process of a window"/>
++      <arg name="cookie" type="uint" summary="from the request"/>
++      <arg name="pid" type="int" summary="the process that opened the connection for this window, 0 if not known"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/protocols/meson.build b/protocols/meson.build
+index 928bd60..4b5ae7e 100644
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -14,6 +14,7 @@ wayland_scanner_server = generator(
+ )
+ 
+ server_protocols = [
++	'labw10-window-process-v1.xml',
+ 	'wlr-layer-shell-unstable-v1.xml',
+ 	'wlr-output-power-management-unstable-v1.xml',
+ ]
+diff --git a/src/foreign-toplevel/meson.build b/src/foreign-toplevel/meson.build
+index bfbcfa1..4c1f591 100644
+--- a/src/foreign-toplevel/meson.build
++++ b/src/foreign-toplevel/meson.build
+@@ -1,5 +1,6 @@
+ labwc_sources += files(
+   'foreign.c',
+   'ext-foreign.c',
++  'window-process.c',
+   'wlr-foreign.c',
+ )
+diff --git a/src/foreign-toplevel/window-process.c b/src/foreign-toplevel/window-process.c
+new file mode 100644
+index 0000000..476c9b0
+--- /dev/null
++++ b/src/foreign-toplevel/window-process.c
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Tells clients which process a window belongs to. The protocols that list
++ * the windows leave that out, and a task manager needs it.
++ */
++#include "foreign-toplevel/window-process.h"
++#include <string.h>
++#include <wlr/types/wlr_foreign_toplevel_management_v1.h>
++#include "foreign-toplevel/wlr-foreign.h"
++#include "labw10-window-process-v1-protocol.h"
++#include "labwc.h"
++#include "view.h"
++
++static void
++handle_get(struct wl_client *client, struct wl_resource *resource,
++		uint32_t handle_id, uint32_t cookie)
++{
++	struct wl_resource *handle_resource =
++		wl_client_get_object(client, handle_id);
++	if (!handle_resource || strcmp(wl_resource_get_class(handle_resource),
++			"zwlr_foreign_toplevel_handle_v1")) {
++		return;
++	}
++	/* NULL once the window is gone */
++	struct wlr_foreign_toplevel_handle_v1 *handle =
++		wl_resource_get_user_data(handle_resource);
++	struct wlr_foreign_toplevel *wlr_toplevel = handle ? handle->data : NULL;
++	if (!wlr_toplevel) {
++		return;
++	}
++	struct view *view = wlr_toplevel->view;
++	pid_t pid = view->impl->get_pid ? view->impl->get_pid(view) : 0;
++	labw10_window_process_v1_send_process(resource, cookie, pid > 0 ? pid : 0);
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct labw10_window_process_v1_interface window_process_impl = {
++	.destroy = handle_destroy,
++	.get = handle_get,
++};
++
++static void
++handle_bind(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&labw10_window_process_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &window_process_impl, NULL, NULL);
++}
++
++void
++window_process_init(void)
++{
++	wl_global_create(server.wl_display, &labw10_window_process_v1_interface,
++		/* version */ 1, NULL, handle_bind);
++}
+diff --git a/src/foreign-toplevel/wlr-foreign.c b/src/foreign-toplevel/wlr-foreign.c
+index 3e589ef..345339d 100644
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -194,6 +194,7 @@ wlr_foreign_toplevel_init(struct wlr_foreign_toplevel *wlr_toplevel,
+ 			view->title);
+ 		return;
+ 	}
++	wlr_toplevel->handle->data = wlr_toplevel;
+ 
+ 	/* These states may be set before the initial map */
+ 	handle_new_app_id(&wlr_toplevel->on_view.new_app_id, NULL);
+diff --git a/src/server.c b/src/server.c
+index e1a91ec..dbad8ff 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -60,6 +60,7 @@
+ #include "config/session.h"
+ #include "decorations.h"
+ #include "desktop-entry.h"
++#include "foreign-toplevel/window-process.h"
+ #include "idle.h"
+ #include "input/keyboard.h"
+ #include "labwc.h"
+@@ -791,6 +792,7 @@ server_init(void)
+ 
+ 	server.foreign_toplevel_manager =
+ 		wlr_foreign_toplevel_manager_v1_create(server.wl_display);
++	window_process_init();
+ 
+ 	server.foreign_toplevel_list =
+ 		wlr_ext_foreign_toplevel_list_v1_create(

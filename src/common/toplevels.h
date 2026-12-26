@@ -17,6 +17,7 @@ class Toplevel : public QObject
 public:
     QString title, appId;
     bool active = false, minimized = false, maximized = false;
+    int pid = 0; // the process of the window. Known shortly after added().
     QElapsedTimer deactivated;
 
     // Also true right after a click took the focus away, so that it still counts for that click.

@@ -39,10 +39,11 @@ public:
     static bool usedOften(const App *app); // more than once
     static bool launchAction(const App *app, const App::Action &action);
     // Runs a command line written like Exec= in a .desktop file.
-    static bool run(const QString &exec, bool terminal = false, const QString &dir = {});
+    static bool run(const QString &exec, bool terminal = false, const QString &dir = {}, const QString &id = {});
 
 Q_SIGNALS:
     void changed();
+    void started(const QString &id, qint64 pid);
 
 private:
     Apps();

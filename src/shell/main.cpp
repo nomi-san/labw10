@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "common/appscope.h"
 #include "common/data.h"
 #include "common/frames.h"
 #include "loginshare.h"
@@ -42,6 +43,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("labw10-shell"));
     Frames::install(&app);
+    AppScope::install();
     QApplication::setQuitOnLastWindowClosed(false);
     Labw10::setGreyText(true);
     QApplication::setFont(Labw10::uiFont());

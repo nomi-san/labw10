@@ -2,6 +2,8 @@
 #include "window.h"
 #include "commandbar.h"
 #include "common/toplevels.h"
+#include "processes.h"
+#include "processpage.h"
 #include "smallview.h"
 #include "state.h"
 #include "ui.h"
@@ -59,7 +61,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
 
     for (const auto &[id, title] : {std::pair(QStringLiteral("processes"), tr("Processes")), std::pair(QStringLiteral("performance"), tr("Performance")),
                                     std::pair(QStringLiteral("startup"), tr("Startup")), std::pair(QStringLiteral("details"), tr("Details")), std::pair(QStringLiteral("services"), tr("Services"))})
-        addPage(id, title, new Page(this));
+        addPage(id, title, id == u"processes" ? new ProcessPage(this) : new Page(this));
     makeMenus();
 
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);
@@ -67,6 +69,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     connect(m_small, &Page::actionsChanged, this, &Window::takeActions);
     const auto key = [this](QKeySequence k, auto run) { connect(new QShortcut(k, this), &QShortcut::activated, this, run); };
     key(Qt::Key_Escape, [this] { close(); });
+    key(Qt::Key_F5, [] { Processes::instance()->refresh(); });
     key(Qt::Key_Delete, [this] {
         for (const auto &a : page()->actions())
             if (a.enabled)
@@ -110,6 +113,16 @@ void Window::makeMenus()
     m_view = m_menu->addMenu(tr("&View"));
     connect(m_view, &QMenu::aboutToShow, this, [this] {
         m_view->clear();
+        auto *p = Processes::instance();
+        m_view->addAction(tr("&Refresh now") + QStringLiteral("\tF5"), p, &Processes::refresh);
+        QMenu *speeds = m_view->addMenu(tr("&Update speed"));
+        auto *one = new QActionGroup(speeds);
+        for (const auto &[speed, text] : {std::pair(Processes::High, tr("&High")), std::pair(Processes::Normal, tr("&Normal")), std::pair(Processes::Low, tr("&Low")), std::pair(Processes::Paused, tr("&Paused"))}) {
+            QAction *a = speeds->addAction(text, p, [p, speed] { p->setSpeed(speed); });
+            a->setCheckable(true);
+            a->setChecked(speed == p->speed());
+            one->addAction(a);
+        }
         page()->fillViewMenu(m_view);
     });
 }

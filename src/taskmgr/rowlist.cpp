@@ -362,7 +362,7 @@ void RowList::paintLine(QPainter &p, const Line &l, int left)
         const QRect cell(x, y, c.width, l.height);
         x += c.width;
         if (c.number) {
-            const QColor heat = Ui::heat(r ? r->heat.value(i - 1, 1) : 0);
+            const QColor heat = Ui::heat(r && !r->plain ? r->heat.value(i - 1, 1) : 0);
             p.setOpacity(chosen ? 0.25 : touched ? 0.5 : 1);
             p.fillRect(cell, heat);
             p.setOpacity(1);

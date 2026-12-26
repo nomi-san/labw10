@@ -27,6 +27,7 @@ public:
         QIcon icon;
         QStringList text;  // for the columns after the name
         QList<int> heat;   // colours of the numbers, see Ui::heat()
+        bool plain = false; // has no numbers, like a window of a program
         std::vector<Row> children;
     };
     struct Group {

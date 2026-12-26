@@ -2,6 +2,7 @@
 // The small view: only the open programs.
 #pragma once
 #include "page.h"
+#include "programs.h"
 
 class RowList;
 
@@ -14,9 +15,12 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *) override;
+    void showEvent(QShowEvent *) override { fill(); }
 
 private:
     void fill();
     void endTask();
+    void rowMenu(quint64 id, const QPoint &at);
     RowList *m_list;
+    std::vector<Program> m_programs;
 };
