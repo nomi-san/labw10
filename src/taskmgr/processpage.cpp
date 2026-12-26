@@ -72,11 +72,13 @@ ProcessPage::ProcessPage(QWidget *parent) : Page(parent), m_list(new RowList(thi
     connect(m_list, &RowList::menuWanted, this, &ProcessPage::rowMenu);
     connect(m_list, &RowList::columnMenuWanted, this, [this](int, const QPoint &at) { columnMenu(at); });
     connect(m_list, &RowList::activated, this, [this] {
-        if (const Chosen c = chosen(); c.window)
+        if (const Chosen c = chosen(); c.window) {
             c.window->activate();
+            Q_EMIT switched();
+        }
     });
-    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) fill(); });
-    connect(Units::instance(), &Units::changed, this, [this] { if (isVisible()) fill(); });
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isSeen()) fill(); });
+    connect(Units::instance(), &Units::changed, this, [this] { if (isSeen()) fill(); });
 }
 
 void ProcessPage::makeColumns()
@@ -370,7 +372,7 @@ void ProcessPage::rowMenu(quint64 id, const QPoint &at)
     }
     Toplevel *window = c.window ? c.window : c.program->windows.value(0);
     if (c.window) {
-        m.setDefaultAction(m.addAction(tr("Switch &to"), window, &Toplevel::activate));
+        m.setDefaultAction(m.addAction(tr("Switch &to"), this, [this, window] { window->activate(); Q_EMIT switched(); }));
         m.addAction(tr("&Minimize"), window, &Toplevel::minimize)->setEnabled(!window->minimized);
         m.addAction(tr("Ma&ximize"), window, [window] { window->setMaximized(true); window->activate(); })->setEnabled(!window->maximized);
         m.addAction(tr("&End task"), this, &ProcessPage::endTask);
@@ -378,7 +380,7 @@ void ProcessPage::rowMenu(quint64 id, const QPoint &at)
         return;
     }
     if (unfolds)
-        m.addAction(tr("Switch &to"), this, [window] { window->activate(); })->setEnabled(window);
+        m.addAction(tr("Switch &to"), this, [this, window] { window->activate(); Q_EMIT switched(); })->setEnabled(window);
     m.addAction(c.program->isShell ? tr("&Restart") : tr("&End task"), this, &ProcessPage::endTask)->setEnabled(!c.program->processes.isEmpty());
     valuesMenu(&m);
     m.addSeparator();

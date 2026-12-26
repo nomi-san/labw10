@@ -40,6 +40,8 @@ public:
     static bool launchAction(const App *app, const App::Action &action);
     // Runs a command line written like Exec= in a .desktop file.
     static bool run(const QString &exec, bool terminal = false, const QString &dir = {}, const QString &id = {});
+    // Starts a program with its arguments.
+    static bool start(QStringList command, const QString &dir = {}, const QString &id = {});
 
 Q_SIGNALS:
     void changed();

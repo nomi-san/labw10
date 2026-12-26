@@ -74,7 +74,7 @@ DetailsPage::DetailsPage(QWidget *parent) : Page(parent), m_table(new Table(this
         m_shown = ids;
         state().setValue(QStringLiteral("details/columns"), ids);
     });
-    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) fill(); });
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isSeen()) fill(); });
 }
 
 void DetailsPage::makeColumns()

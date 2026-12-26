@@ -44,6 +44,11 @@
   <!-- The Settings app draws its own title bar, so its main window only gets the frame and the shadow. -->
   <windowRules>
     <windowRule identifier="labw10-settings" title="Settings"><action name="SetDecorations" decorations="border" forceSSD="yes"/></windowRule>
+    <!-- needs patch 0017: only a close button, like other dialogs. "Run" stands at the lower left, as in Windows. -->
+    <windowRule identifier="labw10-run" dialog="yes">
+      <action name="MoveToEdge" direction="left" snapWindows="no"/><action name="MoveToEdge" direction="down" snapWindows="no"/><action name="MoveRelative" x="8" y="-8"/>
+    </windowRule>
+    <windowRule identifier="lxqt-policykit-agent" dialog="yes"/>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>
@@ -65,6 +70,7 @@
     <keybind key="W-d"><action name="Unfocus"/><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-e"><action name="Execute" command="pcmanfm-qt"/></keybind>
     <keybind key="W-i"><action name="Execute" command="labw10-settings"/></keybind>
+    <keybind key="W-r"><action name="Execute" command="labw10-taskmgr --run"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="labw10-taskmgr"/></keybind>
     <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
     <keybind key="W-Down"><action name="Iconify"/></keybind>

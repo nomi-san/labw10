@@ -22,6 +22,11 @@ public:
     // Adds the entries of the View menu that belong to this page.
     virtual void fillViewMenu(QMenu *) {}
 
+    // Whether somebody can see it. Qt does not know when the window was minimized, so the window tells it here.
+    bool isSeen() const { return isVisible() && !minimized; }
+    static inline bool minimized = false;
+
 Q_SIGNALS:
     void actionsChanged();
+    void switched(); // to another program
 };

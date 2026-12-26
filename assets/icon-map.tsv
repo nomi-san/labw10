@@ -278,3 +278,4 @@ apps/preferences-desktop-theme	themecpl.dll	1
 apps/preferences-desktop-wallpaper	themecpl.dll	1
 apps/preferences-desktop-display	display.dll	1
 apps/preferences-system-services	filemgmt.dll	236
+apps/labw10-run	imageres.dll	100

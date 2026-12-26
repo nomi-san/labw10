@@ -118,8 +118,19 @@ void Processes::readOnce(Process &p, int dir)
     }
 }
 
+void Processes::rest(bool on)
+{
+    if (std::exchange(m_resting, on) && !on)
+        next();
+}
+
 void Processes::next()
 {
+    if (m_resting) {
+        Machine::instance()->refresh();
+        Q_EMIT changed();
+        return;
+    }
     if (std::exchange(m_asking, true))
         return; // the helper is slow
     UsageReader::instance()->read([this] {

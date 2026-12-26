@@ -787,7 +787,7 @@ PerformancePage::PerformancePage(QWidget *parent) : Page(parent), m_list(new Res
     connect(m_view, &ResourceView::menuWanted, this, [this](const QPoint &at) { menu(at, false); });
     connect(m_view, &ResourceView::doubleClicked, this, [this] { Q_EMIT compactWanted(m_compact ? Full : GraphOnly); });
     connect(m_list, &ResourceList::doubleClicked, this, [this] { Q_EMIT compactWanted(m_compact ? Full : ListOnly); });
-    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) fill(); });
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isSeen()) fill(); });
     auto *copy = new QShortcut(QKeySequence::Copy, this);
     copy->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copy, &QShortcut::activated, this, &PerformancePage::copy);

@@ -47,6 +47,7 @@ public:
     void setSpeed(Speed s);
     void refresh();  // now, without the numbers from the helper
     void next();     // one round: asks the helper first
+    void rest(bool on); // reads only the computer as a whole, because nobody looks at the programs
 
 Q_SIGNALS:
     void changed();
@@ -57,7 +58,7 @@ private:
     QHash<int, Process> m_all;
     QTimer m_timer;
     Speed m_speed = Normal;
-    bool m_asking = false;
+    bool m_asking = false, m_resting = false;
     quint64 m_ticks = 0, m_idle = 0, m_kernelTicks = 0;
     double m_cpu = 0, m_kernelCpu = 0;
     int m_kernelThreads = 0;

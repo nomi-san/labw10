@@ -32,8 +32,8 @@ ServicesPage::ServicesPage(QWidget *parent) : Page(parent), m_table(new Table(th
         state().setValue(QStringLiteral("services/descending"), descending);
     });
     connect(m_table, &Table::columnResized, this, [](const QString &id, int width) { state().setValue(QStringLiteral("services/width-") + id, width); });
-    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) Units::instance()->refresh(); });
-    connect(Units::instance(), &Units::changed, this, [this] { if (isVisible()) fill(); });
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isSeen()) Units::instance()->refresh(); });
+    connect(Units::instance(), &Units::changed, this, [this] { if (isSeen()) fill(); });
 }
 
 void ServicesPage::showEvent(QShowEvent *)

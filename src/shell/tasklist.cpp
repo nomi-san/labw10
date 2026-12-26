@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSettings>
+#include <QStandardPaths>
 #include <functional>
 
 TaskButton::TaskButton(const QString &k, QWidget *parent) : QWidget(parent), key(k) {}
@@ -170,6 +171,13 @@ void TaskList::setPinned(const QString &id, bool on)
     Q_EMIT Shell::instance()->settingsChanged();
 }
 
+// Task Manager can be hidden while it is minimized. It has an icon in the tray then.
+static bool isTuckedAway(const Toplevel *t)
+{
+    return t->minimized && t->appId == u"labw10-taskmgr"
+        && QSettings(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/taskmgr.ini"), QSettings::IniFormat).value(QStringLiteral("hideMinimized")).toBool();
+}
+
 void TaskList::rebuild()
 {
     // With several screens, the taskbars show everything, or only the windows of their screen. The main one may still show all.
@@ -183,7 +191,7 @@ void TaskList::rebuild()
             if (const App *a = Apps::instance()->byId(id))
                 want.append({a->id, true, {}});
     for (Toplevel *t : Toplevels::instance()->windows()) {
-        if (!everything && !t->isOn(screen(), m_main))
+        if ((!everything && !t->isOn(screen(), m_main)) || isTuckedAway(t))
             continue;
         const App *a = Apps::instance()->byAppId(t->appId);
         const QString key = a ? a->id : t->appId.isEmpty() ? t->title : t->appId;

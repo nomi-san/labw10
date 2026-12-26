@@ -22,11 +22,13 @@ SmallView::SmallView(QWidget *parent) : Page(parent), m_list(new RowList(this))
     auto *all = Toplevels::instance();
     for (auto signal : {&Toplevels::added, &Toplevels::changed, &Toplevels::removed})
         connect(all, signal, later, qOverload<>(&QTimer::start));
-    connect(Processes::instance(), &Processes::changed, this, [this] { if (isVisible()) fill(); });
+    connect(Processes::instance(), &Processes::changed, this, [this] { if (isSeen()) fill(); });
     connect(m_list, &RowList::activated, this, [this] {
         for (const Program &g : m_programs)
-            if (g.id() == m_list->chosen() && !g.windows.isEmpty())
+            if (g.id() == m_list->chosen() && !g.windows.isEmpty()) {
                 g.windows.first()->activate();
+                Q_EMIT switched();
+            }
     });
     connect(m_list, &RowList::menuWanted, this, &SmallView::rowMenu);
     fill();
@@ -70,7 +72,7 @@ void SmallView::rowMenu(quint64 id, const QPoint &at)
             continue;
         const QString file = Processes::instance()->all().value(g.processes.value(0)).file;
         QMenu m(this);
-        m.setDefaultAction(m.addAction(tr("Switch &to"), g.windows.first(), &Toplevel::activate));
+        m.setDefaultAction(m.addAction(tr("Switch &to"), this, [this, w = g.windows.first()] { w->activate(); Q_EMIT switched(); }));
         m.addAction(tr("&End task"), this, &SmallView::endTask);
         m.addSeparator();
         m.addAction(tr("&Open file location"), this, [file] { FileManager::show(file); })->setEnabled(!file.isEmpty());

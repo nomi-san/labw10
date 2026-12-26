@@ -10,7 +10,9 @@
 
 static QDBusMessage call(const char *method)
 {
-    return QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"), QStringLiteral("org.freedesktop.systemd1.Manager"), QLatin1StringView(method));
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"), QStringLiteral("org.freedesktop.systemd1.Manager"), QLatin1StringView(method));
+    m.setAutoStartService(false); // it is there or it is not
+    return m;
 }
 
 Units *Units::instance()

@@ -33,9 +33,9 @@ void failed(QWidget *window, const QString &what, const QString &why)
     b.exec();
 }
 
-void asRoot(QWidget *window, const QStringList &command, std::function<void(bool)> then)
+void asRoot(QObject *owner, const QStringList &command, std::function<void(bool)> then)
 {
-    auto *p = new QProcess(window);
+    auto *p = new QProcess(owner);
     QObject::connect(p, &QProcess::finished, p, [p, then](int code) {
         p->deleteLater();
         // Without the right password, the program that asked for it has already said so.

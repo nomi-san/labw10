@@ -7,10 +7,12 @@
 #include "performancepage.h"
 #include "processes.h"
 #include "processpage.h"
+#include "rundialog.h"
 #include "servicespage.h"
 #include "smallview.h"
 #include "startuppage.h"
 #include "state.h"
+#include "traymeter.h"
 #include "ui.h"
 
 #include <QActionGroup>
@@ -30,6 +32,7 @@
 
 static constexpr int menuHeight = 19, tabsHeight = 28, tabLineAt = 22, compactTop = 8;
 static constexpr QSize smallSize(363, 333), largeSize(664, 561);
+static const auto minimizeOnUse = QStringLiteral("minimizeOnUse");
 
 QSettings &state()
 {
@@ -74,6 +77,17 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);
     connect(m_bar, &CommandBar::moreClicked, this, [this] { setLarge(!m_large); });
     connect(m_small, &Page::actionsChanged, this, &Window::takeActions);
+    for (Page *p : {static_cast<Page *>(m_processes), m_small})
+        connect(p, &Page::switched, this, [this] { if (state().value(minimizeOnUse, true).toBool()) showMinimized(); });
+    connect(Toplevels::instance(), &Toplevels::changed, this, [this](Toplevel *w) {
+        if (w->pid != QCoreApplication::applicationPid() || w->title != windowTitle() || std::exchange(Page::minimized, w->minimized) == w->minimized)
+            return;
+        Processes::instance()->rest(w->minimized);
+    });
+    auto *meter = new TrayMeter(this);
+    connect(meter, &TrayMeter::restoreWanted, this, &Window::restore);
+    connect(meter, &TrayMeter::closeWanted, this, &QWidget::close);
+    meter->show();
     connect(m_processes, &ProcessPage::detailsWanted, this, &Window::showDetails);
     connect(m_services, &ServicesPage::detailsWanted, this, &Window::showDetails);
     connect(m_details, &DetailsPage::servicesWanted, this, [this](const QString &unit, bool ofUser) {
@@ -112,9 +126,20 @@ Page *Window::page() const { return m_large ? static_cast<Page *>(m_pages->curre
 void Window::makeMenus()
 {
     QMenu *file = m_menu->addMenu(tr("&File"));
+    file->addAction(tr("Run &new task"), this, &Window::runNewTask);
     file->addAction(tr("E&xit"), this, &QWidget::close);
 
-    QMenu *options = m_menu->addMenu(tr("&Options")), *first = options->addMenu(tr("Set &default tab"));
+    QMenu *options = m_menu->addMenu(tr("&Options"));
+    for (const auto &[text, key, standard] : {std::tuple(tr("&Minimize on use"), minimizeOnUse, true), std::tuple(tr("&Hide when minimized"), QStringLiteral("hideMinimized"), false)}) { // the taskbar reads the second one
+        QAction *a = options->addAction(text);
+        a->setCheckable(true);
+        a->setChecked(state().value(key, standard).toBool());
+        connect(a, &QAction::toggled, this, [key = key](bool on) {
+            state().setValue(key, on);
+            state().sync();
+        });
+    }
+    QMenu *first = options->addMenu(tr("Set &default tab"));
     static const char *const letters[] = {"P&rocesses", "P&erformance", "S&tartup", "Detai&ls", "Ser&vices"};
     auto *one = new QActionGroup(this);
     for (int i = 0; i < m_ids.size(); ++i) {
@@ -298,6 +323,7 @@ void Window::closeEvent(QCloseEvent *e)
     if (const QSize s = m_performance->compact() ? m_fullSize : size(); !isMaximized() && s.isValid())
         state().setValue(m_large ? QStringLiteral("largeSize") : QStringLiteral("smallSize"), s);
     QWidget::closeEvent(e);
+    QCoreApplication::quit(); // an icon in the tray would keep the program running
 }
 
 void Window::open(const QString &tab)
@@ -312,7 +338,14 @@ void Window::open(const QString &tab)
 void Window::Open(const QString &tab)
 {
     open(tab);
+    restore();
+}
+
+void Window::restore()
+{
     for (Toplevel *w : Toplevels::instance()->windows())
-        if (w->appId == QGuiApplication::desktopFileName() && !w->active)
+        if (w->pid == QCoreApplication::applicationPid() && !w->active)
             w->activate();
 }
+
+void Window::runNewTask() { RunDialog(this).exec(); }

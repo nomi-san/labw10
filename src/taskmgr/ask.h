@@ -4,6 +4,7 @@
 #include <QString>
 #include <functional>
 
+class QObject;
 class QWidget;
 
 namespace Ask {
@@ -14,8 +15,9 @@ bool sure(QWidget *window, const QString &question, const QString &why, const QS
 // That something did not work, such as "Unable to change priority"
 void failed(QWidget *window, const QString &what, const QString &why = {});
 
-// Runs a command as root, after Linux has asked for the password. If that is not given, nothing is called.
-void asRoot(QWidget *window, const QStringList &command, std::function<void(bool worked)> then);
+// Runs a command as root, after Linux has asked for the password. If that is not given, nothing is called. The owner must live
+// until the command has ended.
+void asRoot(QObject *owner, const QStringList &command, std::function<void(bool worked)> then);
 
 // Opens the browser with a search for the name of a program or service.
 void online(const QString &words);

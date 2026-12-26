@@ -166,9 +166,14 @@ bool Apps::run(const QString &exec, bool terminal, const QString &dir, const QSt
         return false;
     if (terminal)
         args = QStringList{Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString(), QStringLiteral("-e")} + args;
+    return start(args, dir, id);
+}
+
+bool Apps::start(QStringList command, const QString &dir, const QString &id)
+{
     QProcess p;
-    p.setProgram(args.takeFirst());
-    p.setArguments(args);
+    p.setProgram(command.takeFirst());
+    p.setArguments(command);
     p.setWorkingDirectory(dir.isEmpty() ? QDir::homePath() : dir);
     p.setStandardOutputFile(QProcess::nullDevice());
     p.setStandardErrorFile(QProcess::nullDevice());

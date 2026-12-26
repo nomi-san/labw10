@@ -65,7 +65,7 @@ StartupPage::StartupPage(QWidget *parent) : Page(parent), m_list(new RowList(thi
     auto *w = new QFileSystemWatcher(this);
     for (const QString &d : Autostart::folders())
         w->addPath(d);
-    connect(w, &QFileSystemWatcher::directoryChanged, this, [this] { if (isVisible()) fill(); });
+    connect(w, &QFileSystemWatcher::directoryChanged, this, [this] { if (isSeen()) fill(); });
     askFirmware();
 }
 

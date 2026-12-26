@@ -43,6 +43,8 @@ private:
     void goTo(Page *page);
     void showDetails(int process);
     void takeActions();
+    void restore();
+    void runNewTask();
     void layOut();
     int tabsTop() const;
     Page *page() const;

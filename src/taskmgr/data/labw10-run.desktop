@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Run
+Exec=labw10-taskmgr --run
+Icon=labw10-run
+NoDisplay=true
+StartupNotify=false
