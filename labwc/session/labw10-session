@@ -119,7 +119,6 @@ old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$ol
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
 
 prepare
-# Messages of all programs go to the system log ("journalctl -t labw10"). Otherwise they would show up on the empty screen while
-# signing out.
-[ ! -t 1 ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"
+# Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
+[ -f /dev/stdout ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"
 exec /opt/labwc/bin/labwc -C "$config" "$@"
