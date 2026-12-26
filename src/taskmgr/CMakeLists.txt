@@ -36,7 +36,7 @@ add_executable(labw10-taskmgr
 target_include_directories(labw10-taskmgr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 use_protocols(labw10-taskmgr ${PROJECT_SOURCE_DIR}/../protocols/server-decoration.xml)
 target_link_libraries(labw10-taskmgr PRIVATE toplevels Qt6::DBus Qt6::GuiPrivate)
-target_compile_definitions(labw10-taskmgr PRIVATE LABW10_LIBEXEC="${CMAKE_INSTALL_PREFIX}/libexec")
+target_compile_definitions(labw10-taskmgr PRIVATE LABW10_LIBEXEC="${CMAKE_INSTALL_PREFIX}/libexec" LABW10_BIN="${CMAKE_INSTALL_PREFIX}/bin")
 # Reads for Task Manager what only root may read. It runs as root, so it is small and has no part of Qt in it.
 pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 add_executable(labw10-taskmgr-helper helper/main.cpp helper/netcount.cpp helper/netcount.h scanner.cpp scanner.h)

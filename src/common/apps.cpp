@@ -77,6 +77,7 @@ void Apps::reload()
             a->categories = list(g.value(QStringLiteral("Categories")));
             a->keywords = list(text(g, QStringLiteral("Keywords")));
             a->terminal = yes(g, QStringLiteral("Terminal"));
+            a->ofSystem = QFileInfo(file).ownerId() == 0;
             a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty() || !isForUs(g);
             for (const QString &name : list(g.value(QStringLiteral("Actions")))) {
                 const Group ag = groups.value(QStringLiteral("Desktop Action ") + name);

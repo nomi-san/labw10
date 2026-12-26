@@ -26,7 +26,7 @@ static QList<int> stillThere(const QList<quint64> &ids)
 
 static void sendAsRoot(QWidget *window, const QString &signal, const QList<int> &pids, std::function<void()> then)
 {
-    QStringList command{QStringLiteral("kill"), QStringLiteral("-s"), signal, QStringLiteral("--")};
+    QStringList command{QStringLiteral("/usr/bin/kill"), QStringLiteral("-s"), signal, QStringLiteral("--")};
     for (int pid : pids)
         command << QString::number(pid);
     const QPointer<QWidget> w = window;

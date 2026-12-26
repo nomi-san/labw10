@@ -35,20 +35,31 @@ static QString expanded(QString t)
     return t;
 }
 
+// With sudo rights nothing counts that another program of the user could have changed: the settings, and programs in folders of
+// the user, unless their whole path was typed.
+static QString findProgram(const QString &name, bool asRoot)
+{
+    if (name.contains(u'/')) {
+        const QFileInfo f(name);
+        return f.isFile() && f.isExecutable() ? f.absoluteFilePath() : QString();
+    }
+    return QStandardPaths::findExecutable(name, asRoot ? QStringList{QStringLiteral("/usr/local/sbin"), QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/sbin"), QStringLiteral("/usr/bin"), QStringLiteral(LABW10_BIN)} : QStringList());
+}
+static QString terminal(bool asRoot) { return asRoot ? QStringLiteral("qterminal") : Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString(); }
+
 // A program by the name that Start shows, or by the one that it has in Windows
-static QStringList commandNamed(const QString &name)
+static QStringList commandNamed(const QString &name, bool asRoot)
 {
     for (const App *a : Apps::instance()->all())
-        if (a->name.compare(name, Qt::CaseInsensitive) == 0 || a->id.compare(name, Qt::CaseInsensitive) == 0) {
+        if ((a->ofSystem || !asRoot) && (a->name.compare(name, Qt::CaseInsensitive) == 0 || a->id.compare(name, Qt::CaseInsensitive) == 0)) {
             static const QRegularExpression files(QStringLiteral("%[a-zA-Z]")); // stand for files that are not passed
             return QProcess::splitCommand(QString(a->exec).remove(files));
         }
     const std::pair<const char *, QString> others[] = {
-        {"cmd", Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, {"explorer", QStringLiteral("pcmanfm-qt")},
-        {"notepad", QStringLiteral("featherpad")}, {"control", QStringLiteral("labw10-settings")}, {"taskmgr", QStringLiteral("labw10-taskmgr")},
+        {"cmd", terminal(asRoot)}, {"explorer", QStringLiteral("pcmanfm-qt")}, {"notepad", QStringLiteral("featherpad")}, {"control", QStringLiteral("labw10-settings")}, {"taskmgr", QStringLiteral("labw10-taskmgr")},
     };
     for (const auto &[windows, ours] : others)
-        if (name.compare(QLatin1StringView(windows), Qt::CaseInsensitive) == 0 && !QStandardPaths::findExecutable(ours).isEmpty())
+        if (name.compare(QLatin1StringView(windows), Qt::CaseInsensitive) == 0)
             return {ours};
     return {};
 }
@@ -67,25 +78,27 @@ static bool openTyped(const QString &typed, bool asRoot)
     QStringList command = QProcess::splitCommand(t);
     if (command.isEmpty())
         return false;
-    if (command.first().contains(u'/') ? !QFileInfo(command.first()).isExecutable() || QFileInfo(command.first()).isDir() : QStandardPaths::findExecutable(command.first()).isEmpty()) {
+    if (findProgram(command.first(), asRoot).isEmpty()) {
         // Not a program. A folder or a document, whose name may have spaces? Without a path it is looked for in one's own folder.
         const QString name = t.size() > 1 && t.startsWith(u'"') && t.endsWith(u'"') ? t.mid(1, t.size() - 2) : t;
-        if (const QFileInfo f(QDir::home(), name); f.exists()) {
-            if (f.isDir() || !f.isExecutable())
-                return openInProgram(f.absoluteFilePath());
+        if (const QFileInfo f(QDir::home(), name); f.exists() && (f.isDir() || !f.isExecutable()))
+            return openInProgram(f.absoluteFilePath());
+        else if (f.exists() && name.contains(u'/'))
             command = {f.absoluteFilePath()};
-        } else {
-            command = commandNamed(t);
-            if (command.isEmpty())
-                return false;
-        }
+        else
+            command = commandNamed(t, asRoot);
     }
-    const App *known = Apps::instance()->byAppId(command.first().section(u'/', -1));
+    const App *known = command.isEmpty() ? nullptr : Apps::instance()->byAppId(command.first().section(u'/', -1));
     if (known && known->terminal)
-        command = QStringList{Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString(), QStringLiteral("-e")} + command;
+        command = QStringList{terminal(asRoot), QStringLiteral("-e")} + command;
+    if (command.isEmpty() || (command.first() = findProgram(command.first(), asRoot)).isEmpty())
+        return false;
     if (asRoot) {
         const QString display = qEnvironmentVariable("WAYLAND_DISPLAY"), socket = display.startsWith(u'/') ? display : qEnvironmentVariable("XDG_RUNTIME_DIR") + u'/' + display;
-        Ask::asRoot(qApp, QStringList{QStringLiteral(LABW10_LIBEXEC "/labw10-as-root"), socket} + command, [](bool) {});
+        Ask::asRoot(qApp, QStringList{QStringLiteral(LABW10_LIBEXEC "/labw10-as-root"), socket} + command, [typed](bool worked) {
+            if (!worked)
+                QMessageBox::critical(nullptr, typed, RunDialog::tr("This program could not be started with sudo privileges."));
+        });
         return true;
     }
     return Apps::start(command);

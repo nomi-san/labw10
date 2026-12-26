@@ -13,6 +13,7 @@ struct App {
     QStringList categories, keywords;
     QList<Action> actions;
     bool terminal = false, hidden = false; // hidden: not listed, but still used for window icons
+    bool ofSystem = false; // its file belongs to root, so no program of the user can have changed it
 };
 
 class Apps : public QObject

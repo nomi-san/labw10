@@ -48,7 +48,7 @@ void asRoot(QObject *owner, const QStringList &command, std::function<void(bool)
         p->deleteLater();
         then(false);
     });
-    p->start(QStringLiteral("pkexec"), command);
+    p->start(QStringLiteral("/usr/bin/pkexec"), command);
 }
 
 void online(const QString &words)

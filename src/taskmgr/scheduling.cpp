@@ -53,7 +53,7 @@ void setPriority(QWidget *window, int pid, const QString &name, Priority p)
     if (threads.isEmpty())
         return;
     const QPointer<QWidget> w = window;
-    Ask::asRoot(window, QStringList{QStringLiteral("renice"), QStringLiteral("-n"), QString::number(nice), QStringLiteral("-p")} + threads, [w, pid, nice](bool worked) {
+    Ask::asRoot(window, QStringList{QStringLiteral("/usr/bin/renice"), QStringLiteral("-n"), QString::number(nice), QStringLiteral("-p")} + threads, [w, pid, nice](bool worked) {
         Processes::instance()->refresh();
         const auto p = Processes::instance()->all().constFind(pid);
         if (w && !worked && p != Processes::instance()->all().constEnd() && p->nice != nice) // a thread that has ended does not count
@@ -104,7 +104,7 @@ void chooseProcessors(QWidget *window, int pid, const QString &name)
     if (allowed)
         return;
     const QPointer<QWidget> w = window;
-    Ask::asRoot(window, {QStringLiteral("taskset"), QStringLiteral("-a"), QStringLiteral("-c"), QStringLiteral("-p"), list.join(u','), QString::number(pid)}, [w](bool worked) {
+    Ask::asRoot(window, {QStringLiteral("/usr/bin/taskset"), QStringLiteral("-a"), QStringLiteral("-c"), QStringLiteral("-p"), list.join(u','), QString::number(pid)}, [w](bool worked) {
         if (w && !worked)
             Ask::failed(w, tr("Unable to access or set process affinity"));
     });
