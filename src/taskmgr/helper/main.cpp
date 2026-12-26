@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <map>
 #include <memory>
-#include <set>
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
 
@@ -31,7 +31,7 @@ public:
     const std::vector<GraphicsUse> &graphics() const { return m_scanner.graphics(); }
     bool countsNetwork() const { return m_net.works(); }
     uint64_t readAt = 0;
-    std::set<std::string> allowed; // programs on the bus that polkit has agreed to
+    std::map<std::string, uint64_t> allowed; // programs on the bus that polkit has agreed to, and when
     sd_bus_track *clients = nullptr;
     sd_event *loop = nullptr;
 
@@ -131,7 +131,7 @@ static int gotPermission(sd_bus_message *m, void *data, sd_bus_error *)
     if (!sd_bus_message_is_method_error(m, nullptr) && sd_bus_message_enter_container(m, 'r', "bba{ss}") > 0)
         sd_bus_message_read(m, "b", &yes);
     if (yes) {
-        a->helper->allowed.insert(sd_bus_message_get_sender(a->question));
+        a->helper->allowed[sd_bus_message_get_sender(a->question)] = now();
         answer(a->question, *a->helper);
     } else {
         sd_bus_reply_method_errorf(a->question, SD_BUS_ERROR_ACCESS_DENIED, "Only for the person who sits at this computer");
@@ -146,8 +146,11 @@ static int onRead(sd_bus_message *m, void *data, sd_bus_error *)
     const char *who = sd_bus_message_get_sender(m);
     if (!who)
         return -EACCES;
-    if (h.allowed.contains(who)) // these names are never given to another program
+    // These names are never given to another program. Polkit is asked again now and then, because somebody else may sit at the
+    // computer in the meantime.
+    if (const auto it = h.allowed.find(who); it != h.allowed.end() && now() - it->second < 60000000)
         return answer(m, h);
+    h.allowed.erase(who);
     auto *a = new Asked{&h, sd_bus_message_ref(m)};
     const int r = sd_bus_call_method_async(sd_bus_message_get_bus(m), nullptr, "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
                                            "org.freedesktop.PolicyKit1.Authority", "CheckAuthorization", gotPermission, a, "(sa{sv})sa{ss}us", "system-bus-name", 1, "name", "s", who,
