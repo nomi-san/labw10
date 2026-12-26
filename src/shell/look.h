@@ -63,10 +63,10 @@ QMenu *darkMenu(QWidget *parent, bool jumpList = false);
 // A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.
 inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral("&&")); }
 
-// Opens a menu beside the taskbar w belongs to. It begins at that place along the edge, or has its middle there.
-void popUp(QMenu *menu, QWidget *w, int along, bool middle = false);
-// Opens a menu with its lower left corner at a place in the window of w.
-void popUpAbove(QMenu *menu, QWidget *w, const QPoint &corner);
+// Opens the list of a task button beside its taskbar, with the middle at that place along the edge.
+void popUp(QMenu *menu, QWidget *w, int along);
+// Opens a right-click menu at the pointer, also over the taskbar: to the lower right, or above the pointer if there is no room.
+void popUpAt(QMenu *menu, QWidget *w, const QPoint &pointer);
 
 // Shows a tooltip while the pointer rests on a part of w. As in Windows, its lower left corner is at the pointer. Next to an
 // upright taskbar it ends above that part.

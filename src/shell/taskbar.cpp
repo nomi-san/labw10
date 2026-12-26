@@ -44,7 +44,7 @@ bool BarButton::event(QEvent *e)
 void BarButton::mousePressEvent(QMouseEvent *e)
 {
     if (e->button() == Qt::RightButton)
-        Q_EMIT menuRequested(Look::dock.along(mapTo(window(), e->position().toPoint())));
+        Q_EMIT menuRequested(e->globalPosition().toPoint());
     else if (e->button() == Qt::LeftButton)
         m_down = true;
     update();
@@ -375,10 +375,10 @@ void Taskbar::mousePressEvent(QMouseEvent *e)
 {
     Flyout::dismissAll();
     if (e->button() == Qt::RightButton)
-        contextMenu(Look::dock.along(e->position().toPoint()));
+        contextMenu(e->globalPosition().toPoint());
 }
 
-void Taskbar::contextMenu(int along)
+void Taskbar::contextMenu(const QPoint &pointer)
 {
     Flyout::dismissAll();
     Preview::instance()->hideNow();
@@ -402,5 +402,5 @@ void Taskbar::contextMenu(int along)
     m->addSeparator();
     m->addAction(Labw10::symbol(QStringLiteral("gear"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
                  [] { Shell::instance()->openSettings(QStringLiteral("taskbar")); });
-    Look::popUp(m, this, along);
+    Look::popUpAt(m, this, pointer);
 }

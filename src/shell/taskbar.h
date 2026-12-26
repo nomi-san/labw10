@@ -15,7 +15,7 @@ public:
 
 Q_SIGNALS:
     void clicked();
-    void menuRequested(int along); // the place on the taskbar
+    void menuRequested(const QPoint &pointer);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -49,7 +49,7 @@ protected:
 
 private:
     void applySettings();
-    void contextMenu(int along);
+    void contextMenu(const QPoint &pointer);
     void place();
     void slide(bool in);
     bool inUse() const;

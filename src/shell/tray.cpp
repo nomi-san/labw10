@@ -160,11 +160,10 @@ protected:
 };
 } // namespace
 
-void TrayItem::showMenu(QWidget *w, const QPoint &corner, std::function<void(QMenu *)> open)
+void TrayItem::showMenu(QWidget *w, const QPoint &pointer)
 {
     if (m_menuPath.isEmpty() || m_menuPath == u"/NO_DBUSMENU") {
-        const QPoint p = w->window()->mapToGlobal(corner);
-        call(QStringLiteral("ContextMenu"), {p.x(), p.y()});
+        call(QStringLiteral("ContextMenu"), {pointer.x(), pointer.y()});
         return;
     }
     if (!m_menu)
@@ -175,7 +174,7 @@ void TrayItem::showMenu(QWidget *w, const QPoint &corner, std::function<void(QMe
         menu->winId();
     menu->windowHandle()->setTransientParent(w->window()->windowHandle());
     // open it once the program has sent its current entries
-    connect(m_menu, &DBusMenuImporter::menuUpdated, this, [menu, open] { open(menu); }, Qt::SingleShotConnection);
+    connect(m_menu, &DBusMenuImporter::menuUpdated, w, [=] { Look::popUpAt(menu, w, pointer); }, Qt::SingleShotConnection);
     m_menu->updateMenu();
 }
 
@@ -392,18 +391,18 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
         return;
     }
     const Cell c = m_cells[i];
-    const QRect r = rectOf(i).translated(mapTo(window(), QPoint()));
+    const QPoint pointer = e->globalPosition().toPoint();
     Shell *shell = Shell::instance();
     if (c.kind == Program) {
         Flyout::dismissAll();
         if (!c.item)
             return;
         if (e->button() == Qt::RightButton || (e->button() == Qt::LeftButton && c.item->menuOnly()))
-            c.item->showMenu(this, r.topLeft(), [this, along = Look::dock.along(r.topLeft())](QMenu *m) { Look::popUp(m, this, along); });
+            c.item->showMenu(this, pointer);
         else if (e->button() == Qt::MiddleButton)
-            c.item->middleClick(e->globalPosition().toPoint());
+            c.item->middleClick(pointer);
         else
-            c.item->activate(e->globalPosition().toPoint());
+            c.item->activate(pointer);
         return;
     }
     if (c.kind == VolumeIcon && e->button() == Qt::MiddleButton) {
@@ -415,7 +414,7 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
         return;
     }
     switch (c.kind) {
-    case Chevron: shell->toggle(Shell::Overflow, screen(), Look::dock.along(r.center())); break;
+    case Chevron: shell->toggle(Shell::Overflow, screen(), Look::dock.along(mapTo(window(), rectOf(i).center()))); break;
     case BluetoothIcon: shell->toggle(Shell::BluetoothList, screen()); break;
     case BatteryIcon: shell->toggle(Shell::BatteryInfo, screen()); break;
     case NetworkIcon: shell->toggle(Shell::NetworkList, screen()); break;
@@ -507,11 +506,7 @@ void TrayOverflow::mousePressEvent(QMouseEvent *e)
     if (!i)
         return;
     if (e->button() == Qt::RightButton || i->menuOnly()) {
-        const QPoint corner = mapTo(window(), QPoint(pos.x() / cell * cell, 0));
-        i->showMenu(this, corner, [this, corner](QMenu *m) { // above the icon, or below it if the taskbar is at the top
-            const int below = Look::dock.edge == Look::Edge::Top ? cell + m->sizeHint().height() : 0;
-            Look::popUpAbove(m, this, corner + QPoint(0, below));
-        });
+        i->showMenu(this, e->globalPosition().toPoint());
         if (QMenu *m = i->menu()) // the popup goes away together with the menu
             connect(m, &QMenu::aboutToHide, this, [] { Flyout::dismissAll(); }, Qt::ConnectionType(Qt::SingleShotConnection | Qt::QueuedConnection));
     } else {

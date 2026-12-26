@@ -15,6 +15,7 @@
 #include <QPixmapCache>
 #include <QPointer>
 #include <QProxyStyle>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QStyleOption>
 #include <QStylePainter>
@@ -288,17 +289,18 @@ static QPoint besideBar(const QWidget *bar, const QSize &s, int along)
     }
 }
 
-void popUp(QMenu *menu, QWidget *w, int along, bool middle)
+void popUp(QMenu *menu, QWidget *w, int along)
 {
     const QSize s = menu->sizeHint();
-    menu->popup(w->window()->mapToGlobal(besideBar(w->window(), s, middle ? along - dock.along(s) / 2 : along)));
+    menu->popup(w->window()->mapToGlobal(besideBar(w->window(), s, along - dock.along(s) / 2)));
 }
 
-void popUpAbove(QMenu *menu, QWidget *w, const QPoint &corner)
+void popUpAt(QMenu *menu, QWidget *w, const QPoint &pointer)
 {
     const QSize s = menu->sizeHint();
-    const QWidget *window = w->window();
-    menu->popup(window->mapToGlobal(QPoint(qBound(0, corner.x(), qMax(0, window->width() - s.width())), corner.y() - s.height())));
+    const QRect all = w->screen()->geometry();
+    const int right = all.x() + all.width() - s.width(), bottom = all.y() + all.height() - s.height();
+    menu->popup({qBound(all.x(), pointer.x(), qMax(all.x(), right)), pointer.y() <= bottom ? pointer.y() : qMax(all.y(), pointer.y() - s.height())});
 }
 
 namespace {

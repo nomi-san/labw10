@@ -139,7 +139,7 @@ void TaskButton::jumpList()
         m->addAction(Labw10::symbol(QStringLiteral("cancel"), 16, Qt::white, devicePixelRatioF()),
                      open.size() > 1 ? tr("Close all windows") : tr("Close window"), this, [open] { for (const auto &t : open) if (t) t->close(); });
     }
-    Look::popUp(m, this, middle(), true);
+    Look::popUp(m, this, middle());
 }
 
 // -------------------------------------------------------------------------------------------------

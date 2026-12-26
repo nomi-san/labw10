@@ -6,7 +6,6 @@
 #include <QPointer>
 #include <QVariantMap>
 #include <QWidget>
-#include <functional>
 
 class DBusMenuImporter;
 class QMenu;
@@ -30,9 +29,8 @@ public:
     void activate(const QPoint &pos);
     void middleClick(const QPoint &pos);
     void scroll(int delta);
-    // Asks the program for its menu, and then lets "open" show it. Some programs show it themselves: they get the corner,
-    // a place in the window of w.
-    void showMenu(QWidget *w, const QPoint &corner, std::function<void(QMenu *)> open);
+    // Asks the program for its menu and opens it at the pointer, over w. Some programs show it themselves.
+    void showMenu(QWidget *w, const QPoint &pointer);
     QMenu *menu() const;
 
 Q_SIGNALS:
