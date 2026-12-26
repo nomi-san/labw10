@@ -40,6 +40,7 @@ public:
     double cpu() const { return m_cpu; }             // percent of all processors
     double kernelCpu() const { return m_kernelCpu; } // the part of the kernel's own threads
     int kernelThreads() const { return m_kernelThreads; }
+    quint64 kernelTicks() const { return m_kernelTicks; }
 
     enum Speed { High, Normal, Low, Paused };
     Speed speed() const { return m_speed; }

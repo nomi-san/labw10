@@ -2,7 +2,10 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
 
 add_executable(labw10-taskmgr
 	main.cpp
+	ask.cpp ask.h
+	checkdialog.cpp checkdialog.h
 	commandbar.cpp commandbar.h
+	detailspage.cpp detailspage.h
 	ending.cpp ending.h
 	filemanager.cpp filemanager.h
 	frame.cpp frame.h
@@ -15,8 +18,10 @@ add_executable(labw10-taskmgr
 	programs.cpp programs.h
 	rowlist.cpp rowlist.h
 	scanner.cpp scanner.h
+	scheduling.cpp scheduling.h
 	smallview.cpp smallview.h
 	state.h
+	table.cpp table.h
 	ui.cpp ui.h
 	units.cpp units.h
 	usagereader.cpp usagereader.h

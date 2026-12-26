@@ -4,7 +4,9 @@
 
 class CommandBar;
 class Page;
+class DetailsPage;
 class PerformancePage;
+class ProcessPage;
 class QMenu;
 class QMenuBar;
 class QStackedWidget;
@@ -47,7 +49,9 @@ private:
     QTabBar *m_tabs;
     QStackedWidget *m_pages;
     Page *m_small;
+    ProcessPage *m_processes;
     PerformancePage *m_performance;
+    DetailsPage *m_details;
     CommandBar *m_bar;
     QStringList m_ids;
     bool m_large = false;

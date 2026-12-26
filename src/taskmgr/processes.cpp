@@ -91,6 +91,8 @@ void Processes::readOnce(Process &p, int dir)
             if (!buffer[i])
                 buffer[i] = ' ';
         p.command = QString::fromLocal8Bit(buffer, n);
+        if (p.file.isEmpty() && first.startsWith(u'/') && QFile::exists(first)) // of another user
+            p.file = first;
         // The kernel cuts names after 15 letters.
         const QString name = first.section(u'/', -1);
         if (p.name.size() == 15 && name.startsWith(p.name))

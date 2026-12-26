@@ -9,7 +9,17 @@ class QWidget;
 
 namespace Ending {
 
-// The processes of one program, the main one first. warn: also for the user's own programs, because the desktop needs this one.
-void end(QWidget *window, const QList<int> &processes, const QString &name, bool warn);
+enum Question {
+    Never,   // only for programs of the system
+    Process, // as the tab "Details" does it
+    Tree,    // with all processes that were started from it
+};
+
+// The processes of one program, the main one first. An empty name stands for several programs.
+// warn: like a program of the system, because the desktop needs this one.
+void end(QWidget *window, const QList<int> &processes, const QString &name, bool warn, Question question = Never);
+
+// These and everything that was started from them, the given ones first
+QList<int> tree(const QList<int> &processes);
 
 } // namespace Ending
