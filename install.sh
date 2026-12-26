@@ -145,6 +145,11 @@ step_assets() {
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
 		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
+		# Qt goes through the sizes from the last name to the first. Above 100%, Qt 6.9 and later pass over the picture that fits
+		# if a larger one follows, as 256x256 does after 32x32. The word "large" is behind all numbers, so these come first.
+		sudo mkdir "$s/icons/labw10/large"
+		for f in "$s"/icons/labw10/[0-9][0-9][0-9]*x*; do [ ! -d "$f" ] || sudo mv "$f" "$s/icons/labw10/large/"; done
+		sudo sed -Ei 's#\b[0-9]{3,}x[0-9]+/#large/&#g' "$s/icons/labw10/index.theme"
 		sudo cp -r "$ASSETS/theme" "$ASSETS/glyphs" "$s/labw10/"
 		for f in wallpaper.jpg lockscreen.jpg search-highlight.svg; do
 			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"

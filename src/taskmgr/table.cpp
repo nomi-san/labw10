@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "table.h"
+#include "common/apps.h"
 #include "ui.h"
 
 #include <QAbstractTableModel>
@@ -336,7 +337,7 @@ void Table::drawRow(QPainter *p, const QStyleOptionViewItem &o, const QModelInde
         const bool amount = m_model->columns[c].kind == Amount;
         QRectF box(x + side, y + 2, w - 2 * side - (amount ? 3 : 0), 15);
         if (!c) {
-            r.icon.paint(p, QRect(x + 4, y + 1, 16, 16));
+            p->drawPixmap(x + 4, y + 1, Apps::picture(r.icon, 16, p->device()->devicePixelRatio()));
             box.setLeft(x + 22);
         }
         if (box.width() > 0)

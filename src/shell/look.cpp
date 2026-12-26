@@ -240,7 +240,7 @@ public:
         if (item->checked)
             p->drawPixmap(r.x() + iconLeft + 1, r.y() + 9, Labw10::symbol(QStringLiteral("accept"), 13, ink, dpr));
         else if (!item->icon.isNull())
-            p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, item->icon.pixmap(QSize(16, 16), dpr, enabled ? QIcon::Normal : QIcon::Disabled));
+            p->drawPixmap(r.x() + iconLeft, r.y() + (r.height() - 16) / 2, Apps::picture(item->icon, 16, dpr, enabled ? QIcon::Normal : QIcon::Disabled));
         p->setPen(ink);
         p->setFont(item->font);
         Look::text(*p, r.adjusted(textLeft, -1, -20, -1), Qt::AlignLeft, plain(item->text.section(u'\t', 0, 0)), jumpList ? Ink::Popup : Ink::Taskbar);
@@ -480,30 +480,9 @@ void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QStrin
     text(p, QRect(r.x() + 4, r.y() + 45, r.width() - 8, 15), Qt::AlignLeft, name);
 }
 
-static QPixmap inSize(const QIcon &icon, int size, qreal dpr)
-{
-    const int want = qRound(size * dpr);
-    QPixmap pm = icon.pixmap(QSize(size, size), dpr);
-    if (pm.isNull() || qMax(pm.width(), pm.height()) >= want)
-        return pm;
-    // Qt takes the size that is nearest, even if it is smaller. The next larger one looks better, if there is one.
-    int larger = 0;
-    for (const QSize &s : icon.availableSizes())
-        if (s.width() >= want && (!larger || s.width() < larger))
-            larger = s.width();
-    if (larger)
-        pm = icon.pixmap(QSize(larger, larger), 1.0);
-    // small icons without a larger version are only enlarged if they would look lost
-    if (larger || qMax(pm.width(), pm.height()) < want * 3 / 4) {
-        pm = pm.scaled(QSize(want, want), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        pm.setDevicePixelRatio(dpr);
-    }
-    return pm;
-}
-
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
 {
-    QPixmap pm = inSize(icon, size, dpr);
+    QPixmap pm = Apps::picture(icon, size, dpr);
     if (!pm.isNull() && icon.name().endsWith(u"-symbolic")) { // made for light windows
         QPainter p(&pm);
         p.setCompositionMode(QPainter::CompositionMode_SourceIn);

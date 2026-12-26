@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "rowlist.h"
+#include "common/apps.h"
 #include "ui.h"
 
 #include <QContextMenuEvent>
@@ -399,7 +400,7 @@ void RowList::paintLine(QPainter &p, const Line &l, int left)
         o.state.setFlag(QStyle::State_Open, m_open.contains(r->id));
         style()->drawPrimitive(QStyle::PE_IndicatorBranch, &o, &p, viewport());
     }
-    r->icon.paint(&p, QRect(at, y + (l.height - 16) / 2, 16, 16));
+    p.drawPixmap(at, y + (l.height - 16) / 2, Apps::picture(r->icon, 16, devicePixelRatioF()));
     p.setPen(Qt::black);
     p.setFont(Ui::font(12));
     at += 16 + 4 + 2;

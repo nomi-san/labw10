@@ -26,6 +26,33 @@ QIcon Apps::icon(const QString &name)
     return i;
 }
 
+QPixmap Apps::picture(const QIcon &icon, int size, qreal dpr, QIcon::Mode mode)
+{
+    // Asked for the size in pixels, because with a scale Qt 6.9 and later often shrink the largest picture although one fits.
+    const int want = qRound(size * dpr);
+    QPixmap pm = icon.pixmap(QSize(want, want), 1.0, mode);
+    const int got = qMax(pm.width(), pm.height());
+    if (pm.isNull() || got >= want) {
+        pm.setDevicePixelRatio(dpr);
+        return pm;
+    }
+    // Qt takes the size that is nearest, even if it is smaller. The next larger one looks better, if there is one.
+    int larger = 0;
+    for (const QSize &s : icon.availableSizes())
+        if (s.width() >= want && (!larger || s.width() < larger))
+            larger = s.width();
+    if (larger)
+        pm = icon.pixmap(QSize(larger, larger), 1.0, mode);
+    // small icons without a larger version are only enlarged if they would look lost
+    if (larger || got < want * 3 / 4) {
+        pm = pm.scaled(QSize(want, want), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pm.setDevicePixelRatio(dpr);
+    } else {
+        pm.setDevicePixelRatio(qMax(1.0, dpr * got / want));
+    }
+    return pm;
+}
+
 Apps *Apps::instance()
 {
     static auto *a = new Apps;

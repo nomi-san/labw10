@@ -35,6 +35,8 @@ public:
 
     // The icon that a .desktop file names, or the one for programs without an icon.
     static QIcon icon(const QString &name);
+    // An icon as sharp as the screen can show it
+    static QPixmap picture(const QIcon &icon, int size, qreal dpr, QIcon::Mode mode = QIcon::Normal);
 
     static bool launch(const App *app);
     static bool usedOften(const App *app); // more than once
