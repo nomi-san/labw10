@@ -3,14 +3,21 @@
 #include "common/data.h"
 #include "flyout.h"
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QFile>
+#include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QPointer>
 #include <QProxyStyle>
 #include <QStandardPaths>
 #include <QStyleOption>
+#include <QStylePainter>
 #include <QTextLayout>
+#include <QTimer>
+#include <QToolTip>
 #include <QWindow>
 #include <QtMath>
 
@@ -26,6 +33,7 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
                             LayerShellQt::Window::Anchors anchors, int exclusiveZone,
                             LayerShellQt::Window::KeyboardInteractivity keyboard)
 {
+    w->setAttribute(Qt::WA_AlwaysShowToolTips); // Qt shows them only in the window with the focus, and panels rarely have it
     w->setWindowFlag(Qt::FramelessWindowHint);
     w->winId(); // creates the native window that layer-shell needs
     auto *ls = LayerShellQt::Window::get(w->windowHandle());
@@ -172,6 +180,63 @@ void popUpAbove(QMenu *menu, QWidget *w, int x, int y)
     menu->popup(window->mapToGlobal(QPoint(qBound(0, x, qMax(0, window->width() - s.width())), y - s.height())));
 }
 
+namespace {
+// Looks and goes away like QToolTip, which has another place
+class Tip : public QLabel
+{
+public:
+    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text) : QLabel(text, w, Qt::ToolTip), m_on(on)
+    {
+        setForegroundRole(QPalette::ToolTipText);
+        setBackgroundRole(QPalette::ToolTipBase);
+        setPalette(QToolTip::palette());
+        setFont(QToolTip::font());
+        ensurePolished();
+        setMargin(1 + style()->pixelMetric(QStyle::PM_ToolTipLabelFrameWidth, nullptr, this));
+        setIndent(1);
+        resize(sizeHint() + QSize(1, 0));
+        const QWidget *window = w->window();
+        const QPoint at = w->mapTo(window, pointer);
+        move(window->mapToGlobal(QPoint(qBound(0, at.x(), qMax(0, window->width() - width())), at.y() - height())));
+        qApp->installEventFilter(this);
+        QTimer::singleShot(10000, this, &QObject::deleteLater);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *e) override
+    {
+        QStylePainter p(this);
+        QStyleOptionFrame o;
+        o.initFrom(this);
+        p.drawPrimitive(QStyle::PE_PanelTipLabel, o);
+        p.end();
+        QLabel::paintEvent(e);
+    }
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        const auto t = e->type();
+        const bool left = o == parent()
+            && (t == QEvent::Leave || (t == QEvent::MouseMove && !m_on.contains(static_cast<QMouseEvent *>(e)->position().toPoint())));
+        if (left || t == QEvent::MouseButtonPress || t == QEvent::Wheel || t == QEvent::KeyPress)
+            deleteLater();
+        return false;
+    }
+
+private:
+    QRect m_on;
+};
+} // namespace
+
+void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text)
+{
+    static QPointer<Tip> now;
+    delete now;
+    if (text.isEmpty())
+        return;
+    now = new Tip(w, pointer, on, text);
+    now->show();
+}
+
 // Windows draws the grey text of its shell wider and softer than FreeType: a stroke also covers a part of the pixels next to
 // it. Without that, ours has only 80 to 90% of the original's brightness. The numbers are fitted to DrawThemeTextEx, which
 // draws the taskbar's clock and menu, and to captures of the popups at 100% and 150%.
@@ -299,7 +364,7 @@ QIcon appIcon(const QString &name)
     return i;
 }
 
-QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
+static QPixmap inSize(const QIcon &icon, int size, qreal dpr)
 {
     const int want = qRound(size * dpr);
     QPixmap pm = icon.pixmap(QSize(size, size), dpr);
@@ -316,6 +381,17 @@ QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
     if (larger || qMax(pm.width(), pm.height()) < want * 3 / 4) {
         pm = pm.scaled(QSize(want, want), Qt::KeepAspectRatio, Qt::SmoothTransformation);
         pm.setDevicePixelRatio(dpr);
+    }
+    return pm;
+}
+
+QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
+{
+    QPixmap pm = inSize(icon, size, dpr);
+    if (!pm.isNull() && icon.name().endsWith(u"-symbolic")) { // made for light windows
+        QPainter p(&pm);
+        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        p.fillRect(pm.rect(), Qt::white);
     }
     return pm;
 }

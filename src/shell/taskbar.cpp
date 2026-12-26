@@ -36,6 +36,14 @@ void BarButton::paintEvent(QPaintEvent *)
     paintContent(p);
 }
 
+bool BarButton::event(QEvent *e)
+{
+    if (e->type() != QEvent::ToolTip)
+        return QWidget::event(e);
+    Look::tip(this, static_cast<QHelpEvent *>(e)->pos(), rect(), toolTip());
+    return true;
+}
+
 void BarButton::mousePressEvent(QMouseEvent *e)
 {
     if (e->button() == Qt::RightButton)

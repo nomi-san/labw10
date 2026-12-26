@@ -19,7 +19,6 @@
 #include <QHelpEvent>
 #include <QPainter>
 #include <QSettings>
-#include <QToolTip>
 #include <QtEndian>
 
 static const auto itemInterface = QStringLiteral("org.kde.StatusNotifierItem");
@@ -30,6 +29,14 @@ TrayItem::TrayItem(const QString &s, const QString &p, QObject *parent) : QObjec
     for (const char *sig : {"NewIcon", "NewStatus", "NewTitle", "NewToolTip", "NewAttentionIcon", "NewOverlayIcon", "NewIconThemePath", "NewMenu"})
         bus.connect(service, path, itemInterface, QLatin1StringView(sig), this, SLOT(refresh()));
     refresh();
+    // Many GTK programs only have a menu. They leave out the method for a left click.
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(QDBusMessage::createMethodCall(
+                                              service, path, QStringLiteral("org.freedesktop.DBus.Introspectable"), QStringLiteral("Introspect"))), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        const QDBusPendingReply<QString> r = *w;
+        w->deleteLater();
+        m_noActivate = !r.isError() && r.value().contains(itemInterface) && !r.value().contains(u"\"Activate\"");
+    });
 }
 
 // Icons sent as pixels: a list of (width, height, big-endian ARGB)
@@ -72,7 +79,7 @@ void TrayItem::refresh()
         const QString status = str("Status");
         passive = status == u"Passive";
         attention = status == u"NeedsAttention";
-        menuOnly = v.value(QStringLiteral("ItemIsMenu")).toBool();
+        m_itemIsMenu = v.value(QStringLiteral("ItemIsMenu")).toBool();
         const auto pick = [&](const char *name, const char *pixels) {
             const QString n = str(name), dir = str("IconThemePath");
             if (!n.isEmpty()) {
@@ -87,7 +94,10 @@ void TrayItem::refresh()
                         if (const QIcon i(dir + u'/' + n + QLatin1StringView(ext)); !i.availableSizes().isEmpty())
                             return i;
             }
-            return iconFrom(v.value(QLatin1StringView(pixels)));
+            const QIcon own = iconFrom(v.value(QLatin1StringView(pixels)));
+            // Common names such as "mail-unread" are often there as a symbol of one colour only.
+            const QString symbol = n + QStringLiteral("-symbolic");
+            return own.isNull() && !n.isEmpty() && QIcon::hasThemeIcon(symbol) ? QIcon::fromTheme(symbol) : own;
         };
         QIcon i;
         if (attention)
@@ -317,7 +327,7 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
         Flyout::dismissAll();
         if (!c.item)
             return;
-        if (e->button() == Qt::RightButton || (e->button() == Qt::LeftButton && c.item->menuOnly))
+        if (e->button() == Qt::RightButton || (e->button() == Qt::LeftButton && c.item->menuOnly()))
             c.item->showMenu(this, x);
         else if (e->button() == Qt::MiddleButton)
             c.item->middleClick(e->globalPosition().toPoint());
@@ -358,8 +368,8 @@ void TrayArea::wheelEvent(QWheelEvent *e)
 bool TrayArea::event(QEvent *e)
 {
     if (e->type() == QEvent::ToolTip) {
-        auto *h = static_cast<QHelpEvent *>(e);
-        const int i = at(h->pos().x());
+        const QPoint pointer = static_cast<QHelpEvent *>(e)->pos();
+        const int i = at(pointer.x());
         QString t;
         if (i >= 0) {
             switch (m_cells[i].kind) {
@@ -371,7 +381,7 @@ bool TrayArea::event(QEvent *e)
             case VolumeIcon: t = Audio::instance()->muted() ? tr("Speakers: Muted") : tr("Speakers: %1%").arg(Audio::instance()->percent()); break;
             }
         }
-        QToolTip::showText(h->globalPos() - QPoint(0, 50), t, this);
+        Look::tip(this, pointer, QRect(i * Look::trayCell, 0, Look::trayCell, height()), t);
         return true;
     }
     return QWidget::event(e);
@@ -408,13 +418,24 @@ void TrayOverflow::paintEvent(QPaintEvent *)
 
 void TrayOverflow::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPoint(); update(); }
 
+bool TrayOverflow::event(QEvent *e)
+{
+    if (e->type() != QEvent::ToolTip)
+        return QWidget::event(e);
+    const QPoint pos = static_cast<QHelpEvent *>(e)->pos();
+    const int column = pos.x() / cell, row = pos.y() / cell;
+    const TrayItem *i = hiddenItems().value(row * 4 + column);
+    Look::tip(this, pos, QRect(column * cell, row * cell, cell, cell), i ? i->tip : QString());
+    return true;
+}
+
 void TrayOverflow::mousePressEvent(QMouseEvent *e)
 {
     const QPoint pos = e->position().toPoint();
     TrayItem *i = hiddenItems().value(pos.y() / cell * 4 + pos.x() / cell);
     if (!i)
         return;
-    if (e->button() == Qt::RightButton || i->menuOnly) {
+    if (e->button() == Qt::RightButton || i->menuOnly()) {
         const QPoint corner = mapTo(window(), QPoint(pos.x() / cell * cell, 0));
         i->showMenu(this, corner.x(), corner.y());
         if (QMenu *m = i->menu()) // the popup goes away together with the menu

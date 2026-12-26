@@ -19,7 +19,8 @@ public:
     QString service, path;
     QIcon icon;
     QString tip;
-    bool passive = false, attention = false, menuOnly = false, ready = false;
+    bool passive = false, attention = false, ready = false;
+    bool menuOnly() const { return m_itemIsMenu || m_noActivate; }
 
     void activate(const QPoint &pos);
     void middleClick(const QPoint &pos);
@@ -36,6 +37,7 @@ private Q_SLOTS:
 
 private:
     void call(const QString &method, const QVariantList &args);
+    bool m_itemIsMenu = false, m_noActivate = false;
     QString m_menuPath;
     QPointer<DBusMenuImporter> m_menu;
 };
@@ -113,6 +115,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
+    bool event(QEvent *) override;
 
 private:
     QPoint m_mouse{-1, -1};

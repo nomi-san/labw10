@@ -23,6 +23,7 @@ protected:
     void leaveEvent(QEvent *) override { m_hover = m_down = false; update(); }
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    bool event(QEvent *) override;
     virtual void paintContent(QPainter &p) = 0;
 
     bool m_hover = false, m_down = false, m_checked = false;

@@ -49,6 +49,9 @@ inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral
 // Opens a menu with its left edge at x and its bottom at y, inside the window of w.
 void popUpAbove(QMenu *menu, QWidget *w, int x, int y = 0);
 
+// Shows a tooltip while the pointer rests on a part of w. As in the taskbar of Windows, its lower left corner is at the pointer.
+void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text);
+
 // One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the
 // letters, so this places the line the letters stand on, and the shell looks the same with every font.
 // Windows draws the text of the taskbar, its clock and its right-click menu a little heavier than that of the popups.
@@ -73,6 +76,7 @@ constexpr int switchWidth = 85, switchHeight = 64;
 void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse);
 
 QIcon appIcon(const QString &name);
+// Icons that are symbols of one colour come out in white.
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);
 
 // Tray and notification icons extracted from Windows, such as "volume-2" or "net-ethernet".
