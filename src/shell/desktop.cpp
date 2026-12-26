@@ -123,6 +123,7 @@ void Watermark::reload()
 void Watermark::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    Look::clear(p, rect());
     QFont large = Labw10::uiFont(), small = large;
     large.setPixelSize(20);
     small.setPixelSize(15);

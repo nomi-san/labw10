@@ -4,6 +4,7 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QBackingStore>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QProxyStyle>
@@ -27,12 +28,42 @@ void Labw10Style::polish(QApplication *app)
     setUpApplication();
 }
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
+// These versions of Qt keep the pictures of a window when the screen gets another scale. If such a picture still has the right
+// number of pixels, as in a maximized window, it is used again with the old scale. Then this corrects it and draws once more.
+class ScaleRepair : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() != QEvent::Paint || !o->isWidgetType())
+            return false;
+        QWidget *w = static_cast<QWidget *>(o)->window();
+        const QBackingStore *pictures = w->backingStore();
+        QPaintDevice *d = pictures ? const_cast<QBackingStore *>(pictures)->paintDevice() : nullptr;
+        if (d && d->devType() == QInternal::Image && !qFuzzyCompare(d->devicePixelRatio(), w->devicePixelRatioF())) {
+            static_cast<QImage *>(d)->setDevicePixelRatio(w->devicePixelRatioF());
+            QMetaObject::invokeMethod(w, qOverload<>(&QWidget::update), Qt::QueuedConnection);
+        }
+        return false;
+    }
+};
+#endif
+
 void Labw10Style::setUpApplication()
 {
     // Outside a full desktop environment nothing else sets these.
     if (!QApplication::font().resolveMask() || QApplication::font().family().startsWith(u"Sans"))
         QApplication::setFont(Labw10::uiFont());
     QIcon::setThemeName(QStringLiteral("labw10"));
+#if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
+    static bool once = QGuiApplication::platformName().startsWith(u"wayland");
+    if (std::exchange(once, false))
+        qApp->installEventFilter(new ScaleRepair(qApp));
+#endif
 }
 
 void Labw10Style::drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const

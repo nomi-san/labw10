@@ -102,6 +102,13 @@ QColor over(const QColor &base, int alpha)
     return QColor(mix(base.red()), mix(base.green()), mix(base.blue()));
 }
 
+void clear(QPainter &p, const QRect &r)
+{
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(r, Qt::transparent);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+}
+
 namespace {
 // labwc tells all panels their size whenever one of them changes. Qt then sends each whole picture again, also the large one of
 // the desktop, and that just when a popup begins to move. If the size is still the same, the picture is there already.

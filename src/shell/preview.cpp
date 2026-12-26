@@ -155,6 +155,7 @@ QRect Preview::closeButton(int i) const { return {m_items[i].card.right() + 1 - 
 void Preview::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    Look::clear(p, rect());
     const qreal dpr = devicePixelRatioF();
     for (int i = 0; i < m_items.size(); ++i) {
         const Item &item = m_items[i];

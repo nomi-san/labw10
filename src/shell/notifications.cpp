@@ -254,6 +254,7 @@ void Toasts::refresh()
 void Toasts::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    Look::clear(p, rect());
     for (const Item &i : std::as_const(m_items)) {
         const Note *n = Notifications::instance()->find(i.id);
         if (!n)

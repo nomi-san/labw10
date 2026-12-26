@@ -44,6 +44,9 @@ inline const QColor searchPanel(0x1f, 0x1f, 0x1f), searchBox(0xf3, 0xf3, 0xf3), 
 // White over a dark surface, the way Windows shows hover and press.
 QColor over(const QColor &base, int alpha);
 
+// For transparent windows, before anything is drawn: older versions of Qt can leave the last picture there.
+void clear(QPainter &p, const QRect &r);
+
 // Turns a widget into a panel. Call before the first show().
 LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Window::Layer layer,
                             LayerShellQt::Window::Anchors anchors, int exclusiveZone = 0,

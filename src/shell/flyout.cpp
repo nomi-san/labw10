@@ -131,8 +131,7 @@ void Flyout::dismissAll(const Flyout *except)
 void Flyout::paintEvent(QPaintEvent *e)
 {
     QPainter p(this);
-    p.setCompositionMode(QPainter::CompositionMode_Source);
-    p.fillRect(e->rect(), Qt::transparent);
+    Look::clear(p, e->rect());
     if (std::exchange(m_first, false)) // The first picture takes longest. The time runs from when it can be seen.
         m_slide.start();
 }
