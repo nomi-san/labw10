@@ -118,7 +118,7 @@ Some things are different from Windows, because Linux works differently:
 - Turning a program off under Startup counts only for labw10. Another desktop still starts it.
 
 Win+R opens the Run window. It takes programs, folders, documents and web addresses, and can start a program with `sudo`
-rights.
+rights. Close such a program when you are done with it: while its window is open, your other programs could press keys in it.
 
 ## Settings
 
