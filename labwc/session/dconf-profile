@@ -1,0 +1,4 @@
+# Where the settings of GTK programs are kept while labw10 runs on a computer that also has another desktop. Changes go to the
+# first place. What is not there comes from the second one, which all other desktops use.
+user-db:labw10
+user-db:user

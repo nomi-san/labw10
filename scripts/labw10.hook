@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = qt6-base
+
+[Action]
+Description = Checking whether labw10 fits this version of Qt...
+When = PostTransaction
+Exec = /opt/labw10/bin/labw10-check-qt

@@ -1,0 +1,4 @@
+# Run by labwc when the desktop ends. Another desktop may start next, and it must not get the look of this one.
+# labwc takes back its own variables.
+systemctl --user unset-environment QT_PLUGIN_PATH QT_QPA_PLATFORM QT_STYLE_OVERRIDE GTK_THEME DCONF_PROFILE XCURSOR_PATH \
+	XDG_DATA_DIRS XDG_SESSION_DESKTOP PATH WLR_RENDERER XKB_DEFAULT_MODEL XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS 2>/dev/null

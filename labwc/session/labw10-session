@@ -12,11 +12,13 @@ prepare() {
 	export QT_QPA_PLATFORM='wayland;xcb' QT_STYLE_OVERRIDE=labw10
 	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
 	export PATH="$prefix/bin:$PATH"
-	# the keyboard layout that was chosen while Debian was installed
-	if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/default/keyboard ]; then
-		. /etc/default/keyboard
-		export XKB_DEFAULT_MODEL="$XKBMODEL" XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
-	fi
+	# the keyboard layout that was chosen while the system was installed: Debian has it in the first file, Arch in the second
+	for keyboard in /etc/default/keyboard /etc/vconsole.conf; do
+		[ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r "$keyboard" ] || continue
+		. "$keyboard"
+		[ -z "$XKBLAYOUT" ] ||
+			export XKB_DEFAULT_MODEL="$XKBMODEL" XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+	done
 	if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
 		# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
 		[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
@@ -41,6 +43,10 @@ if [ "$1" = --login ]; then
 	# It does not work on this computer, so take a login with text.
 	exec tuigreet --time --remember --asterisks --cmd "$prefix/bin/labw10-session"
 fi
+
+# Plasma keeps the language that the user chose in a file of its own.
+[ ! -r "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc" ] ||
+	eval "$(sed -n 's/^\(LANG\|LANGUAGE\|LC_[A-Z]*\)=\([[:alnum:]_.@:-]*\)$/export \1=\2/p' "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc")"
 
 settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
 # Your own copy of the window manager settings wins over the shipped one.
@@ -81,6 +87,30 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 fi
 
 export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
+# Desktops such as Plasma write their look into the settings of GTK programs. If there is another desktop, labw10 keeps these
+# settings in a place of its own, so that neither changes the look of the other.
+for other in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
+	case ${other##*/} in
+	labw10.desktop | labwc.desktop | '*.desktop') continue ;;
+	lxqt*.desktop) command -v lxqt-panel >/dev/null || continue ;; # Debian adds this file together with a small program of LXQt
+	esac
+	[ -n "$DCONF_PROFILE" ] || export DCONF_PROFILE="$prefix/share/dconf/profile/labw10"
+	break
+done
+if [ -n "$DCONF_PROFILE" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/dconf/labw10" ] && # the first time
+	gsettings list-keys org.gnome.desktop.interface >/dev/null 2>&1; then
+	while read -r key value; do gsettings set org.gnome.desktop.interface "$key" "$value"; done <<-'END'
+		gtk-theme labw10
+		icon-theme labw10
+		cursor-theme labw10
+		cursor-size 32
+		color-scheme default
+		font-antialiasing rgba
+		font-hinting full
+		text-scaling-factor 1.0
+	END
+	gsettings set org.gnome.desktop.wm.preferences button-layout appmenu:minimize,maximize,close
+fi
 # GTK programs ask for their font here. Their other settings for labw10 are in the file labw10.gschema.override.
 old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$old" != "'$font 9'" ] &&
 	gsettings set org.gnome.desktop.interface font-name "$font 9"

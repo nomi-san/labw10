@@ -50,7 +50,15 @@ private:
         ext_session_lock_surface_v1_ack_configure(m_surface, serial);
         window()->resizeFromApplyConfigure(size);
         if (!std::exchange(m_ready, true))
-            window()->sendRecursiveExposeEvent();
+            expose(window());
+    }
+    // Tells Qt that it may draw now. The function has another name since Qt 6.9.
+    static void expose(auto *w)
+    {
+        if constexpr (requires { w->updateExposure(); })
+            w->updateExposure();
+        else
+            w->sendRecursiveExposeEvent();
     }
 
     ext_session_lock_surface_v1 *m_surface = nullptr;

@@ -129,7 +129,11 @@ bool QWindowsVistaStylePrivate::drawBackground(QWindowsThemeData &themeData, qre
     if (themeData.rotate)
         img = img.transformed(QTransform().rotate(themeData.rotate));
     if (themeData.mirrorHorizontally || themeData.mirrorVertically)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        img = img.flipped((themeData.mirrorHorizontally ? Qt::Horizontal : Qt::Orientations()) | (themeData.mirrorVertically ? Qt::Vertical : Qt::Orientations()));
+#else
         img = img.mirrored(themeData.mirrorHorizontally, themeData.mirrorVertically);
+#endif
     painter->drawImage(r, img);
     return true;
 }

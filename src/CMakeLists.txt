@@ -8,6 +8,9 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(GNUInstallDirs)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
+# Newer versions of Qt have packages of their own for the internal parts that the style and the lock screen use.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS CorePrivate GuiPrivate WidgetsPrivate)
 
 add_library(common STATIC common/accent.cpp common/accent.h common/backdrop.cpp common/backdrop.h common/data.cpp common/data.h common/login.h common/scroll.cpp common/scroll.h common/spotlight.cpp common/spotlight.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)

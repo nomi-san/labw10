@@ -1,4 +1,5 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS DBus WaylandClient)
+find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS WaylandClientPrivate)
 
 add_executable(labw10-lock
 	main.cpp

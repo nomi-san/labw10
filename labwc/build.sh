@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Build labwc for Debian 13 (trixie) into its own prefix, with the patches in ./patches.
+# Build labwc for Debian 13 (trixie) or Arch Linux into its own prefix, with the patches in ./patches.
 #
 # Debian 13's wayland, wayland-protocols, libdrm, libxkbcommon and pixman are
 # too old for wlroots 0.20. Newer copies go in $PREFIX, and only labwc uses
 # them (through an embedded library path). No Debian package is replaced.
+# Arch Linux has all of them new enough, so there only labwc itself is built.
 #
 #   ./build.sh                 build and install; finished libraries are not rebuilt
 #   REBUILD=1 ./build.sh       build everything again
-#   SKIP_APT=1 ./build.sh      do not touch Debian packages
+#   SKIP_APT=1 ./build.sh      do not install packages
 #   sudo rm -rf /opt/labwc /usr/local/bin/labwc ~/.cache/labw10-build   uninstall
 set -euo pipefail
 
@@ -30,7 +31,13 @@ say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 	echo "Run this as your normal user. It calls sudo when it needs to." >&2; exit 1; }
 SUDO=sudo; [ "$(id -u)" -ne 0 ] || SUDO=
 
-if [ -z "${SKIP_APT:-}" ]; then
+if [ -n "${SKIP_APT:-}" ]; then
+	:
+elif command -v pacman >/dev/null; then
+	say "Installing build tools and libraries"
+	$SUDO pacman -S --needed --noconfirm base-devel git meson ninja wayland-protocols wlroots0.20 \
+		cairo glib2 libinput librsvg libsfdo libxcb libxkbcommon libxml2 pango wayland xcb-util-wm xorg-xwayland
+else
 	say "Installing build tools and libraries"
 	$SUDO apt-get update
 	$SUDO apt-get install -y --no-install-recommends \
@@ -50,6 +57,9 @@ $SUDO install -d "$PREFIX"
 $SUDO chown -R "$(id -un):$(id -gn)" "$PREFIX"
 trap '$SUDO chown -R root:root "$PREFIX"' EXIT
 mkdir -p "$WORK" "$PREFIX/.built"
+
+# too_old <pkg-config name> <version>: whether the system's copy of a library is older than wlroots or labwc needs
+too_old() { ! env -u PKG_CONFIG_PATH pkg-config --atleast-version="$2" "$1"; }
 
 export PATH="$PREFIX/bin:$PATH"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig"
@@ -78,34 +88,46 @@ build() {
 	echo "$want" > "$stamp"
 }
 
-say "wayland $WAYLAND"
-fetch wayland $WAYLAND $FDO/wayland/wayland.git $WAYLAND
-build wayland $WAYLAND -Dtests=false -Ddocumentation=false -Ddtd_validation=false
+if too_old wayland-server 1.24; then
+	say "wayland $WAYLAND"
+	fetch wayland $WAYLAND $FDO/wayland/wayland.git $WAYLAND
+	build wayland $WAYLAND -Dtests=false -Ddocumentation=false -Ddtd_validation=false
+fi
 
-say "wayland-protocols $PROTOCOLS"
-fetch wayland-protocols $PROTOCOLS $FDO/wayland/wayland-protocols.git $PROTOCOLS
-build wayland-protocols $PROTOCOLS -Dtests=false
+if too_old wayland-protocols 1.47; then
+	say "wayland-protocols $PROTOCOLS"
+	fetch wayland-protocols $PROTOCOLS $FDO/wayland/wayland-protocols.git $PROTOCOLS
+	build wayland-protocols $PROTOCOLS -Dtests=false
+fi
 
-say "libdrm $LIBDRM"
-fetch libdrm $LIBDRM $FDO/mesa/libdrm.git libdrm-$LIBDRM
-build libdrm $LIBDRM -Dtests=false -Dman-pages=disabled -Dvalgrind=disabled \
-	-Dcairo-tests=disabled -Dintel=disabled -Dradeon=disabled \
-	-Damdgpu=disabled -Dnouveau=disabled -Dvmwgfx=disabled
+if too_old libdrm 2.4.129; then
+	say "libdrm $LIBDRM"
+	fetch libdrm $LIBDRM $FDO/mesa/libdrm.git libdrm-$LIBDRM
+	build libdrm $LIBDRM -Dtests=false -Dman-pages=disabled -Dvalgrind=disabled \
+		-Dcairo-tests=disabled -Dintel=disabled -Dradeon=disabled \
+		-Damdgpu=disabled -Dnouveau=disabled -Dvmwgfx=disabled
+fi
 
-say "libxkbcommon $XKBCOMMON"
-fetch libxkbcommon $XKBCOMMON https://github.com/xkbcommon/libxkbcommon.git xkbcommon-$XKBCOMMON
-build libxkbcommon $XKBCOMMON -Denable-docs=false -Denable-tools=false -Denable-x11=false \
-	-Denable-wayland=false -Denable-xkbregistry=false \
-	-Dxkb-config-root=/usr/share/X11/xkb
+if too_old xkbcommon 1.8; then
+	say "libxkbcommon $XKBCOMMON"
+	fetch libxkbcommon $XKBCOMMON https://github.com/xkbcommon/libxkbcommon.git xkbcommon-$XKBCOMMON
+	build libxkbcommon $XKBCOMMON -Denable-docs=false -Denable-tools=false -Denable-x11=false \
+		-Denable-wayland=false -Denable-xkbregistry=false \
+		-Dxkb-config-root=/usr/share/X11/xkb
+fi
 
-say "pixman $PIXMAN"
-fetch pixman $PIXMAN $FDO/pixman/pixman.git pixman-$PIXMAN
-build pixman $PIXMAN -Dtests=disabled -Ddemos=disabled
+if too_old pixman-1 0.46; then
+	say "pixman $PIXMAN"
+	fetch pixman $PIXMAN $FDO/pixman/pixman.git pixman-$PIXMAN
+	build pixman $PIXMAN -Dtests=disabled -Ddemos=disabled
+fi
 
-say "wlroots $WLROOTS"
-fetch wlroots $WLROOTS $FDO/wlroots/wlroots.git $WLROOTS
-build wlroots $WLROOTS -Dexamples=false -Dwerror=false -Dbackends=drm,libinput,x11 \
-	-Drenderers=gles2 -Dxwayland=enabled -Dsession=enabled -Db_ndebug=false
+if too_old wlroots-0.20 0.20.2; then
+	say "wlroots $WLROOTS"
+	fetch wlroots $WLROOTS $FDO/wlroots/wlroots.git $WLROOTS
+	build wlroots $WLROOTS -Dexamples=false -Dwerror=false -Dbackends=drm,libinput,x11 \
+		-Drenderers=gles2 -Dxwayland=enabled -Dsession=enabled -Db_ndebug=false
+fi
 
 say "labwc $LABWC"
 fetch labwc $LABWC https://github.com/labwc/labwc.git $LABWC
@@ -121,7 +143,7 @@ for p in "$HERE"/patches/*.patch; do
 		for q in $applied; do git -C "$SRC" apply --3way "$HERE/patches/$q.patch" 2>/dev/null; done
 	fi
 done
-REBUILD=1 build labwc $LABWC -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled -Dman-pages=disabled
+REBUILD=1 build labwc $LABWC -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled -Dman-pages=disabled -Dsystemd-session=disabled
 
 say "Checking"
 if ldd "$PREFIX/bin/labwc" | grep 'not found'; then exit 1; fi

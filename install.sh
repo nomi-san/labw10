@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# Install the labw10 desktop on Debian 13 (trixie).
+# Install the labw10 desktop on Debian 13 (trixie) or Arch Linux.
 #
 #   ./install.sh                      install everything
 #   ./install.sh --assets <folder>    folder made by assets/extract-windows.ps1 (default: .local/extracted)
 #   ./install.sh --font <name>        use another installed font than Selawik, such as "Segoe UI" from the folder above
 #   ./install.sh --autologin          log in automatically instead of showing the login screen
 #   ./install.sh --no-apps            leave out the file manager, terminal and text editor
+#   ./install.sh --login-screen       replace the login screen of another desktop with the one of labw10; otherwise it stays
 #   ./install.sh --keep-network       do not hand the network card to NetworkManager; the network popup stays empty
 #   ./install.sh --only <step,...>    run only some steps: packages, labwc, assets, shell, network, login
-#   ./install.sh --uninstall          remove labw10 (Debian packages stay)
+#   ./install.sh --uninstall          remove labw10 (the packages it needed stay)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 PREFIX=/opt/labw10
 ASSETS=$HERE/.local/extracted
 STEPS=packages,labwc,assets,shell,network,login
-APPS=yes AUTOLOGIN=no NETWORK=yes FONT=
+APPS=yes AUTOLOGIN=no NETWORK=yes OWN_LOGIN=no FONT=
 
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -28,19 +29,53 @@ while [ $# -gt 0 ]; do
 	--no-apps) APPS=no ;;
 	--keep-network) NETWORK=no ;;
 	--autologin) AUTOLOGIN=yes ;;
+	--login-screen) OWN_LOGIN=yes ;;
 	--uninstall) STEPS=uninstall ;;
-	-h | --help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 0 ;;
+	-h | --help) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 0 ;;
 	*) die "unknown option $1, see --help" ;;
 	esac
 	shift
 done
 [ "$(id -u)" -ne 0 ] || die "Run this as your normal user. It calls sudo when it needs to."
 
+. /etc/os-release
+case " $ID ${ID_LIKE:-} " in
+*" debian "*) SYSTEM=debian ;;
+*" arch "*) SYSTEM=arch ;;
+*) die "labw10 needs Debian 13, Arch Linux, or a system that is based on one of them. This is ${PRETTY_NAME:-unknown}." ;;
+esac
+
+# Installs packages that are missing.
+packages() {
+	if [ $SYSTEM = debian ]; then
+		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
+	else
+		sudo pacman -S --needed --noconfirm "$@" ||
+			die "If files were not found, the package list of this computer is too old. Update it first (sudo pacman -Syu) and run this again."
+	fi
+}
+bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
+
 step_packages() {
-	say "Debian packages"
-	. /etc/os-release
+	say "Packages"
+	local pk
+	if [ $SYSTEM = arch ]; then
+		pk=(
+			# to build the shell and the style
+			base-devel cmake ninja git qt6-base qt6-svg layer-shell-qt networkmanager-qt pulseaudio-qt libdbusmenu-lxqt pam wayland-protocols
+			# to run them
+			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
+			networkmanager upower lxqt-policykit file
+		)
+		[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
+		# Another desktop has brought sound already.
+		[ -n "$(pacman -Qq pipewire-pulse pulseaudio 2>/dev/null)" ] || pk+=(pipewire pipewire-pulse pipewire-alsa wireplumber rtkit)
+		! bluetooth || pk+=(bluez)
+		packages "${pk[@]}"
+		return
+	fi
 	[ "${VERSION_CODENAME:-}" = trixie ] || echo "Warning: made for Debian 13 (trixie), this is ${PRETTY_NAME:-unknown}." >&2
-	local pk=(
+	pk=(
 		# to build the shell and the style
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
@@ -52,9 +87,9 @@ step_packages() {
 		lxqt-policykit file
 	)
 	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
-	! compgen -G "/sys/class/bluetooth/hci*" >/dev/null || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
+	! bluetooth || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
 	sudo apt-get update
-	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pk[@]}"
+	packages "${pk[@]}"
 }
 
 step_labwc() { bash "$HERE/labwc/build.sh"; }
@@ -78,18 +113,20 @@ step_assets() {
 	# the same with white symbols, for title bars in a dark accent color
 	sudo rm -rf "$s/themes/labw10-white"; sudo cp -r "$s/themes/labw10" "$s/themes/labw10-white"
 	sudo sed -i 's/"#000"/"#fff"/g' "$s"/themes/labw10-white/labwc/*-active.svg
-	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart} "$s/labw10/labwc/"
+	sudo install -m644 "$HERE"/labwc/session/{rc.xml,menu.xml,autostart,shutdown} "$s/labw10/labwc/"
 	sudo install -Dm644 -t "$s/labw10/login" "$HERE"/labwc/login/{rc.xml,menu.xml}
 	for v in 3.0 4.0; do
 		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v" "$HERE/gtk/gtk-$v"/*
 		sudo install -Dm644 -t "$s/themes/labw10/gtk-$v/assets" "$HERE"/gtk/assets/*.svg
 	done
-	# Debian compiles this again whenever a package adds settings, so it also works for programs that are installed later
+	# The system compiles this again whenever a package adds settings, so it also works for programs that are installed later
 	sudo install -Dm644 "$HERE/gtk/labw10.gschema.override" /usr/share/glib-2.0/schemas/90_labw10.gschema.override
 	[ ! -e /usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
-	sudo install -Dm644 "$HERE/gtk/chromium" /etc/chromium.d/labw10
+	sudo install -Dm644 "$HERE/labwc/session/dconf-profile" "$s/dconf/profile/labw10"
+	[ $SYSTEM != debian ] || sudo install -Dm644 "$HERE/gtk/chromium" /etc/chromium.d/labw10
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
+	sudo install -Dm644 "$HERE/labwc/session/labw10-portals.conf" "$s/xdg-desktop-portal/labw10-portals.conf"
 	sudo install -m644 "$HERE"/assets/fonts/selawik/* /usr/local/share/fonts/selawik/
 	if compgen -G "$ASSETS/fonts/*.ttf" >/dev/null; then # Segoe UI, if extract-windows.ps1 was told to copy it
 		sudo install -Dm644 -t /usr/local/share/fonts/segoe-ui "$ASSETS"/fonts/*.ttf
@@ -111,7 +148,7 @@ step_assets() {
 	else
 		echo "No Windows files in $ASSETS: using open icons and a plain look instead."
 		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"
-		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme dmz-cursor-theme
+		if [ $SYSTEM = debian ]; then packages breeze-icon-theme dmz-cursor-theme; else packages breeze-icons xcursor-vanilla-dmz; fi
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
@@ -124,12 +161,24 @@ step_shell() {
 	cmake -S "$HERE/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$PREFIX" ${CMAKE_EXTRA:-} >/dev/null
 	cmake --build "$b"
 	sudo cmake --install "$b" >/dev/null
-	sudo install -Dm644 "$HERE/src/lock/labw10-lock.pam" /etc/pam.d/labw10-lock
+	# Every system has its own name for the rules that all logins share.
+	local rules=system-auth
+	[ ! -e /etc/pam.d/common-auth ] || rules=common-auth
+	sed "s/@rules@/$rules/" "$HERE/src/lock/labw10-lock.pam" | sudo install -Dm644 /dev/stdin /etc/pam.d/labw10-lock
+	[ $SYSTEM != arch ] || {
+		# Arch gets new versions of Qt all the time. After a larger step, labw10 has to be built again.
+		pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
+		sed "s|@source@|$HERE|" "$HERE/scripts/labw10-check-qt" | sudo install -m755 /dev/stdin "$PREFIX/bin/labw10-check-qt"
+		sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook
+	}
 }
 
 step_network() {
 	say "Network"
 	[ $NETWORK = yes ] || { echo "left as it is"; return; }
+	systemctl -q is-active NetworkManager ||
+		echo "NetworkManager is not running, so the network popup stays empty. To use it: sudo systemctl enable --now NetworkManager"
+	[ -r /etc/network/interfaces ] || { echo "nothing to do"; return; }
 	local cards=() other=() name method
 	# Debian's installer puts the card into this file, and NetworkManager does not touch cards that are in it.
 	# It is readable by root only when there is a Wi-Fi password in it.
@@ -156,13 +205,23 @@ step_network() {
 
 step_login() {
 	say "Login screen"
-	local mine=no
-	dpkg -s greetd >/dev/null 2>&1 || mine=yes
-	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd tuigreet
-	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10
+	local other mine=no greeter=greeter
 	sudo install -d /usr/share/wayland-sessions
 	printf '[Desktop Entry]\nName=labw10\nComment=Windows 10 style desktop on labwc\nExec=%s/bin/labw10-session\nType=Application\n' "$PREFIX" |
 		sudo tee /usr/share/wayland-sessions/labw10.desktop >/dev/null
+	other=$(basename "$(readlink /etc/systemd/system/display-manager.service)" .service)
+	if [ -n "$other" ] && [ "$other" != greetd ]; then
+		if [ $OWN_LOGIN = no ]; then
+			echo "This computer already has a login screen ($other), and it stays. Choose labw10 in its list of desktops."
+			echo "To use the login screen of labw10 instead: $0 --only login --login-screen"
+			return
+		fi
+		sudo systemctl disable "$other"
+		echo "$other" | sudo install -Dm644 /dev/stdin /etc/greetd/replaced-by-labw10
+	fi
+	command -v greetd >/dev/null || mine=yes
+	if [ $SYSTEM = debian ]; then packages greetd tuigreet; greeter=_greetd; else packages greetd greetd-tuigreet; fi
+	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10
 	[ -e /etc/greetd/config.toml.before-labw10 ] || sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.before-labw10
 	# The login screen cannot look into home folders. Every user gets a folder here, and the shell copies a few settings into it.
 	getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ { print $1, $4 }' | while read -r name group; do
@@ -170,7 +229,7 @@ step_login() {
 	done
 	"$PREFIX/bin/labw10-shell" share-login
 	{
-		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "_greetd"\n' "$PREFIX"
+		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "%s"\n' "$PREFIX" "$greeter"
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
 	sudo systemctl enable greetd >/dev/null 2>&1
@@ -183,12 +242,18 @@ step_uninstall() {
 	if [ -e /etc/greetd/installed-by-labw10 ]; then
 		sudo rm /etc/greetd/installed-by-labw10
 		sudo systemctl disable greetd >/dev/null 2>&1
-		echo "The computer starts to Debian's text login again."
+		if [ -e /etc/greetd/replaced-by-labw10 ]; then
+			sudo systemctl enable "$(cat /etc/greetd/replaced-by-labw10)"
+			sudo rm /etc/greetd/replaced-by-labw10
+			echo "The computer starts to its former login screen again."
+		else
+			echo "The computer starts to a login with text again."
+		fi
 	fi
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
-	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10
+	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo rm -rf /var/lib/labw10 /var/lib/greetd/.local/state/labw10
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
@@ -200,6 +265,8 @@ for s in ${STEPS//,/ }; do
 	"step_$s"
 done
 case $STEPS in
-*login*) say "Done. Restart the computer to get to the new desktop: sudo reboot" ;;
+*login*)
+	if systemctl -q is-enabled greetd 2>/dev/null; then say "Done. Restart the computer to get to the new desktop: sudo reboot"
+	else say "Done. Sign out and choose labw10 on the login screen."; fi ;;
 *) say "Done" ;;
 esac
