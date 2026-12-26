@@ -38,8 +38,9 @@ QString nameOf(const Process &p)
 
 QIcon iconOf(const Process &p)
 {
+    // Helpers are not in the start menu, and what they name as their icon is a symbol. They look like programs without one.
     const App *a = appOf(p);
-    return Apps::icon(a ? a->icon : QString());
+    return Apps::icon(a && !a->hidden ? a->icon : QString());
 }
 
 // Parts of the desktop that a user starts without knowing it

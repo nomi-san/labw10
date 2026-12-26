@@ -152,6 +152,7 @@ step_assets() {
 		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"
 		if [ $SYSTEM = debian ]; then packages breeze-icon-theme dmz-cursor-theme; else packages breeze-icons xcursor-vanilla-dmz; fi
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
+		sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/assets/fallback/*.svg
 	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
