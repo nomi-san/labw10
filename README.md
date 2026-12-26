@@ -20,6 +20,7 @@ popups, the window frames, and a matching style for Qt 6 and GTK programs. It ru
 - **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
+- **Password window** in the look of "Windows Security", for programs that need administrator rights.
 - **Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
 - **An "Activate Windows" watermark**, or "Activate Linux". It is a joke and it is off by default.
@@ -120,6 +121,17 @@ Some things are different from Windows, because Linux works differently:
 Win+R opens the Run window. It takes programs, folders, documents and web addresses, and can start a program with `sudo`
 rights. Close such a program when you are done with it: while its window is open, your other programs could press keys in it.
 
+## When a program needs your password
+
+Some things need the rights of an administrator, such as changing a service or starting a program with `sudo` rights. Linux
+then asks for your password in a window called **Linux Security**. It names the program that asks, and for `sudo` rights it
+shows the whole command that is going to run. If you did not start anything like that, choose **Cancel**.
+
+- **More choices** is there if other people on this computer may answer too.
+- Cancelling does not count as a wrong password. That matters on Arch, where three wrong ones lock your account for ten minutes.
+- Fingerprint readers and second factors work if they are set up for polkit, the part of Linux that asks. With one of them,
+  cancelling can count as a wrong try.
+
 ## Settings
 
 Win+I opens the Settings app. Changes apply at once.
@@ -218,6 +230,7 @@ again.
 | `src/taskmgr` | Task Manager, the Run window, and the small service that reads numbers as root |
 | `src/spotlight` | fetches the picture of the day |
 | `src/lock` | the login and lock screen, a small program of its own |
+| `src/security` | the window that asks for your password, and the small program that waits for such questions |
 | `src/style` | the style, colors and icons of Qt 6 programs |
 | `src/common` | what the programs above share, such as the settings file, screens and colors |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |
