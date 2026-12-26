@@ -20,6 +20,7 @@
 #include <QScreen>
 #include <QSettings>
 #include <QWindow>
+#include <QtMath>
 
 BarButton::BarButton(int along, QWidget *parent) : QWidget(parent) { setFixedSize(Look::dock.size(along)); }
 
@@ -59,16 +60,52 @@ void BarButton::mouseReleaseEvent(QMouseEvent *e)
 
 namespace {
 
+// The logo that the distribution brings along. /etc/os-release tells its name, except on Debian.
+QImage distributionLogo()
+{
+    const QString named = QSettings(QStringLiteral("/etc/os-release"), QSettings::IniFormat).value(QStringLiteral("LOGO")).toString();
+    for (const QString &name : {named, QSysInfo::productType() + QStringLiteral("-logo")})
+        if (const QImage i = QIcon::fromTheme(name).pixmap(QSize(96, 96), 1.0).toImage(); !i.isNull())
+            return i;
+    return {};
+}
+
 class StartButton : public BarButton
 {
 public:
-    explicit StartButton(QWidget *parent) : BarButton(Look::dock.start, parent) {}
+    explicit StartButton(QWidget *parent) : BarButton(Look::dock.start, parent)
+    {
+        const QImage logo = distributionLogo();
+        QRect area;
+        int points = 0;
+        for (int y = 0; y < logo.height(); ++y)
+            for (int x = 0; x < logo.width(); ++x)
+                if (qAlpha(logo.pixel(x, y)) > 127) {
+                    area |= QRect(x, y, 1, 1);
+                    ++points;
+                }
+        if (points)
+            m_logo = logo.copy(area); // without the empty edges, which differ a lot
+        m_colourful = points > 0.7 * area.width() * area.height(); // a drawing on a disc or a square: in one colour it would only be a spot
+    }
 
 protected:
     void paintContent(QPainter &p) override
     {
-        // labw10's own symbol: a flask from the laboratory, 16 px large. On hover it takes the accent colour.
+        // Like the logo of Windows it is white, and takes the accent colour on hover.
         const QColor c = m_hover || m_checked ? Labw10::accent().lighter(130) : QColor(Qt::white);
+        if (!m_logo.isNull()) {
+            const qreal dpr = devicePixelRatioF();
+            const int size = qRound(20 * dpr);
+            QPixmap logo = QPixmap::fromImage(m_logo.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            if (!m_colourful)
+                logo = Look::filled(logo, c);
+            const QPointF corner(qFloor((width() * dpr - logo.width()) / 2) / dpr, qFloor((height() * dpr - logo.height()) / 2) / dpr);
+            logo.setDevicePixelRatio(dpr);
+            p.drawPixmap(corner, logo);
+            return;
+        }
+        // labw10's own symbol: a flask from the laboratory, 16 px large
         p.translate((width() - 16) / 2, (height() - 16) / 2);
         p.fillRect(QRect(4, 0, 8, 2), c);
         p.setRenderHint(QPainter::Antialiasing);
@@ -85,6 +122,10 @@ protected:
         p.setBrush(c);
         p.drawPolygon(QPolygonF({{3.5, 10}, {12.5, 10}, {14.5, 14}, {1.5, 14}})); // reaches into the outline, so that no seam shows
     }
+
+private:
+    QImage m_logo;
+    bool m_colourful = false;
 };
 
 // Takes the place of the search box if the user wants that, on the other screens, and in an upright taskbar

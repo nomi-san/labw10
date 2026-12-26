@@ -554,15 +554,19 @@ void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QStrin
     text(p, QRect(r.x() + 4, r.y() + 45, r.width() - 8, 15), Qt::AlignLeft, name);
 }
 
+QPixmap filled(QPixmap picture, const QColor &color)
+{
+    QPainter p(&picture);
+    p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    p.fillRect(picture.rect(), color);
+    p.end();
+    return picture;
+}
+
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr)
 {
-    QPixmap pm = Apps::picture(icon, size, dpr);
-    if (!pm.isNull() && icon.name().endsWith(u"-symbolic")) { // made for light windows
-        QPainter p(&pm);
-        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        p.fillRect(pm.rect(), Qt::white);
-    }
-    return pm;
+    const QPixmap pm = Apps::picture(icon, size, dpr);
+    return !pm.isNull() && icon.name().endsWith(u"-symbolic") ? filled(pm, Qt::white) : pm; // those are made for light windows
 }
 
 QPixmap shellIcon(const QString &name, int size, qreal dpr)

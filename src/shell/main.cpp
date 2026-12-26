@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QIcon>
 #include <cstdio>
 #include <malloc.h>
 #include <string_view>
@@ -47,6 +48,7 @@ int main(int argc, char **argv)
     QApplication::setQuitOnLastWindowClosed(false);
     Labw10::setGreyText(true);
     QApplication::setFont(Labw10::uiFont());
+    QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << QStringLiteral("/usr/share/icons")); // files there that belong to no theme, such as the logo of CachyOS
     if (QGuiApplication::platformName() != u"wayland") {
         std::fprintf(stderr, "labw10-shell needs a Wayland session\n");
         return 0; // nothing to gain from a restart

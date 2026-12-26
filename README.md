@@ -14,7 +14,8 @@ popups, the window frames, and a matching style for Qt and GTK programs. It runs
 
 - **Taskbar** with pinned programs, live window previews, right-click lists, tray icons and a clock. It can be at any
   edge of the screen, with small buttons, and hide itself. On several screens, every screen has one.
-- **Start menu** with an app list, tiles you can move and resize, and app search as you type.
+- **Start menu** with an app list, tiles you can move and resize, and app search as you type. Its button shows the logo of
+  your distribution.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.

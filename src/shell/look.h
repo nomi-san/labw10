@@ -103,6 +103,8 @@ constexpr int switchWidth = 85, switchHeight = 64;
 void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse);
 
 inline QIcon appIcon(const QString &name) { return Apps::icon(name); }
+// The shape of a picture, filled with one colour
+QPixmap filled(QPixmap picture, const QColor &color);
 // Icons that are symbols of one colour come out in white.
 QPixmap pixmap(const QIcon &icon, int size, qreal dpr);
 
