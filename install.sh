@@ -70,8 +70,10 @@ step_packages() {
 		[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 		# Another desktop has brought sound already.
 		[ -n "$(pacman -Qq pipewire-pulse pulseaudio 2>/dev/null)" ] || pk+=(pipewire pipewire-pulse pipewire-alsa wireplumber rtkit)
-		! bluetooth || pk+=(bluez)
+		local start=
+		! bluetooth || pacman -Qq bluez >/dev/null 2>&1 || { pk+=(bluez); start=bluetooth; }
 		packages "${pk[@]}"
+		[ -z "$start" ] || sudo systemctl enable --now $start # Arch does not start new services by itself
 		return
 	fi
 	[ "${VERSION_CODENAME:-}" = trixie ] || echo "Warning: made for Debian 13 (trixie), this is ${PRETTY_NAME:-unknown}." >&2
