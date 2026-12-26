@@ -49,6 +49,19 @@ QString Labw10::screenText(const ScreenState &s)
     return words.join(u' ');
 }
 
+int Labw10::recommendedScale(const ScreenInfo &s)
+{
+    const ScreenMode *m = s.preferred();
+    if (!m || s.millimeters.width() < 100) // virtual screens and projectors do not know their size
+        return 100;
+    const double dpi = m->size.width() / (s.millimeters.width() / 25.4);
+    // from laptops and monitors that are sold with Windows
+    for (const auto &[upTo, percent] : {std::pair(125, 100), std::pair(150, 125), std::pair(220, 150), std::pair(275, 200), std::pair(300, 250)})
+        if (dpi < upTo)
+            return percent;
+    return 300;
+}
+
 void Labw10::setUpScreens()
 {
     static QHash<QString, QString> done; // screens that are connected, and what was applied to them
@@ -60,22 +73,45 @@ void Labw10::setUpScreens()
         names << s.name;
     names.sort();
     static QStringList before;
-    if (std::exchange(before, names) != names)
+    const bool others = std::exchange(before, names) != names;
+    if (others)
         done.clear(); // a screen came or went, so all of them get their places again
 
     QHash<QString, ScreenState> wanted;
     bool light = false; // is any screen on afterwards?
+    bool placed = false; // has the user ever arranged them?
     for (const ScreenInfo &s : screens) {
         const QString text = settings().value(QStringLiteral("screens/") + s.name).toString().trimmed();
-        if (text.isEmpty() || done.value(s.name) == text) {
+        placed |= !text.isEmpty();
+        // A screen that nobody has set up yet only gets the scale that fits it.
+        const bool fits = text.isEmpty() && (!s.now.on || s.now.scale != 1 || recommendedScale(s) == 100);
+        if (fits || (done.contains(s.name) && done.value(s.name) == text)) {
             light |= s.now.on;
             continue;
         }
         done.insert(s.name, text);
-        const ScreenState w = screenState(text, s);
+        ScreenState w = screenState(text, s);
+        if (text.isEmpty())
+            w.scale = recommendedScale(s) / 100.0;
         light |= w.on;
         if (w != s.now)
             wanted.insert(s.name, w);
+    }
+    if (others && !placed && screens.size() > 1) { // side by side: the one of the laptop, then the others in the order they came
+        QList<ScreenInfo> row = screens;
+        const auto own = [](const ScreenInfo &s) { return s.name.startsWith(u"eDP") || s.name.startsWith(u"LVDS") || s.name.startsWith(u"DSI"); };
+        std::stable_sort(row.begin(), row.end(), [own](const ScreenInfo &a, const ScreenInfo &b) {
+            return own(a) != own(b) ? own(a) : a.now.at.x() > b.now.at.x(); // labwc has put every new one to the left
+        });
+        int x = 0;
+        for (const ScreenInfo &s : std::as_const(row)) {
+            ScreenState w = wanted.value(s.name, s.now);
+            if (!w.on)
+                continue;
+            w.at = {x, 0};
+            x += w.room().width();
+            wanted.insert(s.name, w);
+        }
     }
     if (!light) // the only screen that was on is gone, such as after a presentation
         for (const ScreenInfo &s : screens) {

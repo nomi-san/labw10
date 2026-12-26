@@ -186,15 +186,6 @@ States only(const QString &name)
     return all;
 }
 
-// The size Windows would choose: letters as large as on a normal screen
-int recommendedScale(const ScreenInfo &s)
-{
-    const ScreenMode *m = s.preferred();
-    if (!m || s.millimeters.width() < 100)
-        return 100;
-    return qBound(100, qRound(m->size.width() / (s.millimeters.width() / 25.4) / 110 * 4) * 25, 300);
-}
-
 QString sizeText(const QSize &s) { return QStringLiteral("%1 × %2").arg(s.width()).arg(s.height()); }
 
 // Buttons at the right end of a line
@@ -362,7 +353,7 @@ private:
         if (!s->now.on)
             return;
 
-        const int percent = qRound(s->now.scale * 100), right = recommendedScale(*s);
+        const int percent = qRound(s->now.scale * 100), right = Labw10::recommendedScale(*s);
         m_scales.clear();
         for (int p : steps)
             if (p <= most(s->now.size) || p == percent)

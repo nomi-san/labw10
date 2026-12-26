@@ -8,9 +8,10 @@ namespace Labw10 {
 
 ScreenState screenState(const QString &text, const ScreenInfo &screen); // what the text leaves out stays as it is now
 QString screenText(const ScreenState &state);
+int recommendedScale(const ScreenInfo &screen); // in percent: what Windows would choose, so that letters have a normal size
 
 // Sets up the screens as the settings say, now and whenever a screen is connected. Call it again after the settings changed.
-// What other programs changed in the meantime stays.
+// What other programs changed in the meantime stays. A screen without settings gets the recommended scale.
 void setUpScreens();
 
 } // namespace Labw10
