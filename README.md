@@ -12,11 +12,12 @@ window manager. The shell is written from scratch in C++ and Qt 6.
 
 ## What you get
 
-- **Taskbar** with pinned programs, live window previews, right-click lists, tray icons and a clock. On several screens,
-  every screen has one.
+- **Taskbar** with pinned programs, live window previews, right-click lists, tray icons and a clock. It can be at any
+  edge of the screen, with small buttons, and hide itself. On several screens, every screen has one.
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
+- **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
 - **Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
@@ -73,23 +74,39 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
 
 ## Settings
 
-Win+I opens the Settings app. It does not have everything yet. All settings are in `~/.config/labw10/labw10.conf`, and
-changes apply when you save the file.
+Win+I opens the Settings app. Changes apply at once.
+
+| Page | What you can change |
+| --- | --- |
+| Display | brightness, scale, resolution, orientation, refresh rate, and how several screens are arranged |
+| Background | a picture, a color, a slideshow, or a new picture every day |
+| Colors | the accent color, and whether the taskbar, Start and title bars show it |
+| Lock screen | the picture of the lock screen and the login screen |
+| Fonts | the font of the desktop and its programs |
+| Start | what the menu lists, more tiles, and the folders in its sidebar |
+| Taskbar | its edge of the screen, small buttons, hiding, the icons next to the clock, and several screens |
+| Activation | the watermark |
+
+The app writes the file `~/.config/labw10/labw10.conf`. You can edit it as well: changes apply when you save it. A few
+settings are only there:
 
 | Section | Setting | Example |
 | --- | --- | --- |
-| `[General]` | `accent` | `#0078d7` |
-| | `font` | `Selawik`, or any installed font |
-| | `wallpaper` | `~/Pictures/beach.jpg` |
-| | `watermark` | `off`, `windows` or `linux` |
-| `[screens]` | name of the screen | `eDP-1=1920x1080 125%` |
+| `[General]` | `terminal` | `qterminal`, for programs that run in a terminal |
 | `[clock]` | `time`, `date` | `h:mm AP`, `M/d/yy` |
-| `[taskbar]` | `search` | `true` shows the search box |
-| | `screen` | the screen with the tray, such as `DP-1` |
-| `[tray]` | `showAll` | `false` hides icons behind an arrow |
-| `[lock]` | `wallpaper` | another picture for the lock and login screen |
-| | `blur` | `false` keeps that picture sharp while you type the password |
-| `[power]` | `lockOnSleep` | `true` locks the screen before sleep |
+| `[start]` | `height` | `605` |
+| `[taskbar]` | `searchPicture` | another SVG picture for the search box, or `off` |
+| `[lock]` | `blur` | `false` keeps the picture sharp while you type the password |
+| `[power]` | `lockOnSleep` | `false` does not lock the screen before sleep |
+
+### A new picture every day
+
+**Spotlight** on the Background and Lock screen pages gets the picture of the day from Bing or from Wikimedia Commons. It
+is off until you choose it. Then the computer asks that service about once a day, and keeps the last two pictures
+in `~/.local/share/labw10/spotlight`. Bing allows its pictures only as a wallpaper. Those of Wikimedia Commons have free
+licences. The page names the author of today's picture.
+
+### Users, login and keyboard
 
 The sign-in page shows your own picture if you save one as `~/.face`.
 
@@ -135,7 +152,8 @@ again.
 
 ## Not there yet
 
-- dark mode for programs, and a settings window
+- dark mode for programs, and a night light
+- names next to the icons on the taskbar
 - searching for files, and icons on the desktop
 - switching between keyboard layouts
 - window animations
@@ -146,8 +164,10 @@ again.
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper |
 | `src/settings` | the Settings app |
+| `src/spotlight` | fetches the picture of the day |
 | `src/lock` | the login and lock screen, a small program of its own |
 | `src/style` | the style for Qt 6 programs |
+| `src/common` | what the programs above share, such as the settings file, screens and colors |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
 | `gtk` | the look of GTK 3 and GTK 4 programs, written in CSS |
@@ -164,7 +184,7 @@ labw10 is free software under the [GNU General Public License, version 2](LICENS
   version 2 or version 3 of the licence, as their first lines say.
 - The patches in `labwc/patches` belong to labwc, which is under version 2 only.
 - The font Selawik is © Microsoft Corporation, under the [SIL Open Font License](assets/fonts/selawik/LICENSE.txt).
-- The file in `protocols` has its own licence at the top.
+- The files in `protocols` have their own licence at the top.
 
 labw10 is an independent project. It is not made, supported or approved by Microsoft. Windows and Segoe UI are trademarks
 of Microsoft. The files that `extract-windows.ps1` collects belong to Microsoft: use them on your own computers and do not
