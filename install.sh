@@ -47,7 +47,7 @@ step_packages() {
 		libdbusmenu-lxqt-dev libpam0g-dev wayland-protocols
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim
-		xdg-utils xdg-user-dirs libglib2.0-bin
+		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower
 		lxqt-policykit file
 	)
