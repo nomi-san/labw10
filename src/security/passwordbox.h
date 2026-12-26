@@ -3,7 +3,7 @@
 #pragma once
 #include <QLineEdit>
 
-class QAbstractButton;
+class FieldButton;
 
 class PasswordBox : public QLineEdit
 {
@@ -27,7 +27,7 @@ private:
     int right() const;
     void showLetters(bool on);
     QString m_hint;
-    QAbstractButton *m_eye;
+    FieldButton *m_eye;
     bool m_secret = true, m_letters = false, m_busy = false;
     bool m_typedNow = true; // since the focus came. Nobody can come later and look at a password that was typed before.
 };

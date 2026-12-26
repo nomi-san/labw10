@@ -1,40 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "passwordbox.h"
+#include "common/fieldbutton.h"
 #include "common/ui.h"
 
-#include <QAbstractButton>
 #include <QKeyEvent>
 #include <QStyle>
 
 using Ui::ink;
 
 // Measured in Windows: where the text starts, its height, and the distance and size of the dots
-static constexpr int left = 9, top = 7, high = 19, eyeWidth = 34;
+static constexpr int left = 9, top = 7, high = 19;
 static constexpr double pitch = 8.47, radius = 3.05;
 
-class Eye : public QAbstractButton
-{
-public:
-    explicit Eye(QWidget *parent) : QAbstractButton(parent)
-    {
-        setAccessibleName(PasswordBox::tr("Show password"));
-        setFocusPolicy(Qt::NoFocus);
-        setCursor(Qt::ArrowCursor);
-        setAttribute(Qt::WA_Hover);
-        hide();
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        if (isDown())
-            p.fillRect(rect(), Ui::accent());
-        p.drawPixmap(11, 10, Labw10::symbol(QStringLiteral("reveal"), 12, isDown() ? QColor(Qt::white) : underMouse() ? Ui::accent() : ink(80), devicePixelRatioF()));
-    }
-};
-
-PasswordBox::PasswordBox(QWidget *parent) : QLineEdit(parent), m_eye(new Eye(this))
+PasswordBox::PasswordBox(QWidget *parent) : QLineEdit(parent), m_eye(new FieldButton(QStringLiteral("reveal"), tr("Show password"), this))
 {
     setAttribute(Qt::WA_Hover);
     setFrame(false);
@@ -99,7 +77,7 @@ void PasswordBox::follow()
 void PasswordBox::resizeEvent(QResizeEvent *e)
 {
     QLineEdit::resizeEvent(e);
-    m_eye->setGeometry(width() - eyeWidth + 2, 0, eyeWidth, height()); // its last 2 px are cut off
+    m_eye->place(size());
 }
 
 void PasswordBox::focusInEvent(QFocusEvent *e)

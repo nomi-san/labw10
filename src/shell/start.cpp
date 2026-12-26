@@ -2,6 +2,7 @@
 #include "start.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/fieldbutton.h"
 #include "common/scroll.h"
 #include "flyout.h"
 #include "look.h"
@@ -538,11 +539,12 @@ void TileArea::rename(int g)
     m_edit = new QLineEdit(m_groups[g].name, this);
     m_edit->setGeometry(header.x(), header.bottom() - 35, header.width(), 32);
     m_edit->setFont(Look::fieldFont(12));
-    m_edit->setTextMargins(0, 0, 0, 2); // puts the text on the line where the name was
+    m_edit->setTextMargins(0, 0, FieldButton::wide - 2, 2); // puts the text on the line where the name was, and keeps it away from the cross
     m_edit->setStyleSheet(QStringLiteral("background: white; color: black; border: 2px solid %1; padding-left: 4px; selection-background-color: %1; selection-color: white").arg(Labw10::accent().name()));
-    QAction *clear = m_edit->addAction(Labw10::symbol(QStringLiteral("cancel"), 12, QColor(0x66, 0x66, 0x66), devicePixelRatioF()), QLineEdit::TrailingPosition);
+    auto *clear = new FieldButton(QStringLiteral("cancel"), tr("Clear"), m_edit);
+    clear->place(m_edit->size());
     clear->setVisible(!m_edit->text().isEmpty());
-    connect(clear, &QAction::triggered, m_edit, &QLineEdit::clear);
+    connect(clear, &QAbstractButton::clicked, m_edit, &QLineEdit::clear);
     connect(m_edit, &QLineEdit::textChanged, clear, [clear](const QString &t) { clear->setVisible(!t.isEmpty()); });
     connect(m_edit, &QLineEdit::returnPressed, this, [this] { endRename(true); });
     m_edit->show();
