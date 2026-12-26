@@ -27,7 +27,7 @@ public:
     {
         toggle(tr("Automatically hide the taskbar"), QStringLiteral("taskbar/autoHide"), false, 5);
         toggle(tr("Use small taskbar buttons"), QStringLiteral("taskbar/smallButtons"), false, 10);
-        choice(tr("Taskbar location on screen"), 340, QStringLiteral("taskbar/position"), QStringLiteral("bottom"),
+        choice(tr("Taskbar location on screen"), 280, QStringLiteral("taskbar/position"), QStringLiteral("bottom"),
                {{QStringLiteral("left"), tr("Left")}, {QStringLiteral("top"), tr("Top")}, {QStringLiteral("right"), tr("Right")}, {QStringLiteral("bottom"), tr("Bottom")}});
         heading(tr("Notification area"), 31);
         link(tr("Select which icons appear on the taskbar"), QStringLiteral("taskbar-icons"), 20);

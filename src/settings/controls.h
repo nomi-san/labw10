@@ -178,7 +178,7 @@ class Slider : public QSlider
     Q_OBJECT
 public:
     explicit Slider(const QString &title, QWidget *parent = nullptr);
-    QSize sizeHint() const override { return {415, 51}; }
+    QSize sizeHint() const override { return {280, 51}; } // as wide as a list
 
 protected:
     void paintEvent(QPaintEvent *) override;
