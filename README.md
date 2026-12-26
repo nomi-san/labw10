@@ -18,6 +18,7 @@ popups, the window frames, and a matching style for Qt 6 and GTK programs. It ru
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.
+- **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
 - **Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
@@ -76,6 +77,8 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
   `/opt/labw10`. No package is replaced.
 - The computer starts to the login screen of labw10, unless it already has one. The service greetd runs it. If it does not
   work on your computer, a login with text takes its place.
+- Programs that are registered to start at sign-in start here too. [Task Manager](#task-manager) can turn them off.
+- A small service for Task Manager is added. It runs as root, but only while Task Manager is open.
 - On Debian, NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that
   fails, the old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
 
@@ -89,6 +92,33 @@ The fonts Selawik and Segoe UI are there for all desktops, so some websites may 
 
 labw10 uses internal parts of Qt, and Arch gets a new version of Qt every few months. pacman then tells you to build labw10
 again: `./install.sh --only shell`
+
+## Task Manager
+
+Ctrl+Shift+Esc opens it, or a right-click on the taskbar. It starts as a small list of the open programs. **More details**
+shows all of it:
+
+| Tab | What it is for |
+| --- | --- |
+| Processes | what every program uses of the processor, memory, disks, network and graphics card, and ending it |
+| Performance | graphs of the last minute, and details about the hardware. A double click makes a small window of one graph |
+| Startup | the programs that start when you sign in, how much each one slows that down, and turning them off |
+| Details | every single process, with its priority, the processors it may use, and ending it with all that it has started |
+| Services | the services of the system and your own: start, stop and restart |
+
+Ending a program of the system or changing one of its services needs your password.
+
+Some things are different from Windows, because Linux works differently:
+
+- Linux tells only root what other users' programs do with disks and the network. So a small service, `labw10-taskmgr`,
+  reads these numbers. It has no other function, it answers only the person who sits at the computer, and it ends together
+  with Task Manager. It counts bytes and does not look at what is sent.
+- Numbers of graphics cards come from the drivers that are part of Linux. They are tested with AMD, and Intel should work
+  the same way. Nvidia's own driver does not give them.
+- Turning a program off under Startup counts only for labw10. Another desktop still starts it.
+
+Win+R opens the Run window. It takes programs, folders, documents and web addresses, and can start a program with `sudo`
+rights.
 
 ## Settings
 
@@ -158,6 +188,8 @@ again.
 | Keys | Action |
 | --- | --- |
 | Win, Ctrl+Esc | start menu |
+| Ctrl+Shift+Esc | Task Manager |
+| Win+R | Run |
 | Win+S | search |
 | Win+A | notifications |
 | Win+E | file manager |
@@ -183,6 +215,7 @@ again.
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper |
 | `src/settings` | the Settings app |
+| `src/taskmgr` | Task Manager, the Run window, and the small service that reads numbers as root |
 | `src/spotlight` | fetches the picture of the day |
 | `src/lock` | the login and lock screen, a small program of its own |
 | `src/style` | the style, colors and icons of Qt 6 programs |
