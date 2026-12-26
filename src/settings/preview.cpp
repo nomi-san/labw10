@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "preview.h"
+#include "ui.h"
+
+#include <QPainter>
+#include <QScreen>
+
+static constexpr int longSide = 328, bar = 12;
+
+DesktopPreview::DesktopPreview(bool withWindow) : m_withWindow(withWindow) { setAccessibleName(tr("Desktop preview")); }
+
+QSize DesktopPreview::sizeHint() const { return screen()->size().scaled(longSide, longSide, Qt::KeepAspectRatio) + QSize(0, screen()->size().width() * 9 == screen()->size().height() * 16); }
+
+void DesktopPreview::show(const Backdrop::Scene &scene)
+{
+    m_scene = scene;
+    m_picture = {};
+    update();
+}
+
+void DesktopPreview::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const qreal dpr = devicePixelRatioF();
+    const QSize want = (QSizeF(size()) * dpr).toSize();
+    if (m_picture.size() != want) {
+        const QSize desk = (QSizeF(screen()->size()) * screen()->devicePixelRatio()).toSize();
+        Backdrop::Scene s = m_scene;
+        if (s.fit == Backdrop::Span) // one screen shows no more than a filled one
+            s.fit = Backdrop::Fill;
+        m_picture = QPixmap::fromImage(Backdrop::paint(s, desk, QRect({}, desk), double(want.width()) / desk.width()).scaled(want));
+        m_picture.setDevicePixelRatio(dpr);
+    }
+    p.drawPixmap(0, 0, m_picture);
+
+    // The taskbar and the start menu, drawn as in Windows
+    const QColor accent = Ui::accent(), dark(Qt::black), text(0xcc, 0xcc, 0xcc);
+    const int floor = height() - bar, top = floor - 120;
+    p.fillRect(0, floor, width(), bar, dark);
+    p.setClipRect(0, top, 157, 120);
+    p.fillRect(0, top, 157, 120, dark);
+    p.fillRect(6, top + 28, 30, 2, text);
+    for (int i = 0; i < 8; ++i) {
+        p.fillRect(6, top + 33 + 11 * i, 10, 10, accent);
+        p.fillRect(18, top + 37 + 11 * i, i == 6 ? 10 : 17, 2, text);
+    }
+    p.fillRect(76, top + 28, 30, 2, text);
+    const QRect big(76, top + 34, 49, 50);
+    for (const QRect &r : {big, QRect(126, top + 34, 24, 25), QRect(126, top + 60, 24, 24), QRect(76, top + 85, 12, 12), QRect(89, top + 85, 11, 12), QRect(76, top + 98, 12, 12), QRect(89, top + 98, 11, 12),
+                           QRect(101, top + 85, 49, 25), QRect(76, top + 111, 49, 25), QRect(126, top + 111, 24, 25)})
+        p.fillRect(r, accent);
+    p.setPen(Qt::white);
+    p.setFont(Ui::font(Ui::body));
+    p.drawText(big.adjusted(0, -1, 0, 0), Qt::AlignCenter, QStringLiteral("Aa"));
+    p.setClipping(false);
+
+    if (!m_withWindow)
+        return;
+    const QRect w(QPoint(qRound((width() - 115) / 2.0 + 80), qRound((floor - 105) / 2.0)), QSize(115, 105));
+    p.fillRect(w, accent);
+    p.fillRect(w.adjusted(1, 1, -1, -1), Ui::theme().window);
+    p.fillRect(w.x() + 9, w.y() + 7, 25, 2, Ui::ink(100));
+    p.setPen(Ui::ink(100));
+    p.setFont(Ui::font(Ui::small));
+    Ui::line(p, w.topLeft() + QPointF(9, 19), tr("Sample Text"));
+}

@@ -1,24 +1,37 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/backdrop.h"
+
 #include <QPixmap>
+#include <QPointer>
+#include <QScreen>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QWidget>
 
-// The wallpaper of one screen. Clicks go through it to labwc, which shows the desktop menu.
+// The desktop background of one screen. Clicks go through it to labwc, which shows the desktop menu.
 class Wallpaper : public QWidget
 {
     Q_OBJECT
 public:
     explicit Wallpaper(QScreen *screen);
-    void reload();
+    void screensMoved(); // one picture across all screens has to be painted again then
 
 protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    QString m_file;
-    QPixmap m_picture; // in the size of the screen, only kept for a moment
+    void change(); // fades to what is shown from now on
+    struct Shot { Backdrop::Scene scene; QSize desk; QRect part; }; // what to paint and how large
+    Shot shot(const Backdrop::Scene &scene) const;
+
+    QPointer<QScreen> m_screen; // Qt can take it for the one next to it while they are moving
+    Backdrop::Scene m_scene;
+    QPixmap m_now, m_next; // in the size of the screen, only kept for a moment
     QTimer m_forget;
+    QVariantAnimation m_fade;
+    double m_part = 0; // how far the fade is
+    int m_job = 0;
 };
 
 // The "Activate Windows" joke. Shown on top of everything and ignores the mouse.

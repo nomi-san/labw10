@@ -25,6 +25,7 @@ const PageInfo *pageInfo(const QString &id);
 Page *newActivationPage();
 Page *newAdvancedDisplayPage();
 Page *newDisplayPage();
+Page *newBackgroundPage();
 Page *newFontsPage();
 #ifdef LABW10_TESTS
 Page *newTestPage();

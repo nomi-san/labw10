@@ -114,6 +114,9 @@ if ($SegoeUI) {
 
 $wall = "$env:windir\Web\4K\Wallpaper\Windows\img0_3840x2160.jpg", "$env:windir\Web\Wallpaper\Windows\img0.jpg" | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($wall) { Copy-Item $wall "$Out\wallpaper.jpg" -Force; "wallpaper            $(Split-Path $wall -Leaf)" }
+# The other pictures that Windows brings along, for the Background page
+$more = Get-ChildItem "$env:windir\Web\Wallpaper\Theme*" -Recurse -Filter img*.jpg -ErrorAction SilentlyContinue
+if ($more) { New-Item -ItemType Directory -Force "$Out\wallpapers" | Out-Null; $more | Copy-Item -Destination "$Out\wallpapers" -Force; "more wallpapers      $(@($more).Count)" }
 $lock = "$env:windir\Web\Screen\img100.jpg" # Windows' own one. For another picture, set lock/wallpaper in the settings of labw10.
 if (Test-Path $lock) { Copy-Item $lock "$Out\lockscreen.jpg" -Force; "lock screen          $(Split-Path $lock -Leaf)" }
 # The picture that Windows Search shows in the search box today, if it has one cached

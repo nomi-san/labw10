@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The small desktop at the top of the Background and Colors pages
+#pragma once
+#include "common/backdrop.h"
+
+#include <QPixmap>
+#include <QWidget>
+
+class DesktopPreview : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit DesktopPreview(bool withWindow);
+    QSize sizeHint() const override;
+    void show(const Backdrop::Scene &scene);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    const bool m_withWindow;
+    Backdrop::Scene m_scene;
+    QPixmap m_picture;
+};

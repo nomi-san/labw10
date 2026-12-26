@@ -24,6 +24,8 @@ const QList<PageInfo> &pages()
           tr("Multiple displays|second screen monitor extend duplicate projector"), tr("Rearrange your displays|second screen monitor arrange order")}, newDisplayPage},
         {QStringLiteral("display-advanced"), {}, QStringLiteral("display"), tr("Advanced display settings"),
          {tr("Refresh rate|hertz hz monitor")}, newAdvancedDisplayPage},
+        {QStringLiteral("background"), QStringLiteral("personalization"), QStringLiteral("background"), tr("Background"),
+         {tr("Background|wallpaper desktop picture photo slideshow solid color"), tr("Choose a fit|fill stretch tile center span wallpaper"), tr("Shuffle|slideshow random")}, newBackgroundPage},
         {QStringLiteral("fonts"), QStringLiteral("personalization"), QStringLiteral("fonts"), tr("Fonts"),
          {tr("Fonts|typeface text letters selawik segoe")}, newFontsPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),

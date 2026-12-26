@@ -11,6 +11,8 @@
 
 namespace Labw10 {
 
+QString expanded(const QString &path) { return path.startsWith(u"~/") ? QDir::homePath() + path.sliced(1) : path; }
+
 QString dataPath(const QString &name)
 {
     static const QString root = qEnvironmentVariable("LABW10_DATA", QStringLiteral(LABW10_DATA_DIR));

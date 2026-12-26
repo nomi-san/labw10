@@ -44,8 +44,7 @@ void shareWithLogin()
         to.setValue(QStringLiteral("screens/") + screen, from.value(screen));
     from.endGroup();
     QString picture = from.value(QStringLiteral("lock/wallpaper")).toString();
-    if (picture.startsWith(u"~/"))
-        picture.replace(0, 1, QDir::homePath());
+    picture = Labw10::expanded(picture);
     if (copyPicture(picture, folder + QStringLiteral("/picture")))
         to.setValue(QStringLiteral("lock/wallpaper"), QString(folder + QStringLiteral("/picture")));
     to.sync();

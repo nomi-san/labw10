@@ -52,7 +52,7 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "labw10-shell is already running\n");
         return 0;
     }
-    bus.registerObject(QStringLiteral("/Shell"), Shell::instance(), QDBusConnection::ExportScriptableSlots);
+    bus.registerObject(QStringLiteral("/Shell"), Shell::instance(), QDBusConnection::ExportScriptableContents);
     Shell::instance()->start();
     return app.exec();
 }

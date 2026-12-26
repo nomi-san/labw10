@@ -195,6 +195,27 @@ void Link::paintEvent(QPaintEvent *)
 
 // -------------------------------------------------------------------------------------------------
 
+SymbolEntry::SymbolEntry(const QString &symbol, const QString &text, bool button, QWidget *parent) : QPushButton(text, parent), m_symbol(symbol), m_button(button)
+{
+    prepare(this);
+    setFocusPolicy(button ? Qt::StrongFocus : Qt::NoFocus);
+    setAttribute(Qt::WA_TransparentForMouseEvents, !button);
+}
+
+void SymbolEntry::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    if (m_button && underMouse())
+        p.fillRect(rect(), ink(isDown() ? 20 : 10));
+    p.fillRect(0, 0, 40, 40, m_button ? ink(20) : Ui::accent());
+    p.drawPixmap(12, 12, Labw10::symbol(m_symbol, 16, m_button ? ink(100) : QColor(Qt::white), devicePixelRatioF()));
+    p.setPen(ink(100));
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF(50, m_button ? 1 : 10), fontMetrics().elidedText(text(), Qt::ElideMiddle, width() - 60));
+}
+
+// -------------------------------------------------------------------------------------------------
+
 namespace {
 // The open list. The entry in use lies over the box, as in Windows.
 class DropList : public QWidget
@@ -505,6 +526,11 @@ bool FocusRing::eventFilter(QObject *o, QEvent *e)
     const bool keys = e->type() == QEvent::KeyPress ? true : e->type() == QEvent::MouseButtonPress ? false : m_keys;
     if (std::exchange(m_keys, keys) != keys)
         follow();
+    if (e->type() == QEvent::KeyPress && !static_cast<QKeyEvent *>(e)->isAutoRepeat() && (static_cast<QKeyEvent *>(e)->key() == Qt::Key_Return || static_cast<QKeyEvent *>(e)->key() == Qt::Key_Enter))
+        if (auto *b = qobject_cast<QPushButton *>(o)) { // like the space bar
+            b->click();
+            return true;
+        }
     if (m_target && (o == m_target || o == m_target->parentWidget()) && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Hide))
         follow();
     return false;

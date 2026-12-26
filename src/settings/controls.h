@@ -100,6 +100,22 @@ protected:
     void paintEvent(QPaintEvent *) override;
 };
 
+// A symbol in a square with a text next to it: a button, or with an accent coloured square only information
+class SymbolEntry : public QPushButton
+{
+    Q_OBJECT
+public:
+    SymbolEntry(const QString &symbol, const QString &text, bool button, QWidget *parent = nullptr);
+    QSize sizeHint() const override { return {448, 40}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    QString m_symbol;
+    bool m_button;
+};
+
 // A drop-down list below its title
 class Combo : public QWidget
 {

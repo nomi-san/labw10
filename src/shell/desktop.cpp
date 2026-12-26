@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "desktop.h"
+#include "background.h"
 #include "common/data.h"
 #include "look.h"
 
-#include <QDir>
+#include <QCoreApplication>
 #include <QPainter>
-#include <QScreen>
 #include <QSettings>
+#include <QThreadPool>
 #include <QWindow>
 
 using W = LayerShellQt::Window;
 
-Wallpaper::Wallpaper(QScreen *screen)
+Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setWindowFlag(Qt::WindowTransparentForInput);
@@ -21,43 +22,80 @@ Wallpaper::Wallpaper(QScreen *screen)
                            W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), -1);
     Q_UNUSED(ls)
     windowHandle()->setScreen(screen);
-    // The window itself still holds the painted wallpaper, and it is rarely painted again.
+    // The window itself still holds what was painted, and it is rarely painted again.
     m_forget.setSingleShot(true);
     m_forget.setInterval(5000);
-    connect(&m_forget, &QTimer::timeout, this, [this] { m_picture = {}; });
-    reload();
+    connect(&m_forget, &QTimer::timeout, this, [this] { m_now = {}; });
+    m_fade.setDuration(600);
+    m_fade.setStartValue(0.0);
+    m_fade.setEndValue(1.0);
+    connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        if (v.toDouble() - m_part >= 0.08) { // a dozen steps
+            m_part = v.toDouble();
+            update();
+        }
+    });
+    connect(&m_fade, &QVariantAnimation::finished, this, [this] {
+        m_now = std::exchange(m_next, {});
+        update();
+    });
+    m_scene = Background::instance()->scene();
+    connect(Background::instance(), &Background::changed, this, &Wallpaper::change);
 }
 
-void Wallpaper::reload()
+Wallpaper::Shot Wallpaper::shot(const Backdrop::Scene &scene) const
 {
-    QString file = Labw10::settings().value(QStringLiteral("wallpaper")).toString();
-    if (file.startsWith(u"~/"))
-        file.replace(0, 1, QDir::homePath());
-    m_file = file.isEmpty() ? Labw10::dataPath(QStringLiteral("wallpaper.jpg")) : file;
-    m_picture = {};
-    update();
+    const qreal dpr = devicePixelRatioF();
+    const QSize own = (QSizeF(size()) * dpr).toSize();
+    if (scene.fit != Backdrop::Span || !m_screen)
+        return {scene, own, QRect({}, own)};
+    const QRect all = m_screen->virtualGeometry();
+    return {scene, (QSizeF(all.size()) * dpr).toSize(), QRect((QPointF(m_screen->geometry().topLeft() - all.topLeft()) * dpr).toPoint(), own)};
+}
+
+void Wallpaper::change()
+{
+    const Shot before = shot(m_scene), after = shot(Background::instance()->scene());
+    m_scene = after.scene;
+    m_fade.stop();
+    m_next = {};
+    // Reading a large photo takes a moment, in which the taskbar must not stand still.
+    QThreadPool::globalInstance()->start([before, after, job = ++m_job, self = QPointer(this)] {
+        const QImage a = Backdrop::paint(before.scene, before.desk, before.part), b = Backdrop::paint(after.scene, after.desk, after.part);
+        QMetaObject::invokeMethod(qApp, [a, b, job, self] {
+            if (!self || self->m_job != job)
+                return;
+            self->m_now = QPixmap::fromImage(a);
+            self->m_next = QPixmap::fromImage(b);
+            self->m_part = 0;
+            self->m_forget.stop();
+            self->m_fade.start();
+        });
+    });
+}
+
+void Wallpaper::screensMoved()
+{
+    if (m_scene.fit == Backdrop::Span) {
+        m_now = {};
+        update();
+    }
 }
 
 void Wallpaper::paintEvent(QPaintEvent *)
 {
-    const QSize want = size() * devicePixelRatioF();
-    if (!m_file.isEmpty() && m_picture.size() != want) {
-        // Fill the screen and cut off what does not fit. The original is not kept, because a 4K picture takes 32 MB.
-        QImage i(m_file);
-        if (i.isNull()) {
-            m_file.clear(); // missing or broken: no further attempts until the settings change
-        } else {
-            i = i.scaled(want, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-            m_picture = QPixmap::fromImage(i.copy(QRect(QPoint((i.width() - want.width()) / 2, (i.height() - want.height()) / 2), want)));
-            m_picture.setDevicePixelRatio(devicePixelRatioF());
-        }
-    }
+    const Shot s = shot(m_scene);
+    if (m_next.isNull() && m_now.size() != s.part.size())
+        m_now = QPixmap::fromImage(Backdrop::paint(s.scene, s.desk, s.part));
     QPainter p(this);
-    if (m_picture.isNull())
-        p.fillRect(rect(), QColor(0x00, 0x4e, 0x8c)); // plain Windows blue
-    else
-        p.drawPixmap(0, 0, m_picture);
-    m_forget.start();
+    p.scale(1 / devicePixelRatioF(), 1 / devicePixelRatioF());
+    p.drawPixmap(0, 0, m_now);
+    if (!m_next.isNull()) {
+        p.setOpacity(m_part);
+        p.drawPixmap(0, 0, m_next);
+    } else {
+        m_forget.start();
+    }
 }
 
 Watermark::Watermark(QScreen *screen)

@@ -95,7 +95,7 @@ step_assets() {
 	fc-cache -f >/dev/null
 	[ -z "$FONT" ] || choose_font "$FONT"
 
-	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
+	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
@@ -104,6 +104,7 @@ step_assets() {
 		for f in wallpaper.jpg lockscreen.jpg search-highlight.svg; do
 			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"
 		done
+		[ ! -d "$ASSETS/wallpapers" ] || sudo cp -r "$ASSETS/wallpapers" "$s/labw10/"
 	else
 		echo "No Windows files in $ASSETS: using open icons and a plain look instead."
 		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"

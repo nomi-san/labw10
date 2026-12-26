@@ -40,8 +40,7 @@ static QDBusMessage ask(const QString &method)
 static QImage loadPicture()
 {
     QString file = Labw10::settings().value(QStringLiteral("lock/wallpaper")).toString();
-    if (file.startsWith(u"~/"))
-        file.replace(0, 1, QDir::homePath());
+    file = Labw10::expanded(file);
     return readPicture(file.isEmpty() ? Labw10::dataPath(QStringLiteral("lockscreen.jpg")) : file);
 }
 

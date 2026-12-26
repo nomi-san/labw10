@@ -41,8 +41,10 @@ public:
 public Q_SLOTS:
     // Called over D-Bus. Returns false for an unknown command.
     Q_SCRIPTABLE bool Run(const QString &command);
+    Q_SCRIPTABLE QString Picture(); // the desktop picture that is shown now
 
 Q_SIGNALS:
+    Q_SCRIPTABLE void pictureChanged(const QString &file);
     void settingsChanged();
     void openStateChanged();
     void searchTextChanged(); // or its caret or selection

@@ -2,9 +2,11 @@
 #include "shell.h"
 #include "audio.h"
 #include "common/backlight.h"
+#include "background.h"
 #include "battery.h"
 #include "bluetooth.h"
 #include "calendar.h"
+#include "daily.h"
 #include "common/data.h"
 #include "common/screens.h"
 #include "desktop.h"
@@ -63,11 +65,13 @@ void Shell::start()
     connect(Notifications::instance(), &Notifications::arrived, this, [this] { if (!isOpen(NotificationList)) setUnread(m_unread + 1); });
     connect(Notifications::instance(), &Notifications::changed, this, [this] { setUnread(qMin(m_unread, int(Notifications::instance()->notes().size()))); });
 
+    connect(Background::instance(), &Background::changed, this, [this] { Q_EMIT pictureChanged(Picture()); });
     connect(this, &Shell::settingsChanged, this, [this] {
         for (const Desk &d : std::as_const(m_desks)) {
-            d.wallpaper->reload();
             d.watermark->reload();
         }
+        Background::instance()->refresh();
+        Daily::instance()->refresh();
         pickMain();
         applyFont();
         Labw10::setUpScreens();
@@ -79,6 +83,14 @@ void Shell::start()
         {"font", QStringLiteral("Selawik")}, // or any installed font
         {"wallpaper", QString()}, // empty: the one that was installed
         {"watermark", QStringLiteral("off")}, // off, windows, linux
+        {"background/kind", QStringLiteral("picture")}, // picture, color, slideshow, spotlight
+        {"background/fit", QStringLiteral("fill")}, // fill, fit, stretch, tile, center, span
+        {"background/color", QStringLiteral("#004e8c")}, // also around pictures that do not fill the screen
+        {"background/folder", QStringLiteral("~/Pictures")}, // of the slideshow
+        {"background/minutes", 30},
+        {"background/shuffle", false},
+        {"background/onBattery", false},
+        {"spotlight/source", QStringLiteral("bing")}, // bing, wikimedia: a new picture every day, if one of the kinds is spotlight
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
@@ -111,7 +123,10 @@ void Shell::start()
         Q_EMIT settingsChanged();
         shareWithLogin();
     });
-    QTimer::singleShot(3000, this, shareWithLogin); // not while the desktop is still starting
+    QTimer::singleShot(3000, this, [] { // not while the desktop is still starting
+        shareWithLogin();
+        Daily::instance()->refresh();
+    });
 }
 
 // Programs take over a new font when they are started again. The shell and the window titles follow at once.
@@ -147,6 +162,8 @@ void Shell::updateScreens()
             m_desks.insert(s, {nullptr, new Wallpaper(s), new Watermark(s)});
             m_desks[s].wallpaper->show();
         }
+    for (const Desk &d : std::as_const(m_desks))
+        d.wallpaper->screensMoved();
     pickMain();
 }
 
@@ -263,6 +280,8 @@ void Shell::editSettings()
     Labw10::settings().sync();
     QProcess::startDetached(QStringLiteral("xdg-open"), {Labw10::settings().fileName()});
 }
+
+QString Shell::Picture() { return Background::instance()->scene().file; }
 
 bool Shell::Run(const QString &c)
 {

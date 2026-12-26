@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// What the desktop shows, and how a picture is placed on a screen. The preview in the Settings app uses the same code.
+#pragma once
+#include <QColor>
+#include <QImage>
+
+namespace Backdrop {
+
+enum Fit { Fill, Contain, Stretch, Tile, Center, Span };
+
+struct Scene {
+    QString file; // empty: only the colour
+    Fit fit = Fill;
+    QColor color;
+    bool operator==(const Scene &) const = default;
+};
+
+Fit fitNamed(const QString &name); // fill, fit, stretch, tile, center or span, as in the settings file
+QString nameOf(Fit fit);
+QString kind();                    // picture, color, slideshow or spotlight
+Scene scene();                     // from the settings file. A slideshow brings its own picture.
+QString ownPicture();              // the one that was installed, or nothing
+bool isPicture(const QString &file);
+QStringList patterns();            // *.jpg and so on
+
+// desk: the size of the screen, or of all screens together for Span. part: what this screen shows of it. Both in pixels.
+// zoom: smaller than 1 for a preview
+QImage paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom = 1);
+
+} // namespace Backdrop

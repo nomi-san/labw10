@@ -9,8 +9,10 @@ add_executable(labw10-shell
 	../common/battery.cpp ../common/battery.h
 	apps.cpp apps.h
 	audio.cpp audio.h
+	background.cpp background.h
 	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
+	daily.cpp daily.h
 	desktop.cpp desktop.h
 	flyout.cpp flyout.h
 	loginshare.cpp loginshare.h

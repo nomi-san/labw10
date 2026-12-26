@@ -41,9 +41,9 @@
     <bottomEdge>no</bottomEdge>
     <overlay><enabled>yes</enabled><delay inner="250" outer="150"/></overlay>
   </snapping>
-  <!-- The Settings app draws its own title bar, so it only gets the frame and the shadow. -->
+  <!-- The Settings app draws its own title bar, so its main window only gets the frame and the shadow. -->
   <windowRules>
-    <windowRule identifier="labw10-settings"><action name="SetDecorations" decorations="border" forceSSD="yes"/></windowRule>
+    <windowRule identifier="labw10-settings" title="Settings"><action name="SetDecorations" decorations="border" forceSSD="yes"/></windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>

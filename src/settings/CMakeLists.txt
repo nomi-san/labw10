@@ -4,11 +4,14 @@ find_package(LayerShellQt REQUIRED)
 add_executable(labw10-settings
 	main.cpp
 	../common/backlight.cpp ../common/backlight.h
+	../common/battery.cpp ../common/battery.h
+	background.cpp
 	controls.cpp controls.h
 	dialog.cpp dialog.h
 	display.cpp
 	page.cpp page.h
 	pages.cpp pages.h
+	preview.cpp preview.h
 	activation.cpp
 	arrange.cpp arrange.h
 	arrangement.cpp arrangement.h
@@ -16,6 +19,7 @@ add_executable(labw10-settings
 	search.cpp search.h
 	startpage.cpp startpage.h
 	store.cpp store.h
+	tiles.cpp tiles.h
 	ui.cpp ui.h
 	window.cpp window.h)
 if(LABW10_TESTS)
