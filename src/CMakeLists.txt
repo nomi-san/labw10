@@ -9,7 +9,8 @@ include(GNUInstallDirs)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 
-add_library(common STATIC common/data.cpp common/data.h common/login.h common/screens.cpp common/screens.h)
+add_library(common STATIC common/data.cpp common/data.h common/login.h common/screens.cpp common/screens.h
+	common/scroll.cpp common/scroll.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)
@@ -33,12 +34,13 @@ function(use_protocols target)
 	target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND)
 endfunction()
 
+option(LABW10_TESTS "Build the test programs" OFF)
 add_subdirectory(style)
 add_subdirectory(shell)
+add_subdirectory(settings)
 add_subdirectory(lock)
 add_subdirectory(session)
 
-option(LABW10_TESTS "Build the test programs" OFF)
 if(LABW10_TESTS)
 	foreach(name gallery trayicon)
 		add_executable(${name} ../tests/${name}.cpp)

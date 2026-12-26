@@ -5,7 +5,7 @@
 #include "flyout.h"
 #include "look.h"
 #include "power.h"
-#include "scroll.h"
+#include "common/scroll.h"
 #include "shell.h"
 #include "tasklist.h"
 

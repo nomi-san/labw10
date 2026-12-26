@@ -88,6 +88,15 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("brightness-low"), QStringLiteral("brightness-low")}, {QStringLiteral("mouse"), QStringLiteral("input-mouse")},
         {QStringLiteral("keyboard"), QStringLiteral("input-keyboard")}, {QStringLiteral("phone"), QStringLiteral("smartphone")},
         {QStringLiteral("gamepad"), QStringLiteral("input-gaming")}, {QStringLiteral("computer"), QStringLiteral("computer-laptop")},
+        {QStringLiteral("add"), QStringLiteral("list-add")}, {QStringLiteral("arrow-left"), QStringLiteral("go-previous")},
+        {QStringLiteral("minimize"), QStringLiteral("window-minimize")}, {QStringLiteral("maximize"), QStringLiteral("window-maximize")},
+        {QStringLiteral("restore"), QStringLiteral("window-restore")}, {QStringLiteral("home"), QStringLiteral("go-home")},
+        {QStringLiteral("system"), QStringLiteral("computer-laptop")}, {QStringLiteral("personalization"), QStringLiteral("preferences-desktop-theme-global")},
+        {QStringLiteral("update"), QStringLiteral("view-refresh")}, {QStringLiteral("display"), QStringLiteral("video-display")},
+        {QStringLiteral("background"), QStringLiteral("view-preview")}, {QStringLiteral("colors"), QStringLiteral("color-management")},
+        {QStringLiteral("lockscreen"), QStringLiteral("system-lock-screen")}, {QStringLiteral("fonts"), QStringLiteral("font")},
+        {QStringLiteral("start"), QStringLiteral("view-grid")}, {QStringLiteral("taskbar"), QStringLiteral("dock-bottom")},
+        {QStringLiteral("activation"), QStringLiteral("dialog-ok")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging

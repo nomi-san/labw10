@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The controls of modern Windows 10 apps. They build on Qt's own ones, so keyboard and screen readers work as usual.
+#pragma once
+#include <QCheckBox>
+#include <QLineEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSlider>
+#include <QStringList>
+#include <QVariantAnimation>
+#include <QWheelEvent>
+
+// Text that wraps
+class Text : public QWidget
+{
+    Q_OBJECT
+public:
+    enum Kind { Body, Grey, Heading, Small };
+    explicit Text(const QString &text, Kind kind = Body, QWidget *parent = nullptr);
+    void setText(const QString &text);
+    QString text() const { return m_text; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    QString m_text;
+    Kind m_kind;
+};
+
+// A switch below its title, with "On" or "Off" next to it
+class Toggle : public QCheckBox
+{
+    Q_OBJECT
+public:
+    explicit Toggle(const QString &title, QWidget *parent = nullptr);
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    bool hitButton(const QPoint &pos) const override;
+
+private:
+    int titleHeight(int width) const;
+    QVariantAnimation m_slide;
+};
+
+class Check : public QCheckBox
+{
+    Q_OBJECT
+public:
+    explicit Check(const QString &text, QWidget *parent = nullptr);
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+};
+
+class Radio : public QRadioButton
+{
+    Q_OBJECT
+public:
+    explicit Radio(const QString &text, QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+};
+
+class Button : public QPushButton
+{
+    Q_OBJECT
+public:
+    explicit Button(const QString &text, QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+};
+
+// Blue text that opens something
+class Link : public QPushButton
+{
+    Q_OBJECT
+public:
+    explicit Link(const QString &text, QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+};
+
+// A drop-down list below its title
+class Combo : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit Combo(const QString &title, int width = 280, QWidget *parent = nullptr);
+    void setItems(const QStringList &items, int current);
+    void setCurrent(int index);
+    int current() const { return m_current; }
+    const QStringList &items() const { return m_items; }
+    QSize sizeHint() const override;
+    QRect box() const; // without the title
+
+Q_SIGNALS:
+    void chosen(int index); // by the user, and only if it is another entry
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
+    void changeEvent(QEvent *) override { update(); }
+
+private:
+    void drop();
+    void choose(int index);
+    QString m_title;
+    QStringList m_items;
+    int m_current = -1, m_width;
+    bool m_down = false;
+    QPointer<QWidget> m_list;
+};
+
+// A slider below its title
+class Slider : public QSlider
+{
+    Q_OBJECT
+public:
+    explicit Slider(const QString &title, QWidget *parent = nullptr);
+    QSize sizeHint() const override { return {415, 51}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *e) override { e->ignore(); } // the page scrolls instead
+
+private:
+    void follow(int x);
+    QString m_title;
+};
+
+// A text box, optionally with a symbol at the right end
+class Field : public QLineEdit
+{
+    Q_OBJECT
+public:
+    explicit Field(const QString &hint, const QString &symbol = {}, QWidget *parent = nullptr);
+    QSize sizeHint() const override { return {288, 32}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    QString m_hint, m_symbol;
+};
+
+// The frame around the control with the focus. It shows only while the keyboard is in use, as in Windows.
+class FocusRing : public QWidget
+{
+    Q_OBJECT
+public:
+    static void install();
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    bool eventFilter(QObject *o, QEvent *e) override;
+
+private:
+    FocusRing();
+    void follow();
+    bool m_keys = false;
+    QPointer<QWidget> m_target;
+};

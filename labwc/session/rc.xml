@@ -41,6 +41,10 @@
     <bottomEdge>no</bottomEdge>
     <overlay><enabled>yes</enabled><delay inner="250" outer="150"/></overlay>
   </snapping>
+  <!-- The Settings app draws its own title bar, so it only gets the frame and the shadow. -->
+  <windowRules>
+    <windowRule identifier="labw10-settings"><action name="SetDecorations" decorations="border" forceSSD="yes"/></windowRule>
+  </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>
   <keyboard>
@@ -56,6 +60,7 @@
     <keybind key="W-l"><action name="Execute" command="labw10-shell lock"/></keybind>
     <keybind key="W-d"><action name="Unfocus"/><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-e"><action name="Execute" command="pcmanfm-qt"/></keybind>
+    <keybind key="W-i"><action name="Execute" command="labw10-settings"/></keybind>
     <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
     <keybind key="W-Down"><action name="Iconify"/></keybind>
     <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>

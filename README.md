@@ -73,8 +73,8 @@ It takes a few minutes. Run it as your normal user; it asks for your password wh
 
 ## Settings
 
-There is no settings window yet. Everything is in `~/.config/labw10/labw10.conf`, and changes apply when you save the
-file. Some options are also in the taskbar's right-click menu.
+Win+I opens the Settings app. It does not have everything yet. All settings are in `~/.config/labw10/labw10.conf`, and
+changes apply when you save the file.
 
 | Section | Setting | Example |
 | --- | --- | --- |
@@ -125,6 +125,7 @@ again.
 | Win+S | search |
 | Win+A | notifications |
 | Win+E | file manager |
+| Win+I | Settings |
 | Win+D | show the desktop |
 | Win+L | lock |
 | Win+Left, Win+Right | snap the window to that half |
@@ -144,6 +145,7 @@ again.
 | Folder | Contents |
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper |
+| `src/settings` | the Settings app |
 | `src/lock` | the login and lock screen, a small program of its own |
 | `src/style` | the style for Qt 6 programs |
 | `src/session` | a small helper that keeps the desktop from freezing inside VMware |

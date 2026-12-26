@@ -19,7 +19,6 @@ add_executable(labw10-shell
 	notifications.cpp notifications.h
 	power.cpp power.h
 	preview.cpp preview.h
-	scroll.cpp scroll.h
 	search.cpp search.h
 	shell.cpp shell.h
 	start.cpp start.h

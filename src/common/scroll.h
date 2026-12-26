@@ -2,12 +2,12 @@
 #pragma once
 #include <QScrollArea>
 
-// A scroll area with the thin overlay bar of the Windows 10 start menu.
+// A scroll area with the thin overlay bar of Windows 10. It is 3 px wide in the start menu and 2 px in apps.
 class ThinScroll : public QScrollArea
 {
     Q_OBJECT
 public:
-    explicit ThinScroll(QWidget *content, QWidget *parent = nullptr);
+    explicit ThinScroll(QWidget *content, QWidget *parent = nullptr, int barWidth = 3);
 
 protected:
     void enterEvent(QEnterEvent *) override;
@@ -18,5 +18,5 @@ protected:
 private:
     void moveBar();
     QWidget *m_bar;
-    int m_grab = -1;
+    int m_grab = -1, m_barWidth;
 };

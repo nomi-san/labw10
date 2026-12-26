@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// All pages of the app. Only settings that work are listed.
+#pragma once
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+class Page;
+
+struct Category {
+    QString id, symbol, title, about;
+};
+
+struct PageInfo {
+    QString id, category, symbol, title;
+    // For the search: titles of the entries, each with more words after a |
+    QStringList entries;
+    Page *(*create)();
+};
+
+const QList<Category> &categories();
+const QList<PageInfo> &pages();
+const PageInfo *pageInfo(const QString &id);
+
+Page *newActivationPage();
+Page *newFontsPage();
+#ifdef LABW10_TESTS
+Page *newTestPage();
+#endif

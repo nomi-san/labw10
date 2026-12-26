@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Settings of the labw10 desktop
+Exec=labw10-settings
+Icon=labw10-settings
+Categories=Settings;
+Keywords=options;preferences;fonts;watermark;activation;
+StartupNotify=false

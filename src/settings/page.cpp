@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "page.h"
+#include "common/scroll.h"
+#include "store.h"
+
+#include <QEvent>
+#include <QSignalBlocker>
+#include <algorithm>
+
+Page::Page(QWidget *parent) : QWidget(parent)
+{
+    QSizePolicy s(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    s.setHeightForWidth(true); // the scroll area asks for the height that fits its width
+    setSizePolicy(s);
+}
+
+void Page::insert(QWidget *w, int above, int widest)
+{
+    w->setParent(this);
+    m_entries.append({w, above, widest});
+}
+
+void Page::setEdge(int left)
+{
+    if (std::exchange(m_edge, left) == left)
+        return;
+    arrange(width(), true);
+    updateGeometry();
+}
+
+int Page::arrange(int width, bool apply) const
+{
+    const int room = width - 2 * m_edge;
+    int y = 8;
+    for (const Entry &e : m_entries) {
+        if (e.widget->isHidden() && e.widget->testAttribute(Qt::WA_WState_ExplicitShowHide))
+            continue;
+        const QSize hint = e.widget->sizeHint();
+        const bool wraps = e.widget->hasHeightForWidth();
+        const int w = wraps ? qMin(room, e.widest) : std::min({room, e.widest, hint.width()});
+        const int h = wraps ? e.widget->heightForWidth(w) : hint.height();
+        y += e.above;
+        if (apply)
+            e.widget->setGeometry(m_edge, y, w, h);
+        y += h;
+    }
+    return y + 32;
+}
+
+bool Page::event(QEvent *e)
+{
+    if (e->type() == QEvent::LayoutRequest) { // an entry changed its size, or was shown or hidden
+        arrange(width(), true);
+        updateGeometry();
+    }
+    return QWidget::event(e);
+}
+
+Toggle *Page::toggle(const QString &title, const QString &key, bool fallback, int above)
+{
+    auto *t = add(new Toggle(title), above);
+    t->setChecked(Store::isOn(key, fallback));
+    connect(t, &QCheckBox::toggled, t, [key](bool on) { Store::set(key, on); });
+    connect(Store::instance(), &Store::changed, t, [t, key, fallback] {
+        const QSignalBlocker quiet(t);
+        t->setChecked(Store::isOn(key, fallback));
+        t->update();
+    });
+    return t;
+}
+
+Link *Page::link(const QString &text, const QString &page, int above)
+{
+    auto *l = add(new Link(text), above);
+    connect(l, &QPushButton::clicked, this, [this, page] { Q_EMIT open(page); });
+    return l;
+}
+
+void Page::reveal(const QString &title)
+{
+    for (const Entry &e : m_entries) {
+        auto *b = qobject_cast<QAbstractButton *>(e.widget);
+        if (e.widget->isHidden() || (b ? b->text() : e.widget->accessibleName()) != title)
+            continue;
+        for (QWidget *p = parentWidget(); p; p = p->parentWidget())
+            if (auto *s = qobject_cast<QScrollArea *>(p)) {
+                s->ensureWidgetVisible(e.widget, 0, 60);
+                break;
+            }
+        e.widget->setFocus(Qt::OtherFocusReason);
+        return;
+    }
+}

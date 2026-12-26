@@ -110,7 +110,7 @@ step_assets() {
 		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme dmz-cursor-theme
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 	fi
-	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg
+	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 }
 

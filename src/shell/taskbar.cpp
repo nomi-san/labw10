@@ -481,6 +481,6 @@ void Taskbar::contextMenu(int x)
     m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
     m->addSeparator();
     m->addAction(Labw10::symbol(QStringLiteral("gear"), 16, Qt::white, devicePixelRatioF()), tr("Taskbar settings"), this,
-                 [] { Shell::instance()->openSettings(); });
+                 [] { Shell::instance()->editSettings(); });
     Look::popUpAbove(m, this, x);
 }

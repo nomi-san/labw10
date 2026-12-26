@@ -234,7 +234,12 @@ void Shell::setUnread(int n)
         Q_EMIT unreadChanged();
 }
 
-void Shell::openSettings()
+void Shell::openSettings(const QString &page)
+{
+    QProcess::startDetached(QStringLiteral("labw10-settings"), page.isEmpty() ? QStringList() : QStringList{page});
+}
+
+void Shell::editSettings()
 {
     Labw10::settings().sync();
     QProcess::startDetached(QStringLiteral("xdg-open"), {Labw10::settings().fileName()});
@@ -255,9 +260,13 @@ bool Shell::Run(const QString &c)
     else if (c == u"brightness-up") Backlight::instance()->setPercent(Backlight::instance()->percent() + 10);
     else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
-    else if (c == u"settings") openSettings();
+    else if (c == u"settings") editSettings();
     else if (c == u"lock") Power::lock();
-    else if (c == u"screenshot") {
+    else if (c.startsWith(u"activate ")) { // brings the windows of a program to the front
+        for (Toplevel *w : Toplevels::instance()->windows())
+            if (w->appId == c.section(u' ', 1))
+                w->activate();
+    } else if (c == u"screenshot") {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
         QDir().mkpath(dir);
         QProcess::startDetached(QStringLiteral("grim"), {dir + QDateTime::currentDateTime().toString(QStringLiteral("'/Screenshot 'yyyy-MM-dd HHmmss'.png'"))});

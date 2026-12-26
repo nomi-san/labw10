@@ -129,7 +129,7 @@ void Calendar::mousePressEvent(QMouseEvent *e)
         m_month = QDate(QDate::currentDate().year(), QDate::currentDate().month(), 1);
     else if (settingsLink.contains(p)) {
         Flyout::dismissAll();
-        Shell::instance()->openSettings();
+        Shell::instance()->editSettings();
     } else if (const QRect grid(gridLeft, gridTop, 7 * cellWidth, 6 * cellHeight); grid.contains(p))
         m_picked = firstCell().addDays((p.y() - gridTop) / cellHeight * 7 + (p.x() - gridLeft) / cellWidth);
     update();

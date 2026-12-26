@@ -28,7 +28,8 @@ public:
 
     // Opens the search panel with text that was typed in the start menu.
     void startTyping(const QString &text);
-    void openSettings();
+    void openSettings(const QString &page = {}); // the Settings app
+    void editSettings(); // the settings file, for what the app does not have yet
 
     QString searchText() const { return m_searchText; }
     void setSearchText(const QString &text); // called by the search panel

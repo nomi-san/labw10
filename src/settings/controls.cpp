@@ -1,0 +1,542 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "controls.h"
+#include "ui.h"
+
+#include <QApplication>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QtMath>
+
+using Ui::ink;
+
+static constexpr int lineHeight = 19; // of 14 px text
+
+// How high wrapped text gets
+static int wrapped(const QString &text, int px, int width)
+{
+    return Ui::paragraph(nullptr, px, QRect(0, 0, qMax(20, width), 0), text);
+}
+
+static void wrap(QPainter &p, const QRect &r, const QString &text, int px, const QColor &color)
+{
+    p.setPen(color);
+    Ui::paragraph(&p, px, r, text);
+}
+
+static void prepare(QWidget *w)
+{
+    w->setAttribute(Qt::WA_Hover);
+    w->setAttribute(Qt::WA_NoSystemBackground);
+}
+
+// -------------------------------------------------------------------------------------------------
+
+Text::Text(const QString &text, Kind kind, QWidget *parent) : QWidget(parent), m_text(text), m_kind(kind) { setAccessibleName(text); }
+
+void Text::setText(const QString &text)
+{
+    if (std::exchange(m_text, text) == text)
+        return;
+    setAccessibleName(text);
+    updateGeometry();
+    update();
+}
+
+static int pixels(Text::Kind k) { return k == Text::Heading ? 20 : k == Text::Small ? Ui::small : Ui::body; }
+int Text::heightForWidth(int width) const { return wrapped(m_text, pixels(m_kind), width); }
+QSize Text::sizeHint() const { return {Ui::widthOf(Ui::font(pixels(m_kind)), m_text), heightForWidth(9999)}; }
+
+void Text::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    if (m_kind == Heading) {
+        p.setPen(ink(100));
+        Ui::headline(p, Ui::font(20), QPointF(), m_text);
+    } else {
+        wrap(p, rect(), m_text, pixels(m_kind), !isEnabled() ? ink(40) : m_kind == Body ? ink(100) : ink(60));
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+
+static constexpr int widest = 442; // of the title of a switch
+
+Toggle::Toggle(const QString &title, QWidget *parent) : QCheckBox(title, parent)
+{
+    prepare(this);
+    m_slide.setDuration(110);
+    connect(&m_slide, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(this, &QCheckBox::toggled, this, [this](bool on) {
+        m_slide.stop();
+        if (!isVisible())
+            return;
+        m_slide.setStartValue(on ? 0.0 : 1.0);
+        m_slide.setEndValue(on ? 1.0 : 0.0);
+        m_slide.start();
+    });
+}
+
+int Toggle::titleHeight(int width) const { return text().isEmpty() ? -10 : wrapped(text(), Ui::body, qMin(width, widest)); }
+int Toggle::heightForWidth(int width) const { return titleHeight(width) + 36; }
+QSize Toggle::sizeHint() const { return {qMax(148, Ui::widthOf(Ui::font(Ui::body), text())), heightForWidth(9999)}; }
+bool Toggle::hitButton(const QPoint &pos) const { return QRect(0, titleHeight(width()) + 4, 96, 32).contains(pos); }
+
+void Toggle::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const int top = titleHeight(width()) + 10;
+    const bool on = isChecked(), hot = underMouse() && hitButton(mapFromGlobal(QCursor::pos()));
+    const QColor words = ink(isEnabled() ? 100 : 40);
+    if (!text().isEmpty())
+        wrap(p, QRect(0, 0, qMin(width(), widest), top), text(), Ui::body, words);
+    p.setPen(words);
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF(56, top + 1), on ? tr("On") : tr("Off"));
+
+    const qreal at = m_slide.state() == QAbstractAnimation::Running ? m_slide.currentValue().toReal() : on;
+    p.setRenderHint(QPainter::Antialiasing);
+    QColor knob;
+    if (isDown()) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink(60));
+        p.drawRoundedRect(QRectF(0, top, 44, 20), 10, 10);
+        knob = Ui::theme().window;
+    } else if (on) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(!isEnabled() ? ink(20) : hot ? Ui::accent(1) : Ui::accent());
+        p.drawRoundedRect(QRectF(0, top, 44, 20), 10, 10);
+        knob = isEnabled() ? Ui::theme().window : ink(40);
+    } else {
+        p.setPen(QPen(ink(!isEnabled() ? 40 : hot ? 100 : 80), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(1, top + 1, 42, 18), 9, 9);
+        knob = ink(!isEnabled() ? 40 : hot ? 100 : 80);
+    }
+    p.setPen(Qt::NoPen);
+    p.setBrush(knob);
+    p.drawEllipse(QRectF(5 + 24 * at, top + 5, 10, 10));
+}
+
+// -------------------------------------------------------------------------------------------------
+
+Check::Check(const QString &text, QWidget *parent) : QCheckBox(text, parent) { prepare(this); }
+int Check::heightForWidth(int width) const { return wrapped(text(), Ui::body, width - 28) + 13; }
+QSize Check::sizeHint() const { return {28 + Ui::widthOf(Ui::font(Ui::body), text()) + 1, lineHeight + 13}; }
+
+void Check::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const bool on = isChecked(), hot = underMouse();
+    if (isDown())
+        p.fillRect(0, 6, 20, 20, ink(60));
+    else if (on && isEnabled())
+        p.fillRect(0, 6, 20, 20, Ui::accent());
+    if (!isDown() && (!on || hot || !isEnabled())) {
+        p.setPen(QPen(ink(!isEnabled() ? 40 : hot ? 100 : 80), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p.drawRect(QRectF(1, 7, 18, 18));
+    }
+    if (on)
+        p.drawPixmap(0, 6, Labw10::symbol(QStringLiteral("check"), 20, isEnabled() ? QColor(Qt::white) : ink(40), devicePixelRatioF()));
+    wrap(p, QRect(28, 6, width() - 28, height()), text(), Ui::body, ink(isEnabled() ? 100 : 40));
+}
+
+Radio::Radio(const QString &text, QWidget *parent) : QRadioButton(text, parent) { prepare(this); }
+QSize Radio::sizeHint() const { return {qMax(120, 28 + Ui::widthOf(Ui::font(Ui::body), text()) + 1), 32}; }
+
+void Radio::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const bool hot = underMouse() && isEnabled();
+    p.setPen(ink(isEnabled() ? 100 : 40));
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF(28, 6), text());
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(!isEnabled() ? ink(40) : isDown() ? ink(60) : isChecked() ? Ui::accent() : ink(hot ? 100 : 80), 2));
+    p.drawEllipse(QRectF(1, 7, 18, 18));
+    if (isChecked()) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink(!isEnabled() ? 40 : isDown() ? 60 : hot ? 100 : 80));
+        p.drawEllipse(QRectF(5, 11, 10, 10));
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+
+Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent) { prepare(this); }
+QSize Button::sizeHint() const { return {qMax(90, Ui::widthOf(Ui::font(Ui::body), text()) + 28), 31}; }
+
+void Button::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.fillRect(rect(), ink(isDown() ? 40 : 20));
+    if (underMouse() && isEnabled() && !isDown()) {
+        p.setPen(QPen(ink(40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
+    }
+    p.setPen(ink(isEnabled() ? 100 : 40));
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF((width() - QFontMetricsF(p.font()).horizontalAdvance(text())) / 2, 6), text());
+}
+
+Link::Link(const QString &text, QWidget *parent) : QPushButton(text, parent) { prepare(this); }
+QSize Link::sizeHint() const { return {Ui::widthOf(Ui::font(Ui::body), text()), lineHeight}; }
+
+void Link::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setPen(!isEnabled() || isDown() ? ink(40) : underMouse() ? ink(60) : Ui::accent());
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF(), text());
+}
+
+// -------------------------------------------------------------------------------------------------
+
+namespace {
+// The open list. The entry in use lies over the box, as in Windows.
+class DropList : public QWidget
+{
+public:
+    static constexpr int row = 32, edge = 5, most = 15;
+
+    DropList(Combo *box, std::function<void(int)> done) : QWidget(box, Qt::Popup | Qt::FramelessWindowHint), m_box(box), m_done(std::move(done)), m_hot(box->current())
+    {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setMouseTracking(true);
+        const int shown = qMin(most, count());
+        m_first = qBound(0, m_hot - shown / 2, count() - shown);
+        const QRect r = box->box();
+        resize(r.width(), shown * row + 2 * edge);
+        move(box->mapToGlobal(r.topLeft() - QPoint(0, (qMax(0, m_hot) - m_first) * row + edge)));
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), Ui::theme().popupLine);
+        p.fillRect(rect().adjusted(1, 1, -1, -1), Ui::theme().popup);
+        p.setFont(Ui::font(Ui::body));
+        const int shown = (height() - 2 * edge) / row;
+        for (int i = 0; i < shown; ++i) {
+            const int n = m_first + i, y = edge + i * row;
+            const QRect r(2, y + 1, width() - 4, row - 2);
+            if (n == m_box->current())
+                p.fillRect(r, Ui::accent(n == m_hot && m_moved ? 2 : 3));
+            else if (n == m_hot)
+                p.fillRect(r, ink(m_down ? 20 : 10));
+            p.setPen(ink(100));
+            Ui::line(p, QPointF(12, y + 6), QFontMetrics(p.font()).elidedText(m_box->items()[n], Qt::ElideRight, width() - 24));
+        }
+        if (shown < count()) {
+            const int h = height() - 2, len = qMax(24, h * shown / count());
+            p.fillRect(width() - 4, 1 + (h - len) * m_first / (count() - shown), 2, len, ink(50));
+        }
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        m_moved = true;
+        m_hot = at(e->position().toPoint());
+        update();
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        if (!rect().contains(e->position().toPoint()))
+            return QWidget::mousePressEvent(e); // closes the list
+        m_down = true;
+        update();
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        const int n = at(e->position().toPoint());
+        if (n >= 0 && (std::exchange(m_down, false) || m_moved))
+            finish(n);
+    }
+    void wheelEvent(QWheelEvent *e) override { scrollTo(m_first - e->angleDelta().y() / 40); }
+    void keyPressEvent(QKeyEvent *e) override
+    {
+        switch (e->key()) {
+        case Qt::Key_Down: select(m_hot + 1); break;
+        case Qt::Key_Up: select(m_hot - 1); break;
+        case Qt::Key_PageDown: select(m_hot + most); break;
+        case Qt::Key_PageUp: select(m_hot - most); break;
+        case Qt::Key_Home: select(0); break;
+        case Qt::Key_End: select(count() - 1); break;
+        case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space: finish(m_hot); break;
+        case Qt::Key_Escape: close(); break;
+        default:
+            if (const QString t = e->text(); !t.isEmpty())
+                for (int i = 1; i <= count(); ++i)
+                    if (const int n = (qMax(0, m_hot) + i) % count(); m_box->items()[n].startsWith(t, Qt::CaseInsensitive)) {
+                        select(n);
+                        break;
+                    }
+        }
+    }
+
+private:
+    int count() const { return int(m_box->items().size()); }
+    int at(const QPoint &p) const
+    {
+        const int i = (p.y() - edge) / row;
+        return !rect().contains(p) || p.y() < edge || edge + (i + 1) * row > height() ? -1 : m_first + i;
+    }
+    void scrollTo(int first) { m_first = qBound(0, first, count() - (height() - 2 * edge) / row); update(); }
+    void select(int n)
+    {
+        m_moved = true;
+        m_hot = qBound(0, n, count() - 1);
+        const int shown = (height() - 2 * edge) / row;
+        scrollTo(m_hot < m_first ? m_hot : m_hot >= m_first + shown ? m_hot - shown + 1 : m_first);
+    }
+    void finish(int n)
+    {
+        close();
+        if (n >= 0)
+            m_done(n);
+    }
+
+    Combo *m_box;
+    std::function<void(int)> m_done;
+    int m_hot, m_first = 0;
+    bool m_down = false, m_moved = false;
+};
+} // namespace
+
+Combo::Combo(const QString &title, int width, QWidget *parent) : QWidget(parent), m_title(title), m_width(width)
+{
+    prepare(this);
+    setFocusPolicy(Qt::StrongFocus);
+    setAccessibleName(title);
+}
+
+QRect Combo::box() const { return {0, m_title.isEmpty() ? 0 : lineHeight + 8, qMin(m_width, width()), 32}; }
+QSize Combo::sizeHint() const { return {m_width, box().bottom() + 1}; }
+
+void Combo::setItems(const QStringList &items, int current)
+{
+    m_items = items;
+    setCurrent(current);
+}
+
+void Combo::setCurrent(int index)
+{
+    m_current = index >= 0 && index < m_items.size() ? index : -1;
+    setAccessibleDescription(m_items.value(m_current));
+    update();
+}
+
+void Combo::choose(int index)
+{
+    if (index < 0 || index >= m_items.size() || index == m_current)
+        return;
+    setCurrent(index);
+    Q_EMIT chosen(index);
+}
+
+void Combo::drop()
+{
+    if (m_list || m_items.isEmpty())
+        return;
+    m_list = new DropList(this, [this](int n) { choose(n); });
+    m_list->show();
+    m_list->setFocus();
+    connect(m_list, &QObject::destroyed, this, qOverload<>(&QWidget::update));
+}
+
+void Combo::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const QRect r = box();
+    const bool hot = underMouse() && r.contains(mapFromGlobal(QCursor::pos()));
+    const QColor words = ink(isEnabled() ? 100 : 40);
+    p.setFont(Ui::font(Ui::body));
+    p.setPen(words);
+    if (!m_title.isEmpty())
+        Ui::line(p, QPointF(), m_title);
+    if (isEnabled()) {
+        p.fillRect(r, m_down ? ink(20) : Ui::theme().field);
+        p.setPen(QPen(ink(hot && !m_down ? 60 : 40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p.drawRect(QRectF(r).adjusted(1, 1, -1, -1));
+    } else {
+        p.fillRect(r, ink(20));
+    }
+    p.setPen(words);
+    Ui::line(p, QPointF(12, r.y() + 6), QFontMetrics(p.font()).elidedText(m_items.value(m_current), Qt::ElideRight, r.width() - 44));
+    p.drawPixmap(r.right() - 21, r.y() + 10, Labw10::symbol(QStringLiteral("chevron-down"), 12, ink(isEnabled() ? 80 : 40), devicePixelRatioF()));
+}
+
+void Combo::mousePressEvent(QMouseEvent *e)
+{
+    m_down = e->button() == Qt::LeftButton && box().contains(e->position().toPoint());
+    update();
+}
+
+void Combo::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (std::exchange(m_down, false) && box().contains(e->position().toPoint()))
+        drop();
+    update();
+}
+
+void Combo::keyPressEvent(QKeyEvent *e)
+{
+    const bool alt = e->modifiers() & Qt::AltModifier;
+    switch (e->key()) {
+    case Qt::Key_Space: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_F4: drop(); break;
+    case Qt::Key_Down: alt ? drop() : choose(m_current + 1); break;
+    case Qt::Key_Up: alt ? drop() : choose(m_current - 1); break;
+    default: QWidget::keyPressEvent(e);
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+
+static constexpr int thumb = 8;
+
+Slider::Slider(const QString &title, QWidget *parent) : QSlider(Qt::Horizontal, parent), m_title(title)
+{
+    prepare(this);
+    setAccessibleName(title);
+    setFocusPolicy(Qt::StrongFocus);
+    setMinimumHeight(51); // the style knows other sizes
+    setRange(0, 100);
+    setPageStep(10);
+}
+
+void Slider::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setPen(ink(isEnabled() ? 100 : 40));
+    p.setFont(Ui::font(Ui::body));
+    Ui::line(p, QPointF(), m_title);
+    const int y = lineHeight + 15, x = qRound(qreal(width() - thumb) * (value() - minimum()) / qMax(1, maximum() - minimum()));
+    const bool hot = underMouse() && !isSliderDown() && mapFromGlobal(QCursor::pos()).y() > lineHeight;
+    p.fillRect(0, y, width(), 2, ink(hot ? 60 : 40));
+    p.fillRect(0, y, x, 2, isEnabled() ? Ui::accent() : ink(40));
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(!isEnabled() || isSliderDown() ? QColor(0xcc, 0xcc, 0xcc) : hot ? QColor(0x17, 0x17, 0x17) : Ui::accent());
+    p.drawRoundedRect(QRectF(x, y - 11, thumb, 24), thumb / 2, thumb / 2);
+}
+
+void Slider::follow(int x) { setValue(minimum() + qRound(qreal(x - thumb / 2) * (maximum() - minimum()) / qMax(1, width() - thumb))); }
+
+void Slider::mousePressEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || e->position().y() < lineHeight)
+        return;
+    setSliderDown(true);
+    follow(int(e->position().x()));
+}
+
+void Slider::mouseMoveEvent(QMouseEvent *e)
+{
+    if (isSliderDown())
+        follow(int(e->position().x()));
+}
+
+void Slider::mouseReleaseEvent(QMouseEvent *)
+{
+    setSliderDown(false);
+    update();
+}
+
+// -------------------------------------------------------------------------------------------------
+
+Field::Field(const QString &hint, const QString &symbol, QWidget *parent) : QLineEdit(parent), m_hint(hint), m_symbol(symbol)
+{
+    setAttribute(Qt::WA_Hover);
+    setFrame(false);
+    setAccessibleName(hint);
+    setFont(Ui::font(Ui::body));
+    setTextMargins(10, 0, symbol.isEmpty() ? 10 : 36, 1);
+    QPalette p;
+    p.setColor(QPalette::Base, Qt::transparent);
+    p.setColor(QPalette::Text, ink(100));
+    p.setColor(QPalette::Highlight, Ui::accent());
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    setPalette(p);
+}
+
+void Field::paintEvent(QPaintEvent *e)
+{
+    {
+        QPainter p(this);
+        const bool focus = hasFocus();
+        p.fillRect(rect(), focus ? Ui::theme().window : Ui::theme().field);
+        p.setPen(QPen(focus ? Ui::accent() : ink(underMouse() ? 60 : 40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
+        if (text().isEmpty()) {
+            p.setPen(ink(focus ? 40 : 60));
+            p.setFont(font());
+            Ui::line(p, QPointF(12, 5), m_hint);
+        }
+        if (!m_symbol.isEmpty())
+            p.drawPixmap(width() - 21, 10, Labw10::symbol(m_symbol, 12, ink(focus ? 40 : 60), devicePixelRatioF()));
+    }
+    QLineEdit::paintEvent(e);
+}
+
+// -------------------------------------------------------------------------------------------------
+
+void FocusRing::install()
+{
+    static QPointer<FocusRing> ring;
+    if (!ring)
+        ring = new FocusRing;
+}
+
+FocusRing::FocusRing()
+{
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setFocusPolicy(Qt::NoFocus);
+    hide();
+    qApp->installEventFilter(this);
+    connect(qApp, &QApplication::focusChanged, this, &FocusRing::follow);
+}
+
+bool FocusRing::eventFilter(QObject *o, QEvent *e)
+{
+    const bool keys = e->type() == QEvent::KeyPress ? true : e->type() == QEvent::MouseButtonPress ? false : m_keys;
+    if (std::exchange(m_keys, keys) != keys)
+        follow();
+    if (o == m_target && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Hide))
+        follow();
+    return false;
+}
+
+void FocusRing::follow()
+{
+    QWidget *w = m_keys ? QApplication::focusWidget() : nullptr;
+    m_target = w;
+    if (!w || !w->isVisible() || !w->parentWidget() || w->isWindow() || qobject_cast<QLineEdit *>(w) || w->property("noRing").toBool()) {
+        hide();
+        return;
+    }
+    // Lists have the frame inside, other controls outside
+    const int out = w->property("ringInside").toBool() ? 0 : 3;
+    QRect r = w->geometry();
+    if (auto *c = qobject_cast<Combo *>(w))
+        r = c->box().translated(r.topLeft());
+    else if (qobject_cast<Toggle *>(w))
+        r = QRect(r.x() - 4, r.bottom() - 29, 90, 27);
+    else if (qobject_cast<Slider *>(w))
+        r.setTop(r.top() + lineHeight);
+    if (parentWidget() != w->parentWidget())
+        setParent(w->parentWidget());
+    setGeometry(r.adjusted(-out, -out, out, out));
+    raise();
+    show();
+}
+
+void FocusRing::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setPen(QPen(ink(100), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
+    p.setPen(QPen(Ui::theme().window, 1));
+    p.drawRect(QRectF(rect()).adjusted(2.5, 2.5, -2.5, -2.5));
+}

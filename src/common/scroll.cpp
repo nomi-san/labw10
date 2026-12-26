@@ -4,7 +4,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 
-ThinScroll::ThinScroll(QWidget *content, QWidget *parent) : QScrollArea(parent), m_bar(new QWidget(this))
+ThinScroll::ThinScroll(QWidget *content, QWidget *parent, int barWidth) : QScrollArea(parent), m_bar(new QWidget(this)), m_barWidth(barWidth)
 {
     setFrameShape(QFrame::NoFrame);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -35,7 +35,7 @@ void ThinScroll::moveBar()
         return;
     }
     const int len = qMax(24, height() * height() / total);
-    m_bar->setGeometry(width() - 4, (height() - len) * s->value() / s->maximum(), 3, len);
+    m_bar->setGeometry(width() - 4, (height() - len) * s->value() / s->maximum(), m_barWidth, len);
     if (underMouse())
         m_bar->show();
 }
