@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "notifications.h"
 #include "apps.h"
-#include "backlight.h"
+#include "common/backlight.h"
 #include "common/data.h"
 #include "flyout.h"
 #include "look.h"

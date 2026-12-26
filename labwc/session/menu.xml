@@ -18,6 +18,7 @@
   <item label="Show the desktop"><action name="ToggleShowDesktop"/></item>
   <item label="Refresh"><action name="Reconfigure"/></item>
   <separator/>
+  <item label="Display settings" icon="preferences-desktop-display"><action name="Execute" command="labw10-settings display"/></item>
   <item label="Personalize" icon="preferences-desktop-theme"><action name="Execute" command="labw10-shell settings"/></item>
 </menu>
 </openbox_menu>

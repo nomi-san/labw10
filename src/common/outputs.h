@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The screens as labwc knows them, with everything that can be changed. Several screens change in one go.
+#pragma once
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QPoint>
+#include <QSize>
+#include <functional>
+
+struct ScreenMode {
+    QSize size;
+    int refresh = 0; // in thousandths of a hertz
+    bool preferred = false;
+};
+
+struct ScreenState {
+    bool on = true;
+    QSize size; // in pixels, as if the screen was not turned
+    int refresh = 0;
+    double scale = 1;
+    enum Turn { Landscape, Portrait, LandscapeFlipped, PortraitFlipped } turn = Landscape;
+    QPoint at;
+
+    QSize room() const; // turned and scaled: what the desktop has on this screen
+    bool operator==(const ScreenState &) const = default;
+};
+
+struct ScreenInfo {
+    QString name, description, make, model;
+    QSize millimeters;
+    QList<ScreenMode> modes;
+    ScreenState now;
+
+    const ScreenMode *preferred() const;
+    // The mode of this size with the refresh rate that is closest, or the highest one for 0
+    const ScreenMode *mode(const QSize &size, int refresh = 0) const;
+};
+
+class Outputs : public QObject
+{
+    Q_OBJECT
+public:
+    static Outputs *instance();
+    const QList<ScreenInfo> &screens() const { return m_screens; }
+    const ScreenInfo *find(const QString &name) const;
+
+    // Screens without an entry stay as they are. Calls back with false if the computer cannot do it.
+    void apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done = {});
+
+Q_SIGNALS:
+    void changed(); // also once at the start, when the screens are known
+
+private:
+    Outputs();
+    friend struct OutputsPrivate;
+    QList<ScreenInfo> m_screens;
+    struct OutputsPrivate *d;
+};

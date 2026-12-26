@@ -11,6 +11,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScreen>
@@ -175,6 +176,16 @@ Window::Window()
     connect(m_search, &SearchBox::found, this, go);
     connect(m_start, &StartPage::found, this, go);
     connect(m_start, &StartPage::open, this, [this](const QString &page) { open(page); });
+
+    // After a change to a smaller screen, the window shrinks with it.
+    const auto fit = [this] {
+        const QSize room = screen()->size() - QSize(0, 40);
+        if (!isMaximized() && (width() > room.width() || height() > room.height()))
+            resize(size().boundedTo(room).expandedTo(minimumSize()));
+    };
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this, fit](QScreen *s) { connect(s, &QScreen::geometryChanged, this, fit); });
+    for (QScreen *s : QGuiApplication::screens())
+        connect(s, &QScreen::geometryChanged, this, fit);
 
     const QSize room = screen()->availableSize();
     resize(state().value(QStringLiteral("window/size"), QSize(1200, 780)).toSize().boundedTo(QSize(room.width() - 40, room.height() - 60)));

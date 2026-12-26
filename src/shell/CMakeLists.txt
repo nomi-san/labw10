@@ -9,7 +9,7 @@ add_executable(labw10-shell
 	../common/battery.cpp ../common/battery.h
 	apps.cpp apps.h
 	audio.cpp audio.h
-	backlight.cpp backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
+	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
 	desktop.cpp desktop.h
 	flyout.cpp flyout.h
@@ -32,6 +32,6 @@ use_protocols(labw10-shell
 	${PROTOCOLS}/staging/ext-image-capture-source/ext-image-capture-source-v1.xml
 	${PROTOCOLS}/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-shell PRIVATE common Qt6::DBus Qt6::Svg LayerShellQt::Interface
+target_link_libraries(labw10-shell PRIVATE screens Qt6::DBus Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt)
 install(TARGETS labw10-shell DESTINATION bin)

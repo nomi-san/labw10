@@ -1,8 +1,12 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS DBus WaylandClient)
+find_package(LayerShellQt REQUIRED)
 
 add_executable(labw10-settings
 	main.cpp
+	../common/backlight.cpp ../common/backlight.h
 	controls.cpp controls.h
+	dialog.cpp dialog.h
+	display.cpp
 	page.cpp page.h
 	pages.cpp pages.h
 	activation.cpp
@@ -17,6 +21,6 @@ if(LABW10_TESTS)
 	target_compile_definitions(labw10-settings PRIVATE LABW10_TESTS)
 endif()
 target_include_directories(labw10-settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-settings PRIVATE common Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate)
+target_link_libraries(labw10-settings PRIVATE screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
 install(TARGETS labw10-settings DESTINATION bin)
 install(FILES data/labw10-settings.desktop DESTINATION share/applications)

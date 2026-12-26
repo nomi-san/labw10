@@ -9,8 +9,7 @@ include(GNUInstallDirs)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 
-add_library(common STATIC common/data.cpp common/data.h common/login.h common/screens.cpp common/screens.h
-	common/scroll.cpp common/scroll.h)
+add_library(common STATIC common/data.cpp common/data.h common/login.h common/scroll.cpp common/scroll.h)
 target_link_libraries(common PUBLIC Qt6::Widgets)
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(common PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)
@@ -33,6 +32,11 @@ function(use_protocols target)
 	target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 	target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND)
 endfunction()
+
+# Changing the resolution and so on. A part of its own, because the style for other programs has no use for it.
+add_library(screens STATIC common/outputs.cpp common/outputs.h common/screens.cpp common/screens.h)
+use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
+target_link_libraries(screens PUBLIC common)
 
 option(LABW10_TESTS "Build the test programs" OFF)
 add_subdirectory(style)

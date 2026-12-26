@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// The section [screens] of the settings file: one line for each screen, such as "1920x1080@60 125% +1920+0 portrait".
+// Everything in it is optional. "off" turns the screen off.
 #pragma once
-#include <QString>
+#include "outputs.h"
 
 namespace Labw10 {
 
-// Sets the resolution and the scale of a screen as the settings want it. [screens] has a line for every screen: a resolution, a
-// scale or both, such as DP-1=2560x1440@144 125%. An empty one leaves the screen as it is.
-// isNew: it was just connected and has its own default again. Otherwise only a changed line has an effect.
-void setUpScreen(const QString &name, bool isNew);
+ScreenState screenState(const QString &text, const ScreenInfo &screen); // what the text leaves out stays as it is now
+QString screenText(const ScreenState &state);
+
+// Sets up the screens as the settings say, now and whenever a screen is connected. Call it again after the settings changed.
+// What other programs changed in the meantime stays.
+void setUpScreens();
 
 } // namespace Labw10

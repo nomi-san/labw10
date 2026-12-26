@@ -59,6 +59,7 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         const QString settings = m_users.isEmpty() ? QString() : Labw10::loginFolder(m_users[m_user].name) + QStringLiteral("/labw10.conf");
         if (QFileInfo(settings).isFile())
             qputenv("LABW10_SETTINGS", QFile::encodeName(settings));
+        Labw10::setUpScreens(); // the desktop does this for the lock screen
     }
 
     for (QVariantAnimation *a : {&m_move, &m_clock}) {
@@ -170,8 +171,6 @@ void LockScreen::addScreen(QScreen *screen)
 {
     if (screen->geometry().isEmpty() || screen->name().isEmpty()) // Qt's stand-in while no screen is connected
         return;
-    if (m_login) // the desktop does this for the lock screen
-        Labw10::setUpScreen(screen->name(), true);
     auto *w = new LockWindow(this);
     m_windows.insert(screen, w);
     m_session.cover(w, screen);

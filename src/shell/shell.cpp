@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "shell.h"
 #include "audio.h"
-#include "backlight.h"
+#include "common/backlight.h"
 #include "battery.h"
 #include "bluetooth.h"
 #include "calendar.h"
@@ -43,6 +43,7 @@ void Shell::start()
 {
     m_font = Labw10::fontName();
     Toplevels::instance();
+    Labw10::setUpScreens();
     for (QScreen *s : QGuiApplication::screens())
         addScreen(s);
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &Shell::addScreen);
@@ -64,8 +65,7 @@ void Shell::start()
         }
         pickMain();
         applyFont();
-        for (const QScreen *s : QGuiApplication::screens())
-            Labw10::setUpScreen(s->name(), false);
+        Labw10::setUpScreens();
     });
     // There is no settings window, so the file lists every setting with its current value.
     QSettings &cfg = Labw10::settings();
@@ -131,7 +131,6 @@ void Shell::addScreen(QScreen *s)
     const QString key = QStringLiteral("screens/") + s->name();
     if (!Labw10::settings().contains(key)) // so that the settings file shows what can be set
         Labw10::settings().setValue(key, QString());
-    Labw10::setUpScreen(s->name(), true);
 }
 
 void Shell::removeScreen(QScreen *s)

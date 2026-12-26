@@ -46,7 +46,7 @@ step_packages() {
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
 		libdbusmenu-lxqt-dev libpam0g-dev wayland-protocols
 		# to run them
-		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim wlr-randr
+		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd dbus-user-session swaylock grim
 		xdg-utils xdg-user-dirs libglib2.0-bin
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower
 		lxqt-policykit file
