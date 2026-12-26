@@ -21,6 +21,7 @@ add_executable(labw10-taskmgr
 	scheduling.cpp scheduling.h
 	servicespage.cpp servicespage.h
 	smallview.cpp smallview.h
+	startuppage.cpp startuppage.h
 	state.h
 	table.cpp table.h
 	typing.h

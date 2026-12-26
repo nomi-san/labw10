@@ -40,6 +40,7 @@ public:
     explicit RowList(QWidget *parent = nullptr);
 
     void setColumns(const QList<Column> &columns);
+    void setHeaderHeight(int height); // smaller if no column has a sum
     const QList<Column> &columns() const { return m_columns; }
     void setSums(const QStringList &sums); // for the columns after the name
     void setSorted(int column, bool descending);
@@ -99,6 +100,6 @@ private:
     QString m_empty;
     Typing m_typing;
     quint64 m_chosen = 0, m_touched = 0;
-    int m_sorted = 0, m_height = 0;
+    int m_sorted = 0, m_height = 0, m_headerHeight = 43;
     bool m_descending = false;
 };

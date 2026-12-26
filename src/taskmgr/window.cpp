@@ -9,6 +9,7 @@
 #include "processpage.h"
 #include "servicespage.h"
 #include "smallview.h"
+#include "startuppage.h"
 #include "state.h"
 #include "ui.h"
 
@@ -67,7 +68,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
 
     for (const auto &[id, title] : {std::pair(QStringLiteral("processes"), tr("Processes")), std::pair(QStringLiteral("performance"), tr("Performance")),
                                     std::pair(QStringLiteral("startup"), tr("Startup")), std::pair(QStringLiteral("details"), tr("Details")), std::pair(QStringLiteral("services"), tr("Services"))})
-        addPage(id, title, id == u"processes" ? m_processes : id == u"performance" ? m_performance : id == u"details" ? m_details : id == u"services" ? m_services : new Page(this));
+        addPage(id, title, id == u"processes" ? m_processes : id == u"performance" ? m_performance : id == u"startup" ? new StartupPage(this) : id == u"details" ? m_details : static_cast<Page *>(m_services));
     makeMenus();
 
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);

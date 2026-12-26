@@ -10,7 +10,7 @@
 #include <QStyleOption>
 #include <QToolTip>
 
-static constexpr int headerHeight = 43, rowHeight = 28, childHeight = 22, groupHeight = 38;
+static constexpr int rowHeight = 28, childHeight = 22, groupHeight = 38;
 
 // The titles of the columns with the sums above them. Clicking sorts, dragging the right edge changes the width.
 class RowHeader : public QWidget
@@ -27,7 +27,7 @@ protected:
     {
         QPainter p(this);
         p.fillRect(rect(), Qt::white);
-        p.fillRect(0, headerHeight, width(), 1, Ui::line);
+        p.fillRect(0, m_list->m_headerHeight, width(), 1, Ui::line);
         for (int i = 0; i < m_list->m_columns.size(); ++i) {
             const auto &c = m_list->m_columns[i];
             const QRect r = rectOf(i);
@@ -35,15 +35,15 @@ protected:
                 continue;
             if (i == m_touched || i == m_pressed)
                 p.fillRect(r.adjusted(0, 0, -1, 0), i == m_pressed ? QColor(0xcce8ff) : Ui::touched);
-            QLinearGradient g(0, 2, 0, headerHeight);
+            QLinearGradient g(0, 2, 0, m_list->m_headerHeight);
             g.setColorAt(0, 0xe8e8e8);
             g.setColorAt(1, 0xbababa);
-            p.fillRect(QRect(r.right(), 2, 1, headerHeight - 2), g);
+            p.fillRect(QRect(r.right(), 2, 1, m_list->m_headerHeight - 2), g);
             const bool sorted = i == m_list->m_sorted;
             p.setPen(Ui::columnTitle);
             p.setFont(Ui::font(12));
             const Qt::Alignment side = c.number ? Qt::AlignRight : Qt::AlignLeft;
-            Ui::text(p, QRectF(r.x() + (c.number ? 7 : 4) + 2, headerHeight - 4 - 15, r.width() - (c.number ? 7 : 4) - 5 - 4, 15), side, c.title);
+            Ui::text(p, QRectF(r.x() + (c.number ? 7 : 4) + 2, m_list->m_headerHeight - 4 - 15, r.width() - (c.number ? 7 : 4) - 5 - 4, 15), side, c.title);
             if (!c.sum.isEmpty()) {
                 p.setPen(Qt::black);
                 p.setFont(Ui::font(16));
@@ -117,7 +117,7 @@ private:
         int x = -m_list->horizontalScrollBar()->value();
         for (int i = 0; i < column; ++i)
             x += m_list->m_columns[i].width;
-        return {x, 0, m_list->m_columns[column].width, headerHeight};
+        return {x, 0, m_list->m_columns[column].width, m_list->m_headerHeight};
     }
     int columnAt(int x) const
     {
@@ -152,11 +152,17 @@ RowList::RowList(QWidget *parent) : QAbstractScrollArea(parent), m_header(new Ro
     m_header->hide();
 }
 
+void RowList::setHeaderHeight(int height)
+{
+    m_headerHeight = height;
+    setColumns(QList<Column>(m_columns));
+}
+
 void RowList::setColumns(const QList<Column> &columns)
 {
     m_columns = columns;
     m_header->setVisible(!columns.isEmpty());
-    setViewportMargins(1, columns.isEmpty() ? 0 : headerHeight + 1, 0, 0);
+    setViewportMargins(1, columns.isEmpty() ? 0 : m_headerHeight + 1, 0, 0);
     layOut();
     m_header->update();
 }
@@ -228,7 +234,7 @@ void RowList::layOut()
 
 void RowList::resizeEvent(QResizeEvent *)
 {
-    m_header->setGeometry(1, 0, width() - 1, headerHeight + 1);
+    m_header->setGeometry(1, 0, width() - 1, m_headerHeight + 1);
     layOut();
 }
 
