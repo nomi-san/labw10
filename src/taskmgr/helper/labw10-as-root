@@ -2,7 +2,7 @@
 # labw10-as-root <display> <program> [arguments]: pkexec runs this for "Create this task with sudo privileges", after Linux has
 # asked for the password. The program then draws on the desktop of the user who started it, with the same look.
 export WAYLAND_DISPLAY="$1" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labw10:wlroots XDG_RUNTIME_DIR=/run/user/0
-export QT_QPA_PLATFORM='wayland;xcb' QT_PLUGIN_PATH=@prefix@/lib/qt6/plugins XDG_DATA_DIRS=@prefix@/share:/usr/local/share:/usr/share
+export QT_QPA_PLATFORM='wayland;xcb' QT_PLUGIN_PATH=@prefix@/lib/qt6/plugins:@prefix@/lib/qt5/plugins XDG_DATA_DIRS=@prefix@/share:/usr/local/share:/usr/share
 export XCURSOR_PATH=@prefix@/share/icons:/usr/share/icons XCURSOR_THEME=labw10 XCURSOR_SIZE=32 GTK_THEME=labw10
 [ -d "$XDG_RUNTIME_DIR" ] || mkdir -m 700 "$XDG_RUNTIME_DIR"
 cd "${HOME:-/}" || exit

@@ -16,6 +16,13 @@
 #include <QTime>
 #include <QWidget>
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+// The names that Qt 5 has for these
+#define resolveMask resolve
+#define setResolveMask resolve
+#define reservedShortcutWidth tabWidth
+#endif
+
 QT_BEGIN_NAMESPACE
 
 class QWindowsVistaStylePrivate;
@@ -105,7 +112,13 @@ public:
     static int fixedPixelMetric(QStyle::PixelMetric pm);
     static bool isLineEditBaseColorSet(const QStyleOption *option, const QWidget *widget);
     static HWND winId(const QWidget *) { return nullptr; }
+    // Qt divides by the scale of the screen, because Windows gives it sizes for that scale. Ours are always those for 100%.
+    static qreal nativeMetricScaleFactor(const QWidget * = nullptr) { return 1; }
     static bool useVista() { return Ux::available(); }
+
+    // Where a line of text has to be centred. Qt 5 rounds its height in another way than Qt 6, and would put it a pixel too high.
+    static QRect textRect(const QRect &r, const QFont &font, const QFontMetrics &metrics);
+    static int pixelSize(const QFont &font) { return font.pixelSize() > 0 ? font.pixelSize() : qRound(font.pointSizeF() * 96 / 72); }
 
     bool isTransparent(QWindowsThemeData &themeData);
     QRegion region(QWindowsThemeData &themeData) { return themeData.rect; }

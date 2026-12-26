@@ -8,7 +8,8 @@ prefix=/opt/labw10
 prepare() {
 	printf '\033[?25l' # no blinking cursor on the empty screen until labwc draws
 	export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-	export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+	# Every program looks into both folders and takes only what was built for its own version of Qt.
+	export QT_PLUGIN_PATH="$prefix/lib/qt6/plugins:$prefix/lib/qt5/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 	# Qt programs find their style through the name of the desktop (XDG_CURRENT_DESKTOP, see src/style/labw10theme.cpp).
 	export QT_QPA_PLATFORM='wayland;xcb'
 	# Programs written in QML have styles of their own. The one of KDE draws with ours.

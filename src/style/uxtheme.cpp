@@ -111,7 +111,7 @@ static void drawPieces(QPainter *painter, const State &s, const QRect &r, qreal 
     if (s.sizing == 0) { // true size: centred, and only ever made smaller
         QSize size = sized(pm.size());
         // At 150% a 13 px box gets 19 or 20 pixels for a 20 px picture. That is rounding, not a lack of room.
-        const int slack = painter->device()->devicePixelRatio() > 1 ? 1 : 0;
+        const int slack = painter->device()->devicePixelRatioF() > 1 ? 1 : 0;
         if (size.width() > r.width() + slack || size.height() > r.height() + slack)
             size.scale(r.size(), Qt::KeepAspectRatio);
         painter->drawPixmap(centred(size), pm);

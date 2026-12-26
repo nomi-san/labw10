@@ -44,7 +44,7 @@ protected:
         QWidget *w = static_cast<QWidget *>(o)->window();
         const QBackingStore *pictures = w->backingStore();
         QPaintDevice *d = pictures ? const_cast<QBackingStore *>(pictures)->paintDevice() : nullptr;
-        if (d && d->devType() == QInternal::Image && !qFuzzyCompare(d->devicePixelRatio(), w->devicePixelRatioF())) {
+        if (d && d->devType() == QInternal::Image && !qFuzzyCompare(d->devicePixelRatioF(), w->devicePixelRatioF())) {
             static_cast<QImage *>(d)->setDevicePixelRatio(w->devicePixelRatioF());
             QMetaObject::invokeMethod(w, qOverload<>(&QWidget::update), Qt::QueuedConnection);
         }
@@ -81,7 +81,7 @@ void Labw10Style::drawPrimitive(PrimitiveElement element, const QStyleOption *op
         if (hover || down)
             painter->fillRect(option->rect, down ? QColor(0xca, 0xca, 0xcb) : QColor(0xe5, 0xe5, 0xe5));
         const QPixmap x = Labw10::symbol(QStringLiteral("close"), 10, hover || down ? Qt::black : QColor(0x60, 0x60, 0x60),
-                                         painter->device()->devicePixelRatio());
+                                         painter->device()->devicePixelRatioF());
         painter->drawPixmap(option->rect.x() + (option->rect.width() - 10) / 2, option->rect.y() + (option->rect.height() - 10) / 2, x);
         return;
     }
@@ -99,11 +99,23 @@ void Labw10Style::drawControl(ControlElement element, const QStyleOption *option
     if (auto *button = qstyleoption_cast<const QStyleOptionButton *>(option); button && element == CE_PushButtonLabel)
         return moved(*button, 0, -1);
     if (auto *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option); combo && element == CE_ComboBoxLabel)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         return moved(*combo, -1, -1);
+#else // which leaves a pixel less in front of the text
+        return moved(*combo, combo->direction == Qt::RightToLeft ? -2 : 0, -1);
+#endif
     if (auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && element == CE_TabBarTabLabel)
         return moved(*tab, 0, tab->state & State_Selected ? -2 : -1);
     QWindowsVistaStyle::drawControl(element, option, painter, widget);
 }
+
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+void Labw10Style::drawItemText(QPainter *painter, const QRect &rect, int flags, const QPalette &pal, bool enabled, const QString &text, QPalette::ColorRole role) const
+{
+    const QRect r = flags & Qt::AlignVCenter ? QWindowsVistaStylePrivate::textRect(rect, painter->font(), painter->fontMetrics()) : rect;
+    QWindowsVistaStyle::drawItemText(painter, r, flags, pal, enabled, text, role);
+}
+#endif
 
 QRect Labw10Style::subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl part, const QWidget *widget) const
 {
@@ -118,7 +130,8 @@ QRect Labw10Style::subElementRect(SubElement element, const QStyleOption *option
     case SE_CheckBoxContents: return r.translated(-1, -2);
     case SE_RadioButtonContents: return r.translated(-2, -1);
     case SE_LineEditContents: // the text field inside a spin box has no frame of its own
-        return widget && qobject_cast<const QAbstractSpinBox *>(widget->parentWidget()) ? r.translated(-1, -3) : r.translated(0, -2);
+        return QWindowsVistaStylePrivate::textRect(widget && qobject_cast<const QAbstractSpinBox *>(widget->parentWidget()) ? r.translated(-1, -3) : r.translated(0, -2),
+                                                   widget ? widget->font() : QApplication::font(), option->fontMetrics);
     default: return r;
     }
 }
@@ -157,11 +170,9 @@ int Labw10Style::styleHint(StyleHint hint, const QStyleOption *option, const QWi
 }
 
 // Windows gives a line of text 1.33 em. Selawik takes less and Qt's Segoe UI a little more. This is the difference in pixels.
-static int missingLineHeight(const QStyleOption *option, const QWidget *widget)
+static int missingLineHeight(const QFont &font, const QFontMetrics &metrics)
 {
-    const QFont font = widget ? widget->font() : QApplication::font();
-    const int px = font.pixelSize() > 0 ? font.pixelSize() : qRound(font.pointSizeF() * 96 / 72);
-    return qBound(-4, qRound(px * 1.33) - option->fontMetrics.height(), 4);
+    return qBound(-4, qRound(QWindowsVistaStylePrivate::pixelSize(font) * 1.33) - metrics.height(), 4);
 }
 
 QSize Labw10Style::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
@@ -171,12 +182,17 @@ QSize Labw10Style::sizeFromContents(ContentsType type, const QStyleOption *optio
 
     // Give rows and buttons the height they have on Windows, by measuring as if the text were Segoe UI.
     QSize content = size;
-    const bool singleLine = size.height() > 0 && size.height() < 3 * option->fontMetrics.height();
+    const int line = option->fontMetrics.height();
+    const bool singleLine = size.height() > 0 && size.height() < 3 * line;
+    const QFont font = widget ? widget->font() : QApplication::font();
     switch (type) {
-    case CT_PushButton: case CT_CheckBox: case CT_RadioButton: case CT_ComboBox: case CT_LineEdit: case CT_SpinBox:
-    case CT_ItemViewItem: case CT_HeaderSection: case CT_TabBarTab: case CT_MenuBarItem:
+    case CT_CheckBox: case CT_RadioButton: case CT_LineEdit: case CT_TabBarTab: case CT_MenuBarItem:
         if (singleLine)
-            content.rheight() += missingLineHeight(option, widget);
+            content.rheight() += missingLineHeight(font, option->fontMetrics);
+        break;
+    case CT_PushButton: case CT_ComboBox: case CT_ToolButton: // unless an icon decides the height
+        if (singleLine && size.height() <= line + (type == CT_ComboBox ? 2 : 0))
+            content.rheight() += missingLineHeight(font, option->fontMetrics);
         break;
     default:
         break;
@@ -186,15 +202,35 @@ QSize Labw10Style::sizeFromContents(ContentsType type, const QStyleOption *optio
     switch (type) {
     case CT_MenuBarItem:
         return size.isEmpty() ? size : content + QSize(14, 3);
-    case CT_ItemViewItem:
-        return QWindowsVistaStyle::sizeFromContents(type, option, content, widget) + QSize(0, 1);
+    case CT_ItemViewItem: { // Qt measures the text of this, of headers and of menus itself
+        QSize s = QWindowsVistaStyle::sizeFromContents(type, option, content, widget) + QSize(0, 1);
+        if (auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+            const bool icon = item->features & QStyleOptionViewItem::HasDecoration, check = item->features & QStyleOptionViewItem::HasCheckIndicator;
+            const int text = line + (icon || check ? 5 : 3), picture = icon ? item->decorationSize.height() + 5 : 0;
+            if (s.height() == qMax(text, picture))
+                s.setHeight(qMax(text + missingLineHeight(item->font, item->fontMetrics), picture));
+        }
+        return s;
+    }
+    case CT_HeaderSection: {
+        QSize s = QWindowsVistaStyle::sizeFromContents(type, option, content, widget);
+        QFont bold = font; // what Qt measures with, unless the model has a font of its own
+        bold.setBold(true);
+        if (s.height() == line + 2 * proxy()->pixelMetric(PM_HeaderMargin, option, widget) && line == QFontMetrics(bold).height())
+            s.rheight() += missingLineHeight(font, option->fontMetrics);
+        return s;
+    }
     case CT_MenuItem:
         if (auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
             QSize s = QWindowsVistaStyle::sizeFromContents(type, option, content, widget);
             if (item->menuItemType == QStyleOptionMenuItem::Separator)
                 return {s.width(), item->text.isEmpty() ? 7 : s.height()};
+            // Qt makes the row as high as this text, but at least as high as the check mark, which is 22 px
+            const int text = line + (item->icon.isNull() ? 6 : 8);
+            if (singleLine && s.height() == qMax(22, text))
+                s.setHeight(qMax(22, text + missingLineHeight(item->font, item->fontMetrics)));
             // Windows keeps room for shortcuts even in menus that have none. A row is 22 px high.
-            return s + QSize(item->reservedShortcutWidth > 0 ? 17 : 30, singleLine ? missingLineHeight(option, widget) - 1 : 0);
+            return s + QSize(item->reservedShortcutWidth > 0 ? 17 : 30, singleLine ? -1 : 0);
         }
         break;
     default:

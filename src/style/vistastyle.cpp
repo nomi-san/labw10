@@ -46,8 +46,6 @@
 
 QT_BEGIN_NAMESPACE
 
-using namespace Qt::StringLiterals;
-
 static constexpr int windowsItemFrame        =  2; // menu item frame width
 static constexpr int windowsItemHMargin      =  3; // menu item hor text margin
 static constexpr int windowsItemVMargin      =  4; // menu item ver text margin
@@ -68,7 +66,7 @@ HTHEME QWindowsVistaStylePrivate::createTheme(int theme)
     static const char *const names[NThemes] = {
         "Button", "ComboBox", "Edit", "Header", "ListView", "Menu", "Progress", "Rebar", "ScrollBar", "Spin", "Tab",
         "TaskDialog", "Toolbar", "Tooltip", "TrackBar", "Window", "Status", "Explorer.TreeView"};
-    return theme >= 0 && theme < NThemes ? Ux::open(QLatin1StringView(names[theme])) : nullptr;
+    return theme >= 0 && theme < NThemes ? Ux::open(QLatin1String(names[theme])) : nullptr;
 }
 
 HTHEME QWindowsThemeData::handle()
@@ -118,7 +116,7 @@ bool QWindowsVistaStylePrivate::drawBackground(QWindowsThemeData &themeData, qre
         return true;
     }
 
-    const QSize size = ((sideways ? r.size().transposed() : r.size()).toSizeF() / correctionFactor).toSize();
+    const QSize size = (QSizeF(sideways ? r.size().transposed() : r.size()) / correctionFactor).toSize();
     QImage img(size, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
     QPainter p(&img);
@@ -136,6 +134,18 @@ bool QWindowsVistaStylePrivate::drawBackground(QWindowsThemeData &themeData, qre
 #endif
     painter->drawImage(r, img);
     return true;
+}
+
+QRect QWindowsVistaStylePrivate::textRect(const QRect &r, const QFont &font, const QFontMetrics &metrics)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    Q_UNUSED(font);
+    Q_UNUSED(metrics);
+    return r;
+#else
+    const int px = pixelSize(font); // Segoe UI has 1.079 em above the base line and 1.33 em in all
+    return r.adjusted(0, 0, 0, qBound(-4, 2 * (qRound(px * 1.079) - metrics.ascent()) + metrics.height() - qRound(px * 1.33), 4));
+#endif
 }
 
 // The rest is Qt's code -----------------------------------------------------------------------------
@@ -344,7 +354,7 @@ static void populateMdiButtonTheme(const QStyle *proxy, const QWidget *widget,
 // small on High DPI screens (QTBUG-75927).
 static qreal mdiButtonCorrectionFactor(QWindowsThemeData &theme, const QPaintDevice *pd = nullptr)
 {
-    const auto dpr = pd ? pd->devicePixelRatio() : qApp->devicePixelRatio();
+    const auto dpr = pd ? pd->devicePixelRatioF() : qApp->devicePixelRatio();
     const QSizeF nativeSize = QSizeF(theme.size()) / dpr;
     const QSizeF requestedSize(theme.rect.size());
     const auto rawFactor = qMin(requestedSize.width() / nativeSize.width(),
@@ -755,7 +765,7 @@ void QWindowsVistaStyle::drawPrimitive(PrimitiveElement element, const QStyleOpt
             QWindowsThemeData themeSize = theme;
             themeSize.partId = TVP_HOTGLYPH;
             themeSize.stateId = GLPS_OPENED;
-            const QSizeF size = themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+            const QSizeF size = themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
             decoration_size = qRound(qMax(size.width(), size.height()));
         }
         int mid_h = option->rect.x() + option->rect.width() / 2;
@@ -986,7 +996,7 @@ void QWindowsVistaStyle::drawPrimitive(PrimitiveElement element, const QStyleOpt
             else
                 stateId = FS_INACTIVE;
 
-            int fwidth = int((frm->lineWidth + frm->midLineWidth) / QWindowsStylePrivate::nativeMetricScaleFactor(widget));
+            int fwidth = int((frm->lineWidth + frm->midLineWidth) / QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget));
 
             QWindowsThemeData theme(widget, painter, themeNumber, 0, stateId);
             if (!theme.isValid())
@@ -1688,7 +1698,7 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
         themeNumber = QWindowsVistaStylePrivate::StatusTheme;
         partId = SP_GRIPPER;
         QWindowsThemeData theme(nullptr, painter, themeNumber, partId);
-        QSize size = (theme.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget)).toSize();
+        QSize size = (theme.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget)).toSize();
         size.rheight()--;
         if (const auto *sg = qstyleoption_cast<const QStyleOptionSizeGrip *>(option)) {
             switch (sg->corner) {
@@ -2018,8 +2028,8 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
                 QWindowsThemeData themeSize = theme;
                 themeSize.partId = MENU_POPUPCHECK;
                 themeSize.stateId = 0;
-                const QSizeF size = themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
-                const QMarginsF margins = themeSize.margins() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+                const QSizeF size = themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
+                const QMarginsF margins = themeSize.margins() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
                 checkcol = qMax(menuitem->maxIconWidth, qRound(gutterWidth + size.width() + margins.left() + margins.right()));
             }
             QRect rect = option->rect;
@@ -2049,7 +2059,7 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
 
             if (menuitem->menuItemType == QStyleOptionMenuItem::Separator) {
                 int yoff = y-2 + h / 2;
-                const int separatorSize = qRound(qreal(6) * QWindowsStylePrivate::nativeMetricScaleFactor(widget));
+                const int separatorSize = qRound(qreal(6) * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget));
                 QPoint p1 = QPoint(x + checkcol, yoff);
                 QPoint p2 = QPoint(x + w + separatorSize, yoff);
                 stateId = MBI_HOT;
@@ -2082,8 +2092,8 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
                 QWindowsThemeData themeSize = theme;
                 themeSize.partId = MENU_POPUPCHECK;
                 themeSize.stateId = 0;
-                const QSizeF size = themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
-                const QMarginsF margins = themeSize.margins() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+                const QSizeF size = themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
+                const QMarginsF margins = themeSize.margins() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
                 QRect checkRect(0, 0, qRound(size.width() + margins.left() + margins.right()),
                                 qRound(size.height() + margins.bottom() + margins.top()));
                 checkRect.moveCenter(vCheckRect.center());
@@ -2111,10 +2121,15 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
                 if (act && !dis)
                     mode = QIcon::Active;
                 const auto size = proxy()->pixelMetric(PM_SmallIconSize, option, widget);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const auto dpr = painter->device()->devicePixelRatio();
                 const auto pixmap = menuitem->icon.pixmap({size, size}, dpr, mode,
                                                           checked ? QIcon::On : QIcon::Off);
-                QRect pmr(QPoint(0, 0), pixmap.deviceIndependentSize().toSize());
+#else
+                const auto pixmap = menuitem->icon.pixmap(widget ? widget->window()->windowHandle() : nullptr, {size, size}, mode,
+                                                          checked ? QIcon::On : QIcon::Off);
+#endif
+                QRect pmr(QPoint(0, 0), pixmap.size() / pixmap.devicePixelRatio());
                 pmr.moveCenter(vCheckRect.center());
                 painter->setPen(menuitem->palette.text().color());
                 painter->drawPixmap(pmr.topLeft(), pixmap);
@@ -2129,6 +2144,7 @@ void QWindowsVistaStyle::drawControl(ControlElement element, const QStyleOption 
             int xm = windowsItemFrame + checkcol + windowsItemHMargin + (gutterWidth - menuitem->rect.x()) - 1;
             int xpos = menuitem->rect.x() + xm;
             QRect textRect(xpos, y + windowsItemVMargin, w - xm - windowsRightBorder - tab + 1, h - 2 * windowsItemVMargin);
+            textRect = QWindowsVistaStylePrivate::textRect(textRect, menuitem->font, menuitem->fontMetrics);
             QRect vTextRect = visualRect(option->direction, menuitem->rect, textRect);
             QString s = menuitem->text;
             if (!s.isEmpty()) {    // draw text
@@ -2804,7 +2820,7 @@ void QWindowsVistaStyle::drawComplexControl(ComplexControl control, const QStyle
 
     case CC_TitleBar:
         if (const auto *tb = qstyleoption_cast<const QStyleOptionTitleBar *>(option)) {
-            const qreal factor = QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+            const qreal factor = QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
             bool isActive = tb->titleBarState & QStyle::State_Active;
             QWindowsThemeData theme(widget, painter, QWindowsVistaStylePrivate::WindowTheme);
             if (sub & SC_TitleBarLabel) {
@@ -3200,7 +3216,7 @@ QSize QWindowsVistaStyle::sizeFromContents(ContentsType type, const QStyleOption
     case CT_ComboBox: {
         QWindowsThemeData buttontheme(widget, nullptr, QWindowsVistaStylePrivate::ButtonTheme, BP_PUSHBUTTON, PBS_NORMAL);
         if (buttontheme.isValid()) {
-            const qreal factor = QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+            const qreal factor = QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
             const QMarginsF borderSize = buttontheme.margins() * factor;
             if (!borderSize.isNull()) {
                 const qreal margin = qreal(2) * factor;
@@ -3238,8 +3254,8 @@ QSize QWindowsVistaStyle::sizeFromContents(ContentsType type, const QStyleOption
         QWindowsThemeData themeSize = theme;
         themeSize.partId = MENU_POPUPCHECK;
         themeSize.stateId = 0;
-        const QSizeF size = themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
-        const QMarginsF margins = themeSize.margins() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+        const QSizeF size = themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
+        const QMarginsF margins = themeSize.margins() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
         int minimumHeight = qMax(qRound(size.height() + margins.bottom() + margins.top()), contentSize.height());
         contentSize.rwidth() += qRound(size.width() + margins.left() + margins.right());
         if (const QStyleOptionMenuItem *menuitem = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
@@ -3385,7 +3401,7 @@ QRect QWindowsVistaStyle::subElementRect(SubElement element, const QStyleOption 
         int arrowWidth = 13;
         int arrowHeight = 5;
         if (theme.isValid()) {
-            const QSizeF size = theme.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+            const QSizeF size = theme.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
             if (!size.isEmpty()) {
                 arrowWidth = qRound(size.width());
                 arrowHeight = qRound(size.height());
@@ -3499,7 +3515,7 @@ QRect QWindowsVistaStyle::subControlRect(ComplexControl control, const QStyleOpt
         if (const QStyleOptionTitleBar *tb = qstyleoption_cast<const QStyleOptionTitleBar *>(option)) {
             if (!buttonVisible(subControl, tb))
                 return rect;
-            const qreal factor = QWindowsStylePrivate::nativeMetricScaleFactor(widget);
+            const qreal factor = QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget);
             const bool isToolTitle = false;
             const int height = tb->rect.height();
             const int width = tb->rect.width();
@@ -3686,7 +3702,7 @@ int QWindowsVistaStyle::pixelMetric(PixelMetric metric, const QStyleOption *opti
 
     int res = QWindowsVistaStylePrivate::pixelMetricFromSystemDp(metric, option, widget);
     if (res != QWindowsStylePrivate::InvalidMetric)
-        return qRound(qreal(res) * QWindowsStylePrivate::nativeMetricScaleFactor(widget));
+        return qRound(qreal(res) * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget));
 
     res = 0;
 
@@ -3985,7 +4001,7 @@ QPixmap QWindowsVistaStyle::standardPixmap(StandardPixmap standardPixmap, const 
             if (widget && widget->isWindow()) {
                 QWindowsThemeData theme(widget, nullptr, QWindowsVistaStylePrivate::WindowTheme, WP_SMALLCLOSEBUTTON, CBS_NORMAL);
                 if (theme.isValid()) {
-                    const QSize size = (theme.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget)).toSize();
+                    const QSize size = (theme.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget)).toSize();
                     return QIcon(QWindowsStyle::standardPixmap(standardPixmap, option, widget)).pixmap(size);
                 }
             }
@@ -4021,7 +4037,7 @@ QIcon QWindowsVistaStyle::standardIcon(StandardPixmap standardIcon,
                 QWindowsThemeData theme(nullptr, nullptr, QWindowsVistaStylePrivate::WindowTheme,
                                 WP_MAXBUTTON, MAXBS_NORMAL);
                 if (theme.isValid()) {
-                    const QSize size = (themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget)).toSize();
+                    const QSize size = (themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget)).toSize();
                     QPixmap pm(size);
                     pm.fill(Qt::transparent);
                     QPainter p(&pm);
@@ -4054,7 +4070,7 @@ QIcon QWindowsVistaStyle::standardIcon(StandardPixmap standardIcon,
                 QWindowsThemeData theme(nullptr, nullptr, QWindowsVistaStylePrivate::WindowTheme,
                                 WP_SMALLCLOSEBUTTON, CBS_NORMAL);
                 if (theme.isValid()) {
-                    const QSize size = (theme.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget)).toSize();
+                    const QSize size = (theme.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget)).toSize();
                     QPixmap pm(size);
                     pm.fill(Qt::transparent);
                     QPainter p(&pm);
@@ -4090,7 +4106,7 @@ QIcon QWindowsVistaStyle::standardIcon(StandardPixmap standardIcon,
                 QWindowsThemeData theme(nullptr, nullptr, QWindowsVistaStylePrivate::WindowTheme,
                                 WP_RESTOREBUTTON, RBS_NORMAL);
                 if (theme.isValid()) {
-                    const QSize size = (themeSize.size() * QWindowsStylePrivate::nativeMetricScaleFactor(widget)).toSize();
+                    const QSize size = (themeSize.size() * QWindowsVistaStylePrivate::nativeMetricScaleFactor(widget)).toSize();
                     QPixmap pm(size);
                     pm.fill(Qt::transparent);
                     QPainter p(&pm);

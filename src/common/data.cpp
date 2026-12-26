@@ -12,7 +12,7 @@
 
 namespace Labw10 {
 
-QString expanded(const QString &path) { return path.startsWith(u"~/") ? QDir::homePath() + path.sliced(1) : path; }
+QString expanded(const QString &path) { return path.startsWith(u"~/") ? QDir::homePath() + path.mid(1) : path; }
 
 QString dataPath(const QString &name)
 {
@@ -57,7 +57,9 @@ QPalette palette()
     p.setColor(QPalette::Shadow, QColor(0x69, 0x69, 0x69));
     p.setColor(QPalette::Highlight, accent);
     p.setColor(QPalette::HighlightedText, Qt::white);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
     p.setColor(QPalette::Accent, accent);
+#endif
     p.setColor(QPalette::Link, QColor(0x00, 0x66, 0xcc));
     p.setColor(QPalette::LinkVisited, QColor(0x80, 0x00, 0x80));
     p.setColor(QPalette::ToolTipBase, Qt::white);
@@ -76,7 +78,7 @@ QPalette palette()
 QFont uiFont(qreal points, int weight)
 {
     // The light and semilight weights of Selawik and Segoe UI are separate families
-    const QString suffix = weight < 350 ? QStringLiteral(" Light") : weight < QFont::Normal ? QStringLiteral(" Semilight") : QString();
+    const QString suffix = weight < (QFont::Light + QFont::Normal) / 2 ? QStringLiteral(" Light") : weight < QFont::Normal ? QStringLiteral(" Semilight") : QString();
     QStringList families;
     for (const QString &name : {fontName(), QStringLiteral("Selawik")}) {
         families << name + suffix;
@@ -85,7 +87,8 @@ QFont uiFont(qreal points, int weight)
     }
     families.removeDuplicates();
     // not a plain QFont: that asks for the font of the program, which our platform theme takes from here
-    QFont f(families << QStringLiteral("Open Sans") << QStringLiteral("Noto Sans"));
+    QFont f(families.constFirst());
+    f.setFamilies(families << QStringLiteral("Open Sans") << QStringLiteral("Noto Sans"));
     f.setPointSizeF(points);
     if (greyText)
         f.setStyleStrategy(QFont::NoSubpixelAntialias);
@@ -146,7 +149,11 @@ static QImage standIn(const QString &name, int size)
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging
         icon = QStringLiteral("battery-%1%2").arg(name.section(u'-', -1).toInt() * 10, 3, 10, QLatin1Char('0')).arg(name.contains(u"charging") ? QStringLiteral("-charging") : QString());
     const int drawn = name == u"gear" ? size * 3 / 4 : size; // Windows' gear does not fill its picture
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QImage i = QIcon::fromTheme(icon).pixmap(QSize(drawn, drawn), 1.0).toImage();
+#else
+    const QImage i = QIcon::fromTheme(icon).pixmap(drawn).toImage();
+#endif
     if (drawn == size || i.isNull())
         return i;
     QImage framed(size, size, QImage::Format_ARGB32_Premultiplied);

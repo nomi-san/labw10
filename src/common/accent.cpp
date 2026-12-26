@@ -25,7 +25,7 @@ QColor Labw10::shadeOf(const QColor &c, int shade)
     // They keep the hue. The other colours follow the same steps.
     static constexpr float dark[] = {0.735f, 0.545f, 0.31f}, light[] = {0.26f, 0.49f, 0.71f};
     const float l = c.lightnessF();
-    return QColor::fromHslF(qMax(0.0f, c.hslHueF()), c.hslSaturationF(), shade < 0 ? l * dark[-shade - 1] : l + (1 - l) * light[shade - 1]);
+    return QColor::fromHslF(qMax<float>(0, c.hslHueF()), c.hslSaturationF(), shade < 0 ? l * dark[-shade - 1] : l + (1 - l) * light[shade - 1]);
 }
 
 QColor Labw10::accent(int shade)

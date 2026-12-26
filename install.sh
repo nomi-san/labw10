@@ -63,7 +63,9 @@ step_packages() {
 		pk=(
 			# to build the shell and the style
 			base-devel cmake ninja git qt6-base qt6-svg layer-shell-qt networkmanager-qt pulseaudio-qt libdbusmenu-lxqt pam wayland-protocols
+			qt5-base # for the style of Qt 5 programs
 			# to run them
+			qt5-wayland qt5-svg
 			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
 			networkmanager upower file
 		)
@@ -80,10 +82,12 @@ step_packages() {
 	pk=(
 		# to build the shell and the style
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
+		qtbase5-dev qtbase5-private-dev # for the style of Qt 5 programs
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
 		libdbusmenu-lxqt-dev libpam0g-dev libpolkit-agent-1-dev libsystemd-dev wayland-protocols
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd pkexec dbus-user-session swaylock grim
+		qtwayland5 libqt5svg5 # Qt 5 programs that are installed later would not bring these any more
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower file
 	)
@@ -161,7 +165,7 @@ step_assets() {
 }
 
 step_shell() {
-	say "Shell, lock screen and Qt6 style"
+	say "Shell, lock screen and Qt style"
 	local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build/shell
 	# The build folder remembers where the source was. Start again if that has changed.
 	[ ! -f "$b/CMakeCache.txt" ] || grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$HERE/src" "$b/CMakeCache.txt" || rm -rf "$b"

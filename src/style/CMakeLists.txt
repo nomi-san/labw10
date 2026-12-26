@@ -10,3 +10,5 @@ install(TARGETS labw10style LIBRARY DESTINATION lib/qt6/plugins/styles)
 add_library(labw10theme MODULE labw10theme.cpp labw10.json)
 target_link_libraries(labw10theme PRIVATE common Qt6::CorePrivate Qt6::GuiPrivate)
 install(TARGETS labw10theme LIBRARY DESTINATION lib/qt6/plugins/platformthemes)
+
+add_subdirectory(qt5)
