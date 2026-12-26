@@ -109,7 +109,8 @@ void Calendar::paintEvent(QPaintEvent *)
 
 void Calendar::wheelEvent(QWheelEvent *e)
 {
-    m_month = m_month.addMonths(e->angleDelta().y() > 0 ? -1 : 1);
+    m_month = m_month.addMonths(-m_notches.count(e));
+    e->accept();
     update();
 }
 

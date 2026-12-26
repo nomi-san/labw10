@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/scroll.h"
 #include <QDBusContext>
 #include <QIcon>
 #include <QPointer>
@@ -110,6 +111,7 @@ private:
     int at(const QPoint &p) const;
     QList<Cell> m_cells;
     int m_hover = -1;
+    Notches m_notches;
 };
 
 // The small popup behind the arrow, with the icons that are not shown in the taskbar

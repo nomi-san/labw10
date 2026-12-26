@@ -426,14 +426,14 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
 
 void TrayArea::wheelEvent(QWheelEvent *e)
 {
-    const int i = at(e->position().toPoint());
-    const int d = e->angleDelta().y();
-    if (i < 0 || !d)
+    e->accept();
+    const int i = at(e->position().toPoint()), n = m_notches.count(e) * (e->inverted() ? -1 : 1);
+    if (i < 0 || !n)
         return;
     if (m_cells[i].kind == VolumeIcon)
-        Audio::instance()->setPercent(Audio::instance()->percent() + (d > 0 ? 2 : -2));
+        Audio::instance()->setPercent(Audio::instance()->percent() + 2 * n);
     else if (m_cells[i].kind == Program && m_cells[i].item)
-        m_cells[i].item->scroll(d);
+        m_cells[i].item->scroll(120 * n);
 }
 
 bool TrayArea::event(QEvent *e)

@@ -447,7 +447,4 @@ void NetworkPanel::mousePressEvent(QMouseEvent *e)
 
 void NetworkPanel::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPoint(); update(); }
 
-void NetworkPanel::wheelEvent(QWheelEvent *e)
-{
-    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
-}
+void NetworkPanel::wheelEvent(QWheelEvent *e) { m_bar->wheel(e); }

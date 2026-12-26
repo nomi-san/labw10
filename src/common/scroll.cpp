@@ -1,17 +1,130 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "scroll.h"
 
+#include <QAbstractAnimation>
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+
+int Notches::count(const QWheelEvent *e)
+{
+    const double by = e->phase() == Qt::NoScrollPhase ? e->angleDelta().y() / 120.0 : e->pixelDelta().y() / 30.0;
+    if (e->phase() == Qt::ScrollBegin || by * m_rest < 0)
+        m_rest = 0;
+    m_rest += by;
+    const int whole = int(m_rest);
+    m_rest -= whole;
+    return whole;
+}
+
+// Moves the content evenly. The wheel sends it to a goal. Two fingers on a touchpad take it along, and when they are lifted it runs out.
+class Glide : public QAbstractAnimation
+{
+public:
+    explicit Glide(OverlayBar *bar) : QAbstractAnimation(bar), m_bar(bar) { m_clock.start(); }
+    int duration() const override { return -1; }
+
+    void wheel(const QWheelEvent *e, int notch)
+    {
+        const double time = double(e->timestamp());
+        if (e->phase() == Qt::ScrollBegin) {
+            stop();
+        } else if (e->phase() == Qt::ScrollEnd) {
+            if (const double v = speed(time); m_kind == Fingers && state() == Running && qAbs(v) > 0.1)
+                begin(RunOut, now() + v * runOut / 3); // starts as fast as they were
+        } else if (e->phase() == Qt::NoScrollPhase && e->source() == Qt::MouseEventNotSynthesized) {
+            const double from = state() == Running && m_kind == Wheel ? m_goal : now();
+            begin(Wheel, within(from - e->angleDelta().y() / 120.0 * notch));
+        } else if (const int by = e->pixelDelta().y()) {
+            const double here = m_clock.nsecsElapsed() / 1e6;
+            if (state() != Running || m_kind != Fingers) {
+                m_track = {{time - 8, now()}};
+                m_ahead = here - time;
+            }
+            if (m_track.size() > 60)
+                m_track.remove(0, 30);
+            m_track.append({time, within(m_track.last().at - by)});
+            m_ahead = qMin(m_ahead, here - time);
+            begin(Fingers, m_track.last().at);
+        }
+    }
+
+protected:
+    void updateCurrentTime(int time) override
+    {
+        const double t = time - m_since;
+        bool there;
+        if (m_kind == Fingers) {
+            m_at = fingers(m_clock.nsecsElapsed() / 1e6 - m_ahead - 10);
+            there = t > 100; // until they move again
+        } else {
+            const double left = 1 - qMin(1.0, t / (m_kind == Wheel ? 250 : runOut));
+            m_at = m_goal + (m_from - m_goal) * left * left * left;
+            there = !left || m_at != within(m_at);
+        }
+        m_bar->take(qRound(m_at));
+        if (there)
+            stop();
+    }
+
+private:
+    enum Kind { Wheel, Fingers, RunOut };
+    static constexpr double runOut = 950; // ms. What moves by itself in Windows loses 95 percent of its speed in a second.
+
+    double now() const { return state() == Running ? m_at : m_bar->value(); }
+    double within(double at) const { return qBound(0.0, at, double(m_bar->most())); }
+
+    void begin(Kind kind, double goal)
+    {
+        m_from = now();
+        m_goal = goal;
+        m_kind = kind;
+        m_since = state() == Running ? currentTime() : -10; // the first step comes at once
+        if (state() != Running)
+            start();
+    }
+
+    // Where the fingers were. The touchpad tells it every few ms, but not just when a picture is drawn.
+    double fingers(double time) const
+    {
+        for (qsizetype i = m_track.size() - 1; i > 0; --i) {
+            const Report &a = m_track[i - 1], &b = m_track[i];
+            if (time >= a.time)
+                return b.time > a.time ? a.at + (b.at - a.at) * qMin(1.0, (time - a.time) / (b.time - a.time)) : b.at;
+        }
+        return m_track.first().at;
+    }
+
+    // How fast they were in the end
+    double speed(double time) const
+    {
+        if (m_track.isEmpty() || time - m_track.last().time > 50)
+            return 0; // they had stopped
+        const Report &last = m_track.last();
+        qsizetype i = m_track.size() - 1;
+        while (i > 0 && last.time - m_track[i - 1].time < 80)
+            --i;
+        return last.time > m_track[i].time ? qBound(-8.0, (last.at - m_track[i].at) / (last.time - m_track[i].time), 8.0) : 0;
+    }
+
+    struct Report { double time, at; };
+    OverlayBar *m_bar;
+    QElapsedTimer m_clock;
+    QList<Report> m_track;
+    double m_ahead = 0; // of m_clock compared with the clock of the reports
+    Kind m_kind = Wheel;
+    double m_at = 0, m_from = 0, m_goal = 0;
+    int m_since = 0;
+};
 
 // Sizes, colours and times are those of Windows' own style files.
 const OverlayBar::Style OverlayBar::light{16, 0, 2000, Qt::black, QColor(0x7a, 0x7a, 0x7a), QColor(0xe6, 0xe6, 0xe6, 0xe5)};
 const OverlayBar::Style OverlayBar::dark{16, 0, 2000, Qt::white, QColor(0x85, 0x85, 0x85), QColor(0x1f, 0x1f, 0x1f, 0xe5)};
 const OverlayBar::Style OverlayBar::start{12, 1, 3000, Qt::white, QColor(0xff, 0xff, 0xff, 0x99), QColor(0xff, 0xff, 0xff, 0x19)};
 
-OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style)
+OverlayBar::OverlayBar(const Style &style, QWidget *in) : QWidget(in), m_style(style), m_glide(new Glide(this))
 {
     setCursor(Qt::ArrowCursor);
     hide();
@@ -53,9 +166,23 @@ void OverlayBar::setNumbers(int total, const QRect &area)
     update();
 }
 
+void OverlayBar::wheel(QWheelEvent *e)
+{
+    m_glide->wheel(e, m_notch);
+    e->accept();
+}
+
 void OverlayBar::setValue(int value)
 {
-    value = qBound(0, value, qMax(0, m_total - m_area.height()));
+    if (qBound(0, value, most()) == m_value)
+        return;
+    m_glide->stop();
+    take(value);
+}
+
+void OverlayBar::take(int value)
+{
+    value = qBound(0, value, most());
     if (value == m_value)
         return;
     m_value = value;
@@ -126,6 +253,7 @@ bool OverlayBar::eventFilter(QObject *o, QEvent *e)
                 t->stop();
             m_fade.stop();
             m_grow.stop();
+            m_glide->stop();
             m_shown = m_open = 0;
             m_over = false;
             m_part = m_down = None;
@@ -236,19 +364,19 @@ ThinScroll::ThinScroll(QWidget *content, QWidget *parent, const OverlayBar::Styl
     viewport()->setAutoFillBackground(false);
     setWidget(content);
     content->setAutoFillBackground(false);
-    verticalScrollBar()->setSingleStep(36);
+    m_bar->setNotch(108);
 
     connect(verticalScrollBar(), &QScrollBar::rangeChanged, this, &ThinScroll::refresh);
     connect(verticalScrollBar(), &QScrollBar::valueChanged, m_bar, &OverlayBar::setValue);
-    connect(m_bar, &OverlayBar::moved, verticalScrollBar(), &QScrollBar::setValue);
+    connect(m_bar, &OverlayBar::moved, this, [this](int value) {
+        verticalScrollBar()->setValue(value);
+        if (!viewport()->underMouse() || QGuiApplication::mouseButtons())
+            return;
+        const QPointF at = QCursor::pos(); // something else is there now
+        QMouseEvent move(QEvent::MouseMove, this->widget()->mapFromGlobal(at), at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(this->widget(), &move);
+    });
 }
 
 void ThinScroll::refresh() { m_bar->setNumbers(verticalScrollBar()->maximum() + height(), rect()); }
 void ThinScroll::resizeEvent(QResizeEvent *e) { QScrollArea::resizeEvent(e); refresh(); }
-
-bool ThinScroll::event(QEvent *e)
-{
-    if (e->type() == QEvent::Wheel) // from the bar, which lies over the content
-        return QCoreApplication::sendEvent(verticalScrollBar(), e);
-    return QScrollArea::event(e);
-}

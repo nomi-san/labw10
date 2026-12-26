@@ -4,6 +4,16 @@
 #include <QTimer>
 #include <QVariantAnimation>
 
+// Counts notches of the wheel, for values that change in steps. Up is positive. On a touchpad, 30 pixels are one notch.
+class Notches
+{
+public:
+    int count(const QWheelEvent *e);
+
+private:
+    double m_rest = 0;
+};
+
 // The scroll bar of Windows 10 apps. It lies over the right edge of an area: a thin line while the mouse moves there, and a full
 // bar with arrows while the pointer is over it.
 class OverlayBar : public QWidget
@@ -22,6 +32,8 @@ public:
     void setNumbers(int total, const QRect &area);
     int value() const { return m_value; }
     void setValue(int value);
+    void setNotch(int pixels) { m_notch = pixels; } // how far one notch of the wheel goes
+    void wheel(QWheelEvent *e);
 
 signals:
     void moved(int value);
@@ -33,19 +45,24 @@ protected:
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override {}
+    void wheelEvent(QWheelEvent *e) override { wheel(e); }
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
+    friend class Glide;
     enum Part { None, Up, Down, PageUp, PageDown, Thumb };
     QRect thumb() const;
     Part partAt(int y) const;
     void pointerAt(const QPoint &p); // in the widget that it lies in
     void step();
+    int most() const { return qMax(0, m_total - m_area.height()); }
+    void take(int value);
     void run(QVariantAnimation &a, qreal &value, qreal to);
 
     const Style m_style;
     QRect m_area;
-    int m_total = 0, m_value = 0, m_grab = 0;
+    int m_total = 0, m_value = 0, m_grab = 0, m_notch = 60;
+    class Glide *m_glide;
     bool m_over = false;
     Part m_part = None, m_down = None;
     qreal m_shown = 0, m_open = 0; // 0 to 1
@@ -61,7 +78,7 @@ public:
     explicit ThinScroll(QWidget *content, QWidget *parent, const OverlayBar::Style &style);
 
 protected:
-    bool event(QEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override { m_bar->wheel(e); }
     void resizeEvent(QResizeEvent *) override;
 
 private:

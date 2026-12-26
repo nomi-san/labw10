@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/scroll.h"
 #include <PulseAudioQt/Sink>
 #include <QPointer>
 #include <QWidget>
@@ -50,4 +51,5 @@ private:
     void slideTo(int x);
     bool m_list = false, m_drag = false;
     QPoint m_mouse{-1, -1};
+    Notches m_notches;
 };

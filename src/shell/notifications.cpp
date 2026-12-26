@@ -464,7 +464,4 @@ void ActionCenter::mouseMoveEvent(QMouseEvent *e)
     update();
 }
 
-void ActionCenter::wheelEvent(QWheelEvent *e)
-{
-    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
-}
+void ActionCenter::wheelEvent(QWheelEvent *e) { m_bar->wheel(e); }

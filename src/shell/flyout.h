@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A popup that belongs to the taskbar, such as the start menu or the calendar.
 #pragma once
+#include <QVariantAnimation>
 #include <QWidget>
 
-class QPropertyAnimation;
 class QTimer;
 
 // The window is transparent and covers the whole area beside the taskbar, but only the popup itself takes
@@ -40,13 +40,15 @@ protected:
 
 private:
     void focusMoved(QWindow *to);
+    void put();
     void dropPictures();
 
     QWidget *m_content;
     Place m_place;
     int m_anchor = 0;
-    bool m_open = false, m_hadFocus = false;
+    bool m_open = false, m_hadFocus = false, m_first = false;
     qint64 m_closedAt = 0;
-    QPropertyAnimation *m_slide;
+    QVariantAnimation m_slide; // 1 to 0: how far it still is from its place
+    QPoint m_there, m_way;     // its place, and where it comes from as seen from there
     QTimer *m_drop;
 };

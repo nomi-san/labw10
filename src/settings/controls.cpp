@@ -269,6 +269,7 @@ public:
         resize(r.width(), shown * row + 2 * edge);
         m_bar->setNumbers(count() * row + 2 * edge - 2, rect().adjusted(1, 1, -1, -1));
         m_bar->setValue((m_hot - shown / 2) * row);
+        m_bar->setNotch(3 * row);
         connect(m_bar, &OverlayBar::moved, this, qOverload<>(&QWidget::update));
         connect(m_bar, &OverlayBar::entered, this, [this] { m_hot = -1; update(); });
         move(box->mapToGlobal(r.topLeft() - QPoint(0, top(qMax(0, m_hot)))));
@@ -312,7 +313,7 @@ protected:
         if (n >= 0 && (std::exchange(m_down, false) || m_moved))
             finish(n);
     }
-    void wheelEvent(QWheelEvent *e) override { m_bar->setValue(m_bar->value() - e->angleDelta().y() * 3 * row / 120); }
+    void wheelEvent(QWheelEvent *e) override { m_bar->wheel(e); }
     void keyPressEvent(QKeyEvent *e) override
     {
         switch (e->key()) {

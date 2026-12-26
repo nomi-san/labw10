@@ -166,4 +166,10 @@ void VolumePanel::mouseMoveEvent(QMouseEvent *e)
     update();
 }
 
-void VolumePanel::wheelEvent(QWheelEvent *e) { Audio::instance()->setPercent(Audio::instance()->percent() + (e->angleDelta().y() > 0 ? 2 : -2)); }
+// Up is louder, also on a touchpad that scrolls the other way.
+void VolumePanel::wheelEvent(QWheelEvent *e)
+{
+    e->accept();
+    if (const int n = m_notches.count(e) * (e->inverted() ? -1 : 1))
+        Audio::instance()->setPercent(Audio::instance()->percent() + 2 * n);
+}

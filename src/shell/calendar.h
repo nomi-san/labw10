@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "common/scroll.h"
 #include <QDate>
 #include <QTimer>
 #include <QWidget>
@@ -26,4 +27,5 @@ private:
     QTimer m_tick;
     QDate m_month, m_picked;
     QPoint m_mouse{-1, -1};
+    Notches m_notches;
 };

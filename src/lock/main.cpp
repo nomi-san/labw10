@@ -7,6 +7,7 @@
 //   labw10-lock --sign-in <user>, which signs a user in with greetd and ends
 #include "check.h"
 #include "common/data.h"
+#include "common/frames.h"
 #include "greetd.h"
 #include "lockscreen.h"
 
@@ -29,6 +30,7 @@ static int showScreen(int argc, char **argv, bool login)
     qputenv("QT_QPA_PLATFORM", "wayland");
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("labw10-lock"));
+    Frames::install(&app);
     QGuiApplication::setQuitOnLastWindowClosed(false);
     QIcon::setThemeName(QStringLiteral("labw10"));
     Labw10::setGreyText(true);

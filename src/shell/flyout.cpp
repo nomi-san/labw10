@@ -7,10 +7,10 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QPropertyAnimation>
 #include <QScreen>
 #include <QTimer>
 #include <QWindow>
+#include <utility>
 
 static QList<Flyout *> &flyouts()
 {
@@ -19,15 +19,18 @@ static QList<Flyout *> &flyouts()
 }
 
 Flyout::Flyout(QWidget *content, Place place, const QString &scope)
-    : m_content(content), m_place(place), m_slide(new QPropertyAnimation(content, "pos", this)), m_drop(new QTimer(this))
+    : m_content(content), m_place(place), m_drop(new QTimer(this))
 {
     setAttribute(Qt::WA_TranslucentBackground);
     content->setParent(this);
     using W = LayerShellQt::Window;
     Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), 0,
                 W::KeyboardInteractivityOnDemand);
-    m_slide->setDuration(160);
-    m_slide->setEasingCurve(QEasingCurve::OutCubic);
+    m_slide.setStartValue(1.0);
+    m_slide.setEndValue(0.0);
+    m_slide.setDuration(160);
+    m_slide.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_slide, &QVariantAnimation::valueChanged, this, &Flyout::put);
     m_drop->setSingleShot(true);
     m_drop->setInterval(2000);
     connect(m_drop, &QTimer::timeout, this, &Flyout::dropPictures);
@@ -58,14 +61,13 @@ void Flyout::place()
     const Look::Dock &bar = Look::dock;
     const int right = width() - s.width(), bottom = height() - s.height();
     const auto along = [this](int size, int last) { return m_place == AtStart ? 0 : m_place == AtTray ? last : qBound(0, m_anchor - size / 2, qMax(0, last)); };
-    const QPoint end = bar.upright() ? QPoint(bar.edge == Look::Edge::Left ? 0 : right, along(s.height(), bottom))
-                                     : QPoint(along(s.width(), right), bar.edge == Look::Edge::Top ? 0 : bottom);
-    if (m_slide->state() == QAbstractAnimation::Running)
-        m_slide->setEndValue(end);
-    else
-        m_content->move(end);
-    windowHandle()->setMask(QRect(end, s));
+    m_there = bar.upright() ? QPoint(bar.edge == Look::Edge::Left ? 0 : right, along(s.height(), bottom))
+                            : QPoint(along(s.width(), right), bar.edge == Look::Edge::Top ? 0 : bottom);
+    put();
+    windowHandle()->setMask(QRect(m_there, s));
 }
+
+void Flyout::put() { m_content->move(m_there + m_way * m_slide.currentValue().toDouble()); }
 
 void Flyout::open(QScreen *screen)
 {
@@ -79,16 +81,12 @@ void Flyout::open(QScreen *screen)
         setGeometry(Look::dock.beside(screen->geometry()));
         LayerShellQt::Window::get(windowHandle())->setMargins(Look::dock.room());
     }
-    m_slide->stop();
-    place();
     const Look::Edge edge = Look::dock.edge; // it comes out of the taskbar
-    const QPoint end = m_content->pos();
-    const QPoint from = end + (edge == Look::Edge::Left ? QPoint(-60, 0) : edge == Look::Edge::Top ? QPoint(0, -60) : edge == Look::Edge::Right ? QPoint(60, 0) : QPoint(0, 60));
-    m_slide->setStartValue(from);
-    m_slide->setEndValue(end);
-    m_content->move(from);
+    m_way = edge == Look::Edge::Left ? QPoint(-60, 0) : edge == Look::Edge::Top ? QPoint(0, -60) : edge == Look::Edge::Right ? QPoint(60, 0) : QPoint(0, 60);
+    m_slide.setCurrentTime(0);
+    place();
+    m_first = true;
     show();
-    m_slide->start();
     Q_EMIT openChanged(true);
 }
 
@@ -98,7 +96,7 @@ void Flyout::dismiss()
         return;
     m_open = false;
     m_closedAt = QDateTime::currentMSecsSinceEpoch();
-    m_slide->stop();
+    m_slide.stop();
     hide();
     m_drop->start();
     Q_EMIT openChanged(false);
@@ -135,6 +133,8 @@ void Flyout::paintEvent(QPaintEvent *e)
     QPainter p(this);
     p.setCompositionMode(QPainter::CompositionMode_Source);
     p.fillRect(e->rect(), Qt::transparent);
+    if (std::exchange(m_first, false)) // The first picture takes longest. The time runs from when it can be seen.
+        m_slide.start();
 }
 
 void Flyout::resizeEvent(QResizeEvent *) { place(); }

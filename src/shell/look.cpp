@@ -102,6 +102,29 @@ QColor over(const QColor &base, int alpha)
     return QColor(mix(base.red()), mix(base.green()), mix(base.blue()));
 }
 
+namespace {
+// labwc tells all panels their size whenever one of them changes. Qt then sends each whole picture again, also the large one of
+// the desktop, and that just when a popup begins to move. If the size is still the same, the picture is there already.
+class SameSize : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() != QEvent::Expose && e->type() != QEvent::Paint) // Paint: it was visible before
+            return false;
+        const auto *w = static_cast<QWindow *>(o);
+        const std::pair now(w->size(), w->devicePixelRatio());
+        return std::exchange(m_last, now) == now && e->type() == QEvent::Paint;
+    }
+
+private:
+    std::pair<QSize, qreal> m_last;
+};
+} // namespace
+
 LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Window::Layer layer,
                             LayerShellQt::Window::Anchors anchors, int exclusiveZone,
                             LayerShellQt::Window::KeyboardInteractivity keyboard)
@@ -109,6 +132,7 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
     w->setAttribute(Qt::WA_AlwaysShowToolTips); // Qt shows them only in the window with the focus, and panels rarely have it
     w->setWindowFlag(Qt::FramelessWindowHint);
     w->winId(); // creates the native window that layer-shell needs
+    w->windowHandle()->installEventFilter(new SameSize(w));
     auto *ls = LayerShellQt::Window::get(w->windowHandle());
     ls->setScope(scope);
     ls->setLayer(layer);

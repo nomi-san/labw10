@@ -451,9 +451,6 @@ void BluetoothPanel::mousePressEvent(QMouseEvent *e)
 
 void BluetoothPanel::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPoint(); update(); }
 
-void BluetoothPanel::wheelEvent(QWheelEvent *e)
-{
-    m_bar->setValue(m_bar->value() - e->angleDelta().y() / 2);
-}
+void BluetoothPanel::wheelEvent(QWheelEvent *e) { m_bar->wheel(e); }
 
 #include "bluetooth.moc"
