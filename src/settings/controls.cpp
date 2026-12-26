@@ -82,19 +82,23 @@ Toggle::Toggle(const QString &title, QWidget *parent) : QCheckBox(title, parent)
 int Toggle::titleHeight(int width) const { return text().isEmpty() ? -10 : wrapped(text(), Ui::body, qMin(width, widest)); }
 int Toggle::heightForWidth(int width) const { return titleHeight(width) + 36; }
 QSize Toggle::sizeHint() const { return {qMax(148, Ui::widthOf(Ui::font(Ui::body), text())), heightForWidth(9999)}; }
-bool Toggle::hitButton(const QPoint &pos) const { return QRect(0, titleHeight(width()) + 4, 96, 32).contains(pos); }
 
 void Toggle::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    const int top = titleHeight(width()) + 10;
-    const bool on = isChecked(), hot = underMouse() && hitButton(mapFromGlobal(QCursor::pos()));
-    const QColor words = ink(isEnabled() ? 100 : 40);
     if (!text().isEmpty())
-        wrap(p, QRect(0, 0, qMin(width(), widest), top), text(), Ui::body, words);
-    p.setPen(words);
+        wrap(p, QRect(0, 0, qMin(width(), widest), height()), text(), Ui::body, ink(isEnabled() ? 100 : 40));
+    paintSwitch(p);
+}
+
+void Toggle::paintSwitch(QPainter &p)
+{
+    const bool on = isChecked(), hot = underMouse() && hitButton(mapFromGlobal(QCursor::pos()));
+    p.save();
+    p.translate(place());
+    p.setPen(ink(isEnabled() ? 100 : 40));
     p.setFont(Ui::font(Ui::body));
-    Ui::line(p, QPointF(56, top + 1), on ? tr("On") : tr("Off"));
+    Ui::line(p, QPointF(56, 1), on ? tr("On") : tr("Off"));
 
     const qreal at = m_slide.state() == QAbstractAnimation::Running ? m_slide.currentValue().toReal() : on;
     p.setRenderHint(QPainter::Antialiasing);
@@ -102,22 +106,55 @@ void Toggle::paintEvent(QPaintEvent *)
     if (isDown()) {
         p.setPen(Qt::NoPen);
         p.setBrush(ink(60));
-        p.drawRoundedRect(QRectF(0, top, 44, 20), 10, 10);
+        p.drawRoundedRect(QRectF(0, 0, 44, 20), 10, 10);
         knob = Ui::theme().window;
     } else if (on) {
         p.setPen(Qt::NoPen);
         p.setBrush(!isEnabled() ? ink(20) : hot ? Ui::accent(1) : Ui::accent());
-        p.drawRoundedRect(QRectF(0, top, 44, 20), 10, 10);
+        p.drawRoundedRect(QRectF(0, 0, 44, 20), 10, 10);
         knob = isEnabled() ? Ui::theme().window : ink(40);
     } else {
         p.setPen(QPen(ink(!isEnabled() ? 40 : hot ? 100 : 80), 2));
         p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(1, top + 1, 42, 18), 9, 9);
+        p.drawRoundedRect(QRectF(1, 1, 42, 18), 9, 9);
         knob = ink(!isEnabled() ? 40 : hot ? 100 : 80);
     }
     p.setPen(Qt::NoPen);
     p.setBrush(knob);
-    p.drawEllipse(QRectF(5 + 24 * at, top + 5, 10, 10));
+    p.drawEllipse(QRectF(5 + 24 * at, 5, 10, 10));
+    p.restore();
+}
+
+void IconToggle::setSymbol(const QString &name, int size)
+{
+    m_symbol = name;
+    m_size = size;
+    update();
+}
+
+void IconToggle::setIcon(const QPixmap &icon, const QString &about)
+{
+    m_icon = icon;
+    m_about = about;
+    update();
+}
+
+void IconToggle::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.fillRect(0, 0, 40, 40, Ui::accent());
+    if (!m_symbol.isEmpty())
+        p.drawPixmap(QPoint(40 - m_size, 40 - m_size) / 2, Labw10::symbol(m_symbol, m_size, Qt::white, devicePixelRatioF()));
+    else
+        p.drawPixmap(QRect(12, 12, 16, 16), m_icon);
+    p.setFont(Ui::font(Ui::body));
+    const auto line = [&](int y, const QString &t, int strength) {
+        p.setPen(ink(strength));
+        Ui::line(p, QPointF(50, y), p.fontMetrics().elidedText(t, Qt::ElideRight, 228));
+    };
+    line(m_about.isEmpty() ? 10 : -1, text(), 100);
+    line(17, m_about, 60);
+    paintSwitch(p);
 }
 
 // -------------------------------------------------------------------------------------------------

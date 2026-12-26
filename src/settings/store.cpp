@@ -15,8 +15,17 @@ Store *Store::instance()
 
 QVariant Store::get(const QString &key, const QVariant &fallback) { return Labw10::settings().value(key, fallback); }
 
-void Store::set(const QString &key, const QVariant &value)
+QStringList Store::list(const QString &key)
 {
+    QStringList l = get(key).toStringList();
+    l.removeAll(QString()); // what an empty line in the file gives
+    return l;
+}
+
+void Store::set(const QString &key, const QVariant &wanted)
+{
+    // QSettings would write an empty list as @Invalid().
+    const QVariant value = wanted.typeId() == QMetaType::QStringList && wanted.toStringList().isEmpty() ? QVariant(QString()) : wanted;
     QSettings &s = Labw10::settings();
     if (s.value(key) == value)
         return;

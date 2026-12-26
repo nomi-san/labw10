@@ -30,6 +30,9 @@ Page *newColorsPage();
 Page *newFontsPage();
 Page *newStartMenuPage();
 Page *newStartFoldersPage();
+Page *newTaskbarPage();
+Page *newTrayIconsPage();
+Page *newSystemIconsPage();
 #ifdef LABW10_TESTS
 Page *newTestPage();
 #endif

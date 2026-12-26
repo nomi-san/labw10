@@ -28,6 +28,14 @@ void Page::setAbove(QWidget *w, int above)
             QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
 }
 
+void Page::remove(QWidget *w)
+{
+    m_entries.removeIf([w](const Entry &e) { return e.widget == w; });
+    w->hide();
+    w->deleteLater();
+    QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
+}
+
 void Page::setEdge(int left)
 {
     if (std::exchange(m_edge, left) == left)

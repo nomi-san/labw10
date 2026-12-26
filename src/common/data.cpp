@@ -96,6 +96,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("music"), QStringLiteral("folder-music-symbolic")}, {QStringLiteral("picture"), QStringLiteral("folder-pictures-symbolic")},
         {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
+        {QStringLiteral("clock"), QStringLiteral("clock")}, {QStringLiteral("globe"), QStringLiteral("globe")}, {QStringLiteral("notes"), QStringLiteral("dialog-messages")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging

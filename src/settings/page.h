@@ -23,6 +23,7 @@ public:
     Link *link(const QString &text, const QString &page, int above);
 
     void setAbove(QWidget *entry, int above);
+    void remove(QWidget *entry); // and deletes it
     void setEdge(int left); // from the left edge of the window or of the sidebar
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override { return arrange(width, false); }

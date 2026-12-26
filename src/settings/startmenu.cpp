@@ -27,9 +27,9 @@ Page *newStartFoldersPage()
     for (const auto &[id, text] : folders) {
         const QString name = QString::fromLatin1(id);
         auto *t = p->add(new Toggle(text), id == folders[0].first ? 20 : 10);
-        t->setChecked(Store::get(key).toStringList().contains(name));
+        t->setChecked(Store::list(key).contains(name));
         QObject::connect(t, &QCheckBox::toggled, t, [key, name](bool on) {
-            QStringList all = Store::get(key).toStringList();
+            QStringList all = Store::list(key);
             all.removeAll(name);
             if (on)
                 all << name;

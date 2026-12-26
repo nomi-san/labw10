@@ -22,6 +22,7 @@ add_executable(labw10-settings
 	startmenu.cpp
 	startpage.cpp startpage.h
 	store.cpp store.h
+	taskbar.cpp
 	tiles.cpp tiles.h
 	ui.cpp ui.h
 	window.cpp window.h)

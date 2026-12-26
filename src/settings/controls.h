@@ -44,11 +44,34 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override;
-    bool hitButton(const QPoint &pos) const override;
+    bool hitButton(const QPoint &pos) const override { return QRect(place() - QPoint(0, 6), QSize(96, 32)).contains(pos); }
+    virtual QPoint place() const { return {0, titleHeight(width()) + 10}; } // of the switch itself
+    void paintSwitch(QPainter &p);
 
 private:
     int titleHeight(int width) const;
     QVariantAnimation m_slide;
+};
+
+// A switch in a list: with an icon on an accent coloured square, a name, and maybe a grey line below that
+class IconToggle : public Toggle
+{
+    Q_OBJECT
+public:
+    explicit IconToggle(const QString &name, QWidget *parent = nullptr) : Toggle(name, parent) {}
+    void setSymbol(const QString &name, int size);
+    void setIcon(const QPixmap &icon, const QString &about);
+    int heightForWidth(int) const override { return 40; }
+    QSize sizeHint() const override { return {448, 40}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    QPoint place() const override { return {294, m_about.isEmpty() ? 12 : 0}; }
+
+private:
+    QString m_symbol, m_about;
+    int m_size = 16;
+    QPixmap m_icon;
 };
 
 class Check : public QCheckBox

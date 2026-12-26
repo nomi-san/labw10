@@ -35,6 +35,13 @@ const QList<PageInfo> &pages()
          {tr("Show more tiles on Start"), tr("Show app list in Start menu"), tr("Show recently added apps"), tr("Show most used apps")}, newStartMenuPage},
         {QStringLiteral("start-folders"), {}, QStringLiteral("start"), tr("Choose which folders appear on Start"),
          {tr("Documents|start menu sidebar folder"), tr("Downloads|start menu sidebar folder"), tr("Pictures|start menu sidebar folder")}, newStartFoldersPage},
+        {QStringLiteral("taskbar"), QStringLiteral("personalization"), QStringLiteral("taskbar"), tr("Taskbar"),
+         {tr("Automatically hide the taskbar|autohide"), tr("Use small taskbar buttons|size icons"), tr("Taskbar location on screen|position left top right bottom move"),
+          tr("Show taskbar on all displays|second screen monitor"), tr("Show taskbar buttons on|second screen monitor windows")}, newTaskbarPage},
+        {QStringLiteral("taskbar-icons"), {}, QStringLiteral("taskbar"), tr("Select which icons appear on the taskbar"),
+         {tr("Always show all icons in the notification area|tray hidden")}, newTrayIconsPage},
+        {QStringLiteral("taskbar-system"), {}, QStringLiteral("taskbar"), tr("Turn system icons on or off"),
+         {tr("Clock|tray time"), tr("Volume|tray sound speaker"), tr("Network|tray wifi"), tr("Action Center|tray notifications")}, newSystemIconsPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),
          {tr("Watermark|activate linux windows license")}, newActivationPage},
     };

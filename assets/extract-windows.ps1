@@ -76,10 +76,12 @@ $glyphs = [ordered]@{
 	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930
 	# of the sidebar in Start
 	music = 0xEC4F; video = 0xE714; 'personal-folder' = 0xEC25; 'all-apps' = 0xE71D
+	# of the list of system icons
+	clock = 0xE121; notes = 0xEC42
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93
-$sizes = 10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96
+$sizes = 10, 12, 13, 14, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96
 foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, $(if ($k -eq 'user') { $sizes + 100, 125, 150, 200 } else { $sizes }), "$Out\glyphs") }
 [Glyphs]::SaveFitted('Segoe UI Symbol', 0xE2F9, 'gear', $sizes, "$Out\glyphs", 0.75)
 "symbols              $($glyphs.Count + 1)"
