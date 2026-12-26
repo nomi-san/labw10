@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 26 Dec 2026 20:25:16 +0700
+Subject: [PATCH] ssd: give dialogs a close button only
+
+---
+ docs/labwc-config.5.scd |  4 ++++
+ include/view.h          |  6 ++++++
+ include/window-rules.h  |  1 +
+ src/config/rcxml.c      |  2 ++
+ src/ssd/ssd-titlebar.c  | 31 +++++++++++++++++++++++++++++--
+ src/view.c              | 27 +++++++++++++++++++++++++++
+ src/window-rules.c      |  3 +++
+ src/xdg.c               |  2 ++
+ src/xwayland.c          |  2 ++
+ 9 files changed, 76 insertions(+), 2 deletions(-)
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index a1de609..debdfdd 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -1533,6 +1533,10 @@ situation.
+ 	Note: X11 window always-on-top requests are disallowed by default.
+ 	This window rule offers a means of allowing it.
+ 
++*<windowRules><windowRule dialog="">* [yes|no|default]
++	*dialog* gives a window a titlebar with a close button only. By default
++	this is done for windows that belong to another one.
++
+ *<windowRules><windowRule fixedPosition="">* [yes|no|default]
+ 	*fixedPosition* disallows interactive move/resize and prevents
+ 	re-positioning in response to changes in reserved output space, which
+diff --git a/include/view.h b/include/view.h
+index 46943ab..71cbcb8 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -103,6 +103,8 @@ struct mappable {
+ struct view_size_hints {
+ 	int min_width;
+ 	int min_height;
++	int max_width;
++	int max_height;
+ 	int width_inc;
+ 	int height_inc;
+ 	int base_width;
+@@ -622,6 +624,10 @@ void view_set_icon(struct view *view, const char *icon_name,
+ 	struct wl_array *buffers);
+ 
+ struct view_size_hints view_get_size_hints(struct view *view);
++/* returns true if the client does not allow any other size */
++bool view_has_fixed_size(struct view *view);
++/* returns true if view belongs to another one, or if a window rule says so */
++bool view_is_dialog(struct view *view);
+ void view_adjust_size(struct view *view, int *w, int *h);
+ 
+ void view_evacuate_region(struct view *view);
+diff --git a/include/window-rules.h b/include/window-rules.h
+index 624f3b8..cdc11fc 100644
+--- a/include/window-rules.h
++++ b/include/window-rules.h
+@@ -41,6 +41,7 @@ struct window_rule {
+ 	enum property fixed_position;
+ 	enum property icon_prefer_client;
+ 	enum property allow_always_on_top;
++	enum property dialog;
+ 
+ 	struct wl_list link; /* struct rcxml.window_rules */
+ };
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index 4cc3e5e..8ad79f8 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -340,6 +340,8 @@ fill_window_rule(xmlNode *node)
+ 			set_property(content, &window_rule->fixed_position);
+ 		} else if (!strcasecmp(key, "allowAlwaysOnTop")) {
+ 			set_property(content, &window_rule->allow_always_on_top);
++		} else if (!strcasecmp(key, "dialog")) {
++			set_property(content, &window_rule->dialog);
+ 		}
+ 	}
+ 
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index 44c567c..7df251b 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -230,6 +230,27 @@ set_alt_button_icon(struct ssd *ssd, enum lab_node_type type, bool enable)
+  * Usually this function just enables all the nodes for buttons, but some
+  * buttons can be hidden for small windows (e.g. xterm -geometry 1x1).
+  */
++/*
++ * Dialogs only have a close button, and no icon either if they cannot be
++ * resized. Other windows of a fixed size cannot be maximized.
++ */
++static bool
++view_wants_button(struct view *view, enum lab_node_type type)
++{
++	switch (type) {
++	case LAB_NODE_BUTTON_CLOSE:
++		return true;
++	case LAB_NODE_BUTTON_WINDOW_ICON:
++	case LAB_NODE_BUTTON_WINDOW_MENU:
++		return !view_has_fixed_size(view) || !view->impl->get_parent
++			|| !view->impl->get_parent(view);
++	case LAB_NODE_BUTTON_MAXIMIZE:
++		return !view_has_fixed_size(view) && !view_is_dialog(view);
++	default:
++		return !view_is_dialog(view);
++	}
++}
++
+ static void
+ update_visible_buttons(struct ssd *ssd)
+ {
+@@ -268,14 +289,16 @@ update_visible_buttons(struct ssd *ssd)
+ 		struct ssd_button *button;
+ 		wl_list_for_each(button, &subtree->buttons_left, link) {
+ 			wlr_scene_node_set_enabled(button->node,
+-				button_count < button_count_left);
++				button_count < button_count_left
++				&& view_wants_button(view, button->type));
+ 			button_count++;
+ 		}
+ 
+ 		button_count = 0;
+ 		wl_list_for_each(button, &subtree->buttons_right, link) {
+ 			wlr_scene_node_set_enabled(button->node,
+-				button_count < button_count_right);
++				button_count < button_count_right
++				&& view_wants_button(view, button->type));
+ 			button_count++;
+ 		}
+ 	}
+@@ -474,6 +497,10 @@ get_title_offsets(struct ssd *ssd, int *offset_left, int *offset_right)
+ 				+ button_spacing;
+ 		}
+ 	}
++	if (*offset_left == padding_width) {
++		/* no icon, so the title starts where the icon would */
++		*offset_left += rc.theme->window_icon_padding_left;
++	}
+ 	wl_list_for_each(button, &subtree->buttons_right, link) {
+ 		if (button->node->enabled) {
+ 			*offset_right += ssd_get_button_width(button->type, ssd->view)
+diff --git a/src/view.c b/src/view.c
+index 1f1ec11..9090e4b 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -674,6 +674,29 @@ view_get_size_hints(struct view *view)
+ 	return (struct view_size_hints){0};
+ }
+ 
++bool
++view_has_fixed_size(struct view *view)
++{
++	struct view_size_hints hints = view_get_size_hints(view);
++	return hints.max_width > 0 && hints.max_height > 0
++		&& hints.min_width >= hints.max_width
++		&& hints.min_height >= hints.max_height;
++}
++
++bool
++view_is_dialog(struct view *view)
++{
++	assert(view);
++	switch (window_rules_get_property(view, "dialog")) {
++	case LAB_PROP_TRUE:
++		return true;
++	case LAB_PROP_FALSE:
++		return false;
++	default:
++		return view->impl->get_parent && view->impl->get_parent(view);
++	}
++}
++
+ static void
+ substitute_nonzero(int *a, int *b)
+ {
+@@ -1465,6 +1488,10 @@ void
+ view_toggle_maximize(struct view *view, enum view_axis axis)
+ {
+ 	assert(view);
++	if (view->maximized == VIEW_AXIS_NONE
++			&& (view_is_dialog(view) || view_has_fixed_size(view))) {
++		return;
++	}
+ 	switch (axis) {
+ 	case VIEW_AXIS_HORIZONTAL:
+ 	case VIEW_AXIS_VERTICAL:
+diff --git a/src/window-rules.c b/src/window-rules.c
+index 4118ae3..07d71d1 100644
+--- a/src/window-rules.c
++++ b/src/window-rules.c
+@@ -114,6 +114,9 @@ window_rules_get_property(struct view *view, const char *property)
+ 					&& !strcasecmp(property, "allowAlwaysOnTop")) {
+ 				return rule->allow_always_on_top;
+ 			}
++			if (rule->dialog && !strcasecmp(property, "dialog")) {
++				return rule->dialog;
++			}
+ 		}
+ 	}
+ 	return LAB_PROP_UNSPECIFIED;
+diff --git a/src/xdg.c b/src/xdg.c
+index 3c62b52..68fc11d 100644
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -76,6 +76,8 @@ xdg_toplevel_view_get_size_hints(struct view *view)
+ 	return (struct view_size_hints){
+ 		.min_width = state->min_width,
+ 		.min_height = state->min_height,
++		.max_width = state->max_width,
++		.max_height = state->max_height,
+ 	};
+ }
+ 
+diff --git a/src/xwayland.c b/src/xwayland.c
+index 5dd1a47..ea200fc 100644
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -97,6 +97,8 @@ xwayland_view_get_size_hints(struct view *view)
+ 	return (struct view_size_hints){
+ 		.min_width = hints->min_width,
+ 		.min_height = hints->min_height,
++		.max_width = hints->max_width,
++		.max_height = hints->max_height,
+ 		.width_inc = hints->width_inc,
+ 		.height_inc = hints->height_inc,
+ 		.base_width = hints->base_width,
+-- 
+2.49.0.windows.1
+
