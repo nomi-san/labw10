@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "search.h"
 #include "pages.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QKeyEvent>
 #include <QMouseEvent>

@@ -5,7 +5,7 @@
 #include "pages.h"
 #include "search.h"
 #include "startpage.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QCloseEvent>
 #include <QDBusConnection>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // One page of settings: entries below each other, in the places Windows gives them.
 #pragma once
-#include "controls.h"
+#include "common/controls.h"
 
 class Page : public QWidget
 {

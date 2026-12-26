@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "controls.h"
-#include "common/scroll.h"
+#include "scroll.h"
 #include "ui.h"
 
 #include <QApplication>
@@ -15,15 +15,15 @@ using Ui::ink;
 static constexpr int lineHeight = 19; // of 14 px text
 
 // How high wrapped text gets
-static int wrapped(const QString &text, int px, int width)
+static int wrapped(const QString &text, int px, int width, int weight = QFont::Normal)
 {
-    return Ui::paragraph(nullptr, px, QRect(0, 0, qMax(20, width), 0), text);
+    return Ui::paragraph(nullptr, px, QRect(0, 0, qMax(20, width), 0), text, 99, weight);
 }
 
-static void wrap(QPainter &p, const QRect &r, const QString &text, int px, const QColor &color)
+static void wrap(QPainter &p, const QRect &r, const QString &text, int px, const QColor &color, int weight = QFont::Normal)
 {
     p.setPen(color);
-    Ui::paragraph(&p, px, r, text);
+    Ui::paragraph(&p, px, r, text, 99, weight);
 }
 
 static void prepare(QWidget *w)
@@ -46,8 +46,9 @@ void Text::setText(const QString &text)
 }
 
 static int pixels(Text::Kind k) { return k == Text::Heading ? 20 : k == Text::Small ? Ui::small : Ui::body; }
-int Text::heightForWidth(int width) const { return wrapped(m_text, pixels(m_kind), width); }
-QSize Text::sizeHint() const { return {Ui::widthOf(Ui::font(pixels(m_kind)), m_text), heightForWidth(9999)}; }
+static int weight(Text::Kind k) { return k == Text::Strong ? QFont::DemiBold : QFont::Normal; }
+int Text::heightForWidth(int width) const { return wrapped(m_text, pixels(m_kind), width, weight(m_kind)); }
+QSize Text::sizeHint() const { return {Ui::widthOf(Ui::font(pixels(m_kind), weight(m_kind)), m_text), heightForWidth(9999)}; }
 
 void Text::paintEvent(QPaintEvent *)
 {
@@ -56,7 +57,7 @@ void Text::paintEvent(QPaintEvent *)
         p.setPen(ink(100));
         Ui::headline(p, Ui::font(20), QPointF(), m_text);
     } else {
-        wrap(p, rect(), m_text, pixels(m_kind), !isEnabled() ? ink(40) : m_kind == Body ? ink(100) : ink(60));
+        wrap(p, rect(), m_text, pixels(m_kind), !isEnabled() ? ink(40) : m_kind == Wrong ? QColor(0xc5, 0x05, 0x00) : m_kind == Body || m_kind == Strong ? ink(100) : ink(60), weight(m_kind));
     }
 }
 
@@ -203,12 +204,30 @@ void Radio::paintEvent(QPaintEvent *)
 
 // -------------------------------------------------------------------------------------------------
 
-Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent) { prepare(this); }
+Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent)
+{
+    prepare(this);
+    // It becomes a little smaller while it is held down.
+    m_press.setStartValue(1.0);
+    m_press.setEndValue(0.97);
+    m_press.setDuration(167);
+    m_press.setEasingCurve(QEasingCurve::OutQuint);
+    const auto go = [this](QAbstractAnimation::Direction d) { m_press.setDirection(d); m_press.start(); };
+    connect(&m_press, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(this, &QPushButton::pressed, this, [go] { go(QAbstractAnimation::Forward); });
+    connect(this, &QPushButton::released, this, [go] { go(QAbstractAnimation::Backward); });
+}
 QSize Button::sizeHint() const { return {qMax(90, Ui::widthOf(Ui::font(Ui::body), text()) + 28), 31}; }
 
 void Button::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    if (const qreal size = m_press.currentValue().toReal(); size < 1) {
+        p.setRenderHint(QPainter::Antialiasing);
+        p.translate(rect().width() / 2.0, rect().height() / 2.0);
+        p.scale(size, size);
+        p.translate(rect().width() / -2.0, rect().height() / -2.0);
+    }
     p.fillRect(rect(), ink(isDown() ? 40 : 20));
     if (underMouse() && isEnabled() && !isDown()) {
         p.setPen(QPen(ink(40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));

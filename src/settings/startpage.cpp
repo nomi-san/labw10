@@ -3,7 +3,7 @@
 #include "pages.h"
 #include "search.h"
 #include "store.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QPainter>
 

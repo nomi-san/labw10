@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Colours and fonts of the Settings app, measured on Windows 10 22H2.
+// Colours and fonts of modern Windows apps, measured on Windows 10 22H2.
 #pragma once
-#include "common/data.h"
+#include "data.h"
 
 #include <QPainter>
 
@@ -31,7 +31,7 @@ int widthOf(const QFont &f, const QString &text);
 void line(QPainter &p, const QPointF &corner, const QString &text);
 
 // Text that wraps, cut off with "..." after so many lines. Returns the height of its box. Without a painter it only measures.
-int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most = 99);
+int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most = 99, int weight = QFont::Normal);
 
 // A headline whose first letter starts exactly at x, without the room that letters usually have in front of them.
 void headline(QPainter &p, const QFont &f, const QPointF &corner, const QString &text);

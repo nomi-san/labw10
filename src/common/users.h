@@ -13,5 +13,6 @@ struct User
     QImage face; // the user's own picture, if there is one
 
     static User current();
+    static User of(uint id, bool withFace = true);
     static QList<User> all(); // everybody who can sign in on this computer
 };

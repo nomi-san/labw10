@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "users.h"
-#include "common/login.h"
+#include "login.h"
 
 #include <QDir>
 #include <QFile>
@@ -18,21 +18,23 @@ QImage readPicture(const QString &file)
     return r.read();
 }
 
-static User make(const passwd *p, const QStringList &pictures)
+static User make(const passwd *p, bool withFace, const QStringList &pictures)
 {
     User u{QString::fromUtf8(p->pw_name), QString::fromUtf8(p->pw_gecos).section(u',', 0, 0), {}};
     if (u.fullName.isEmpty())
         u.fullName = u.name;
     for (const QString &f : pictures + QStringList{QStringLiteral("/var/lib/AccountsService/icons/") + u.name})
-        if (u.face.isNull())
+        if (withFace && u.face.isNull())
             u.face = readPicture(f);
     return u;
 }
 
-User User::current()
+User User::current() { return of(getuid()); }
+
+User User::of(uint id, bool withFace)
 {
-    const passwd *p = getpwuid(getuid());
-    return p ? make(p, {QDir::homePath() + QStringLiteral("/.face")}) : User();
+    const passwd *p = getpwuid(id);
+    return p ? make(p, withFace, {id == getuid() ? QDir::homePath() + QStringLiteral("/.face") : Labw10::loginFolder(QString::fromUtf8(p->pw_name)) + QStringLiteral("/face")}) : User();
 }
 
 // The numbers from which on users are people and not services
@@ -59,7 +61,7 @@ QList<User> User::all()
     while (const passwd *p = getpwent()) {
         const QByteArray shell(p->pw_shell);
         if (p->pw_uid >= from && p->pw_uid <= to && !shell.endsWith("/nologin") && !shell.endsWith("/false"))
-            l << make(p, {Labw10::loginFolder(QString::fromUtf8(p->pw_name)) + QStringLiteral("/face")});
+            l << make(p, true, {Labw10::loginFolder(QString::fromUtf8(p->pw_name)) + QStringLiteral("/face")});
     }
     endpwent();
     return l;

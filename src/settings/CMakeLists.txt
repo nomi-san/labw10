@@ -9,7 +9,6 @@ add_executable(labw10-settings
 	background.cpp
 	colorpicker.cpp colorpicker.h
 	colors.cpp
-	controls.cpp controls.h
 	dialog.cpp dialog.h
 	display.cpp
 	page.cpp page.h
@@ -27,13 +26,12 @@ add_executable(labw10-settings
 	store.cpp store.h
 	taskbar.cpp
 	tiles.cpp tiles.h
-	ui.cpp ui.h
 	window.cpp window.h)
 if(LABW10_TESTS)
 	target_sources(labw10-settings PRIVATE ../../tests/settingspage.cpp)
 	target_compile_definitions(labw10-settings PRIVATE LABW10_TESTS)
 endif()
 target_include_directories(labw10-settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-settings PRIVATE screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
+target_link_libraries(labw10-settings PRIVATE controls screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
 install(TARGETS labw10-settings DESTINATION bin)
 install(FILES data/labw10-settings.desktop DESTINATION share/applications)

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "preview.h"
 #include "common/data.h"
+#include "common/ui.h"
 #include "store.h"
-#include "ui.h"
 
 #include <QDateTime>
 #include <QLocale>

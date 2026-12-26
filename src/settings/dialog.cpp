@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dialog.h"
+#include "common/controls.h"
 #include "common/scroll.h"
-#include "controls.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QApplication>
 #include <LayerShellQt/window.h>

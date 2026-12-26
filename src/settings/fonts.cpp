@@ -3,7 +3,7 @@
 #include "page.h"
 #include "pages.h"
 #include "store.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QFontDatabase>
 #include <QKeyEvent>

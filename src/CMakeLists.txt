@@ -36,6 +36,10 @@ function(use_protocols target)
 	target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND)
 endfunction()
 
+# The controls of modern Windows apps
+add_library(controls STATIC common/controls.cpp common/controls.h common/ui.cpp common/ui.h)
+target_link_libraries(controls PUBLIC common)
+
 # Changing the resolution and so on. A part of its own, because the style for other programs has no use for it.
 add_library(screens STATIC common/outputs.cpp common/outputs.h common/screens.cpp common/screens.h)
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)

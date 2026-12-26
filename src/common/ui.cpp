@@ -33,11 +33,11 @@ void line(QPainter &p, const QPointF &corner, const QString &text)
     p.drawText(corner + QPointF(0, qRound(QFontInfo(p.font()).pixelSize() * up)), text);
 }
 
-int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most)
+int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most, int weight)
 {
     if (text.isEmpty())
         return 0;
-    const QFont f = font(px);
+    const QFont f = font(px, weight);
     const QString all = QString(text).replace(u'\n', QChar::LineSeparator);
     QTextLayout layout(all, f);
     QTextOption option;

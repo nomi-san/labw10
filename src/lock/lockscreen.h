@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-#include "capslock.h"
+#include "common/capslock.h"
+#include "common/users.h"
 #include "networkstate.h"
 #include "secret.h"
 #include "sessionlock.h"
-#include "users.h"
 
 #include <QBitArray>
 #include <QElapsedTimer>

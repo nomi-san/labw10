@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "colorpicker.h"
-#include "controls.h"
+#include "common/controls.h"
 #include "dialog.h"
-#include "ui.h"
+#include "common/ui.h"
 
 #include <QIntValidator>
 #include <QKeyEvent>

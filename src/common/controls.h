@@ -16,7 +16,7 @@ class Text : public QWidget
 {
     Q_OBJECT
 public:
-    enum Kind { Body, Grey, Heading, Small };
+    enum Kind { Body, Grey, Heading, Small, Strong, Wrong }; // the last one is for errors
     explicit Text(const QString &text, Kind kind = Body, QWidget *parent = nullptr);
     void setText(const QString &text);
     QString text() const { return m_text; }
@@ -109,6 +109,9 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override;
+
+private:
+    QVariantAnimation m_press;
 };
 
 // Blue text that opens something
