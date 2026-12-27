@@ -189,11 +189,14 @@ step_assets() {
 	fc-cache -f >/dev/null
 	[ -z "$FONT" ] || choose_font "$FONT"
 
-	sudo rm -rf "$s/icons/labw10" "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
+	sudo rm -rf "$s"/icons/{labw10,default} "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
 		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
+		# X11 programs made with Qt do not know XCURSOR_THEME. They take the pointers of the theme "default",
+		# and not every one of them can read a list of themes here.
+		printf '[Icon Theme]\nInherits=labw10\n' | sudo install -Dm644 /dev/stdin "$s/icons/default/index.theme"
 		# Qt goes through the sizes from the last name to the first. Above 100%, Qt 6.9 and later pass over the picture that fits
 		# if a larger one follows, as 256x256 does after 32x32. The word "large" is behind all numbers, so these come first.
 		sudo mkdir "$s/icons/labw10/large"
