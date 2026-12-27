@@ -173,6 +173,8 @@ status/emblem-warning	imageres.dll	84
 status/dialog-error	imageres.dll	98
 status/emblem-error	imageres.dll	98
 status/security-high	imageres.dll	78
+status/security-medium	imageres.dll	107
+status/security-low	imageres.dll	105
 apps/preferences-system-privacy	imageres.dll	78
 status/dialog-password	imageres.dll	78
 emblems/emblem-readonly	imageres.dll	59
@@ -210,7 +212,7 @@ actions/edit-find	imageres.dll	177
 actions/system-search	imageres.dll	177
 actions/search	imageres.dll	177
 actions/edit-find-replace	imageres.dll	177
-actions/document-preview	imageres.dll	177
+actions/document-preview	shell32.dll	134
 actions/document-properties	imageres.dll	5364
 actions/configure	imageres.dll	5364
 actions/preferences-other	imageres.dll	5364
