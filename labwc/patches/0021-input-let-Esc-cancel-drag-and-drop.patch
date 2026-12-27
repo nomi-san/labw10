@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 04:14:25 -0800
+Subject: [PATCH] input: let Esc cancel drag and drop
+
+Clients do not get any keys while something is dragged, not even the one
+that started it, so nothing could cancel the drag. Letting go of the
+button somewhere else is no replacement: that can be a place that takes
+it as well.
+---
+ include/dnd.h        |  1 +
+ src/dnd.c            | 16 ++++++++++++++++
+ src/input/keyboard.c | 18 ++++++++++++++++++
+ 3 files changed, 35 insertions(+)
+
+diff --git a/include/dnd.h b/include/dnd.h
+index 35ecc92..9220b82 100644
+--- a/include/dnd.h
++++ b/include/dnd.h
+@@ -9,6 +9,7 @@ struct seat;
+ void dnd_init(struct seat *seat);
+ void dnd_icons_show(struct seat *seat, bool show);
+ void dnd_icons_move(struct seat *seat, double x, double y);
++void dnd_cancel(struct seat *seat);
+ void dnd_finish(struct seat *seat);
+ 
+ #endif /* LABWC_DND_H */
+diff --git a/src/dnd.c b/src/dnd.c
+index 5d7d050..d27e680 100644
+--- a/src/dnd.c
++++ b/src/dnd.c
+@@ -112,6 +112,22 @@ dnd_icons_move(struct seat *seat, double x, double y)
+ 	wlr_scene_node_set_position(&seat->drag.icons->node, x, y);
+ }
+ 
++void
++dnd_cancel(struct seat *seat)
++{
++	struct wlr_drag *drag = seat->wlr_seat->drag;
++	if (!drag) {
++		return;
++	}
++	if (drag->source) {
++		/* This ends the grab and tells the client about it */
++		wlr_data_source_destroy(drag->source);
++	} else {
++		wlr_seat_pointer_end_grab(seat->wlr_seat);
++	}
++	cursor_update_focus();
++}
++
+ void dnd_finish(struct seat *seat)
+ {
+ 	wlr_scene_node_destroy(&seat->drag.icons->node);
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index 6b9f15d..a9c0f90 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -12,6 +12,7 @@
+ #include "config/keybind.h"
+ #include "config/rcxml.h"
+ #include "cycle.h"
++#include "dnd.h"
+ #include "idle.h"
+ #include "input/ime.h"
+ #include "input/key-state.h"
+@@ -531,6 +532,23 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+ 		return LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED;
+ 	}
+ 
++	/*
++	 * Clients get no keys while something is dragged, so this is the only
++	 * place where Esc can cancel it. Ctrl and others may be held to choose
++	 * between copy and move, so this comes before the keybinds.
++	 */
++	struct seat *seat = keyboard->base.seat;
++	if (seat->drag.active) {
++		for (int i = 0; i < keyinfo.translated.nr_syms; i++) {
++			if (keyinfo.translated.syms[i] == XKB_KEY_Escape) {
++				cur_keybind = NULL;
++				key_state_store_pressed_key_as_bound(event->keycode);
++				dnd_cancel(seat);
++				return LAB_KEY_HANDLED_TRUE;
++			}
++		}
++	}
++
+ 	/*
+ 	 * Ignore labwc keybindings if the session is locked.
+ 	 * It's important to do this after key_state_set_pressed() to ensure
+-- 
+2.47.3
+
