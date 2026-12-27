@@ -1,5 +1,5 @@
 #!/bin/sh
-# pacman runs this after an update of Qt. labw10 uses parts of Qt that can change from one version to the next.
+# pacman and dnf run this after an update of Qt. labw10 uses parts of Qt that can change from one version to the next.
 built=$(cat /opt/labw10/share/labw10/qt-version 2>/dev/null) || exit 0
 now=$(pkg-config --modversion Qt6Core 2>/dev/null) || exit 0
-[ "${built%.*}" = "${now%.*}" ] || echo "labw10 was built for Qt $built, and this is Qt $now. Please build it again: @source@/install.sh --only shell"
+[ "${built%.*}" = "${now%.*}" ] || echo "labw10 was built for Qt $built, and this is Qt $now. Please build it again: @source@/install.sh --only shell" >&2 # dnf shows only this

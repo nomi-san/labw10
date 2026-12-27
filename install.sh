@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the labw10 desktop on Debian 13 (trixie) or Arch Linux.
+# Install the labw10 desktop on Debian 13 (trixie), Arch Linux or Fedora 45.
 #
 #   ./install.sh                      install everything
 #   ./install.sh --assets <folder>    folder made by assets/extract-windows.ps1 (default: .local/extracted)
@@ -42,18 +42,24 @@ done
 case " $ID ${ID_LIKE:-} " in
 *" debian "*) SYSTEM=debian ;;
 *" arch "*) SYSTEM=arch ;;
-*) die "labw10 needs Debian 13, Arch Linux, or a system that is based on one of them. This is ${PRETTY_NAME:-unknown}." ;;
+*" fedora "*) SYSTEM=fedora ;;
+*) die "labw10 needs Debian 13, Arch Linux, Fedora 45, or a system that is based on one of them. This is ${PRETTY_NAME:-unknown}." ;;
 esac
+[ ! -e /run/ostree-booted ] || die "This kind of Fedora comes as one fixed image, so labw10 cannot add its packages. Use Fedora Server or Workstation."
 
 # Installs packages that are missing.
 packages() {
-	if [ $SYSTEM = debian ]; then
-		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
-	else
+	case $SYSTEM in
+	debian) sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
+	fedora) sudo dnf install -y --setopt=install_weak_deps=False "$@" ;;
+	arch)
 		sudo pacman -S --needed --noconfirm "$@" ||
 			die "If files were not found, the package list of this computer is too old. Update it first (sudo pacman -Syu) and run this again."
-	fi
+		;;
+	esac
 }
+# Fedora has rules about what each file may be used for. New files get the ones that their place asks for.
+labels() { ! command -v restorecon >/dev/null || sudo restorecon -R "$@"; }
 bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
 
 step_packages() {
@@ -77,6 +83,28 @@ step_packages() {
 		! bluetooth || pacman -Qq bluez >/dev/null 2>&1 || { pk+=(bluez); start=bluetooth; }
 		packages "${pk[@]}"
 		[ -z "$start" ] || sudo systemctl enable --now $start # Arch does not start new services by itself
+		return
+	fi
+	if [ $SYSTEM = fedora ]; then
+		[ "${VERSION_ID%%.*}" -ge 45 ] 2>/dev/null || echo "Warning: made for Fedora 45, this is ${PRETTY_NAME:-unknown}." >&2
+		pk=(
+			# to build the shell and the style
+			gcc-c++ cmake ninja-build git pkgconf-pkg-config qt6-qtbase-private-devel qt6-qtsvg-devel layer-shell-qt-devel
+			kf6-networkmanager-qt-devel pulseaudio-qt-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel
+			qt5-qtbase-private-devel qt5-qtbase-static # for the style of Qt 5 programs
+			# to run them
+			qt5-qtwayland qt5-qtsvg
+			mesa-dri-drivers fontconfig open-sans-fonts polkit swaylock grim xdg-utils xdg-user-dirs dbus-tools glib2 gsettings-desktop-schemas dconf
+			ca-certificates NetworkManager-wifi wpa_supplicant upower file
+			libdnf5-plugin-actions # for the reminder in step_shell
+			"${apps[@]}"
+		)
+		# Another desktop has brought sound already.
+		rpm -q pipewire-pulseaudio >/dev/null || rpm -q pulseaudio >/dev/null || pk+=(pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit)
+		local start=
+		! bluetooth || rpm -q bluez >/dev/null || { pk+=(bluez); start=bluetooth; }
+		packages "${pk[@]}"
+		[ -z "$start" ] || sudo systemctl enable --now $start
 		return
 	fi
 	[ "${VERSION_CODENAME:-}" = trixie ] || echo "Warning: made for Debian 13 (trixie), this is ${PRETTY_NAME:-unknown}." >&2
@@ -162,12 +190,17 @@ step_assets() {
 	else
 		echo "No Windows files in $ASSETS: using open icons and a plain look instead."
 		echo "For the real thing, run assets/extract-windows.ps1 on a Windows 10 PC, copy the folder here and run: $0 --only assets"
-		if [ $SYSTEM = debian ]; then packages breeze-icon-theme dmz-cursor-theme; else packages breeze-icons xcursor-vanilla-dmz; fi
+		case $SYSTEM in
+		debian) packages breeze-icon-theme dmz-cursor-theme ;;
+		arch) packages breeze-icons xcursor-vanilla-dmz ;;
+		fedora) packages breeze-icon-theme adwaita-cursor-theme ;;
+		esac
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 		sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/assets/fallback/*.svg
 	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
+	labels "$PREFIX" /usr/local/share/fonts /etc/fonts/conf.d /usr/share/glib-2.0/schemas
 }
 
 step_shell() {
@@ -188,13 +221,15 @@ step_shell() {
 	sudo install -Dm644 -t /usr/share/dbus-1/system-services "$h/org.labw10.TaskManager1.service"
 	sudo install -Dm644 -t /usr/share/dbus-1/system.d "$h/org.labw10.TaskManager1.conf"
 	sudo install -Dm644 -t /usr/share/polkit-1/actions "$h/org.labw10.taskmanager.policy"
+	labels "$PREFIX" /etc/pam.d /etc/systemd/system/labw10-taskmgr.service /usr/share/dbus-1 /usr/share/polkit-1/actions
 	sudo systemctl daemon-reload
 	sudo systemctl reload dbus 2>/dev/null || true # it notices new files by itself, but this is quicker
-	[ $SYSTEM != arch ] || {
-		# Arch gets new versions of Qt all the time. After a larger step, labw10 has to be built again.
+	[ $SYSTEM = debian ] || {
+		# Arch and Fedora get new versions of Qt all the time. After a larger step, labw10 has to be built again.
 		pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
 		sed "s|@source@|$HERE|" "$HERE/scripts/labw10-check-qt" | sudo install -m755 /dev/stdin "$PREFIX/bin/labw10-check-qt"
-		sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook
+		if [ $SYSTEM = arch ]; then sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook
+		else sudo install -Dm644 "$HERE/scripts/labw10.actions" /etc/dnf/libdnf5-plugins/actions.d/labw10.actions; fi
 	}
 }
 
@@ -245,7 +280,11 @@ step_login() {
 		echo "$other" | sudo install -Dm644 /dev/stdin /etc/greetd/replaced-by-labw10
 	fi
 	command -v greetd >/dev/null || mine=yes
-	if [ $SYSTEM = debian ]; then packages greetd tuigreet; greeter=_greetd; else packages greetd greetd-tuigreet; fi
+	case $SYSTEM in # each has its own name for the user that the login screen runs as
+	debian) packages greetd tuigreet; greeter=_greetd ;;
+	arch) packages greetd greetd-tuigreet ;;
+	fedora) packages greetd tuigreet; greeter=greetd ;;
+	esac
 	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10
 	[ -e /etc/greetd/config.toml.before-labw10 ] || sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.before-labw10
 	# The login screen cannot look into home folders. Every user gets a folder here, and the shell copies a few settings into it.
@@ -281,7 +320,7 @@ step_uninstall() {
 	sudo systemctl stop labw10-taskmgr 2>/dev/null || true
 	sudo rm -f /etc/systemd/system/labw10-taskmgr.service /usr/share/dbus-1/{system-services/org.labw10.TaskManager1.service,system.d/org.labw10.TaskManager1.conf} /usr/share/polkit-1/actions/org.labw10.taskmanager.policy
 	sudo systemctl daemon-reload
-	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook
+	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook /etc/dnf/libdnf5-plugins/actions.d/labw10.actions
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo rm -rf /var/lib/labw10 /var/lib/greetd/.local/state/labw10
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"

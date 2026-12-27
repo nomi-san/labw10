@@ -1,0 +1,2 @@
+# dnf checks after an update of Qt whether labw10 still fits.
+post_transaction:qt6-qtbase:in::/opt/labw10/bin/labw10-check-qt

@@ -15,7 +15,7 @@ prepare() {
 	# Programs written in QML have styles of their own. The one of KDE draws with ours.
 	if [ -z "$QT_QUICK_CONTROLS_STYLE" ]; then
 		export QT_QUICK_CONTROLS_STYLE=Fusion
-		for style in /usr/lib/qt6/qml/org/kde/desktop /usr/lib/*/qt6/qml/org/kde/desktop; do
+		for style in /usr/lib/qt6/qml/org/kde/desktop /usr/lib64/qt6/qml/org/kde/desktop /usr/lib/*/qt6/qml/org/kde/desktop; do
 			[ ! -d "$style" ] || QT_QUICK_CONTROLS_STYLE=org.kde.desktop
 		done
 	fi
@@ -28,6 +28,10 @@ prepare() {
 		[ -z "$XKBLAYOUT" ] ||
 			export XKB_DEFAULT_MODEL="$XKBMODEL" XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
 	done
+	# Fedora has it only in the settings of Xorg
+	keyboard=/etc/X11/xorg.conf.d/00-keyboard.conf
+	[ -n "$XKB_DEFAULT_LAYOUT" ] || [ ! -r "$keyboard" ] ||
+		eval "$(sed -n 's/^[[:space:]]*Option[[:space:]]*"Xkb\(Model\|Layout\|Variant\|Options\)"[[:space:]]*"\([[:alnum:]_,:()+-]*\)".*/export XKB_DEFAULT_\U\1\E="\2"/p' "$keyboard")"
 	if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
 		# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
 		[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
