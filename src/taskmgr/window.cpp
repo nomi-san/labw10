@@ -77,7 +77,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     connect(m_tabs, &QTabBar::currentChanged, this, &Window::showPage);
     connect(m_bar, &CommandBar::moreClicked, this, [this] { setLarge(!m_large); });
     connect(m_small, &Page::actionsChanged, this, &Window::takeActions);
-    for (Page *p : {static_cast<Page *>(m_processes), m_small})
+    for (Page *p : std::initializer_list<Page *>{m_processes, m_small})
         connect(p, &Page::switched, this, [this] { if (state().value(minimizeOnUse, true).toBool()) showMinimized(); });
     connect(Toplevels::instance(), &Toplevels::changed, this, [this](Toplevel *w) {
         if (w->pid != QCoreApplication::applicationPid() || w->title != windowTitle() || std::exchange(Page::minimized, w->minimized) == w->minimized)
@@ -89,6 +89,7 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     connect(meter, &TrayMeter::closeWanted, this, &QWidget::close);
     meter->show();
     connect(m_processes, &ProcessPage::detailsWanted, this, &Window::showDetails);
+    connect(m_small, &SmallView::detailsWanted, this, &Window::showDetails);
     connect(m_services, &ServicesPage::detailsWanted, this, &Window::showDetails);
     connect(m_details, &DetailsPage::servicesWanted, this, [this](const QString &unit, bool ofUser) {
         goTo(m_services);
@@ -126,8 +127,9 @@ Page *Window::page() const { return m_large ? static_cast<Page *>(m_pages->curre
 void Window::makeMenus()
 {
     QMenu *file = m_menu->addMenu(tr("&File"));
-    file->addAction(tr("Run &new task"), this, &Window::runNewTask);
+    QAction *task = file->addAction(tr("Run &new task"), this, &Window::runNewTask);
     file->addAction(tr("E&xit"), this, &QWidget::close);
+    m_small->setCommonActions({task});
 
     QMenu *options = m_menu->addMenu(tr("&Options"));
     for (const auto &[text, key, standard] : {std::tuple(tr("&Minimize on use"), minimizeOnUse, true), std::tuple(tr("&Hide when minimized"), QStringLiteral("hideMinimized"), false)}) { // the taskbar reads the second one
@@ -270,6 +272,7 @@ void Window::goTo(Page *page)
 
 void Window::showDetails(int process)
 {
+    setLarge(true);
     goTo(m_details);
     m_details->choose({process});
 }

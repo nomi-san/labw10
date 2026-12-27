@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "smallview.h"
+#include "ask.h"
 #include "common/filemanager.h"
 #include "common/toplevels.h"
 #include "ending.h"
@@ -71,12 +72,17 @@ void SmallView::rowMenu(quint64 id, const QPoint &at)
     for (const Program &g : m_programs) {
         if (g.id() != id || g.windows.isEmpty())
             continue;
-        const QString file = Processes::instance()->all().value(g.processes.value(0)).file;
+        const Process main = Processes::instance()->all().value(g.processes.value(0));
+        const QString file = main.file;
         QMenu m(this);
         m.setDefaultAction(m.addAction(tr("Switch &to"), this, [this, w = g.windows.first()] { w->activate(); Q_EMIT switched(); }));
         m.addAction(tr("&End task"), this, &SmallView::endTask);
         m.addSeparator();
+        m.addActions(m_common);
+        m.addSeparator();
+        m.addAction(tr("&Go to details"), this, [this, pid = main.pid] { Q_EMIT detailsWanted(pid); })->setEnabled(main.pid);
         m.addAction(tr("&Open file location"), this, [file] { FileManager::show({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
+        m.addAction(tr("&Search online"), this, [n = main.name] { Ask::online(n + QStringLiteral(" linux process")); })->setEnabled(main.pid);
         m.addAction(tr("Propert&ies"), this, [file] { FileManager::properties({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
         m.exec(at);
         return;

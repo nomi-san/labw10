@@ -8,6 +8,7 @@ class DetailsPage;
 class PerformancePage;
 class ProcessPage;
 class ServicesPage;
+class SmallView;
 class QMenu;
 class QMenuBar;
 class QStackedWidget;
@@ -53,7 +54,7 @@ private:
     QMenu *m_view = nullptr;
     QTabBar *m_tabs;
     QStackedWidget *m_pages;
-    Page *m_small;
+    SmallView *m_small;
     ProcessPage *m_processes;
     PerformancePage *m_performance;
     DetailsPage *m_details;

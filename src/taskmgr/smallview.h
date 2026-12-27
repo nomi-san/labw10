@@ -12,6 +12,11 @@ class SmallView : public Page
 public:
     explicit SmallView(QWidget *parent);
     QList<Action> actions() const override;
+    // Entries for the right-click menu that belong to no program. Without a menu bar, this is their only place.
+    void setCommonActions(const QList<QAction *> &actions) { m_common = actions; }
+
+Q_SIGNALS:
+    void detailsWanted(int pid);
 
 protected:
     void resizeEvent(QResizeEvent *) override;
@@ -23,4 +28,5 @@ private:
     void rowMenu(quint64 id, const QPoint &at);
     RowList *m_list;
     std::vector<Program> m_programs;
+    QList<QAction *> m_common;
 };
