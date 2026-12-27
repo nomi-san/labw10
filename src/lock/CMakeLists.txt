@@ -4,6 +4,7 @@ find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS WaylandClientPrivate)
 add_executable(labw10-lock
 	main.cpp
 	../common/battery.cpp ../common/battery.h
+	../common/bluetoothswitch.cpp ../common/bluetoothswitch.h
 	../common/capslock.cpp ../common/capslock.h
 	../common/users.cpp ../common/users.h
 	check.cpp check.h

@@ -3,6 +3,7 @@
 #include "check.h"
 #include "common/backdrop.h"
 #include "common/battery.h"
+#include "common/bluetoothswitch.h"
 #include "common/clockwatch.h"
 #include "common/data.h"
 #include "common/login.h"
@@ -65,6 +66,9 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         if (const QList<Desktop> all = Desktop::all(); all.size() > 1)
             m_desktops = all;
         recallDesktop();
+        // The start of the computer may have switched it on again. Other desktops care about that themselves.
+        if (!m_desktop && Labw10::settings().value(QStringLiteral("bluetooth/off")).toBool())
+            Labw10::blockBluetooth(true);
     }
 
     for (QVariantAnimation *a : {&m_move, &m_clock}) {
