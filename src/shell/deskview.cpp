@@ -167,6 +167,22 @@ void DeskView::moveFrame(const QRect &from, const QRect &to)
 
 bool DeskView::drawsElsewhere() const { return !DesktopIcons::instance()->frame().isNull(); }
 
+DragPicture::Icon DeskView::drawn(const QString &key, const QPoint &pointer)
+{
+    const Icon *i = find(key);
+    if (!i)
+        return {};
+    const QRect area = painted(*i, i->parts);
+    QImage picture(area.size(), QImage::Format_ARGB32_Premultiplied);
+    picture.fill(Qt::transparent);
+    QPainter p(&picture);
+    p.translate(-area.topLeft());
+    paintIcon(p, *i, true);
+    p.end();
+    picture.setDevicePixelRatio(m_grid.scale);
+    return {picture, QPointF(area.topLeft()) / m_grid.scale + onScreen()->geometry().topLeft() - pointer};
+}
+
 QList<QRect> DeskView::iconAreas() const
 {
     QList<QRect> all;
@@ -198,17 +214,17 @@ void DeskView::paintIcons(QPainter &p, const QRegion &dirty)
     }
 }
 
-void DeskView::paintIcon(QPainter &p, const Icon &i)
+void DeskView::paintIcon(QPainter &p, const Icon &i, bool dragged)
 {
     const DeskItem *item = DeskItems::instance()->find(i.key);
     if (!item)
         return;
     const DesktopIcons *desk = DesktopIcons::instance();
-    const DeskGrid::Parts &parts = partsNow(i);
+    const DeskGrid::Parts &parts = dragged ? i.parts : partsNow(i);
     const QRect all = parts.all().translated(i.corner);
     const int line = qMax(1, int(m_grid.scale));
     const QRect outer = all.adjusted(line, line, -line, -line), inner = outer.adjusted(line, line, -line, -line);
-    if (const bool chosen = desk->isChosen(i.key), hot = desk->isHot(i.key); chosen || hot) {
+    if (const bool chosen = desk->isChosen(i.key), hot = desk->isHot(i.key); !dragged && (chosen || hot)) {
         const QColor fill = !chosen ? QColor(0x98, 0xcd, 0xf3, 48) : hot ? QColor(0x66, 0xae, 0xe7, 99) : QColor(0x9a, 0xc8, 0xef, 99);
         const QColor edge = !chosen ? QColor(0xda, 0xec, 0xfb, 100) : hot ? QColor(0xae, 0xd5, 0xf3, 137) : QColor(0xca, 0xe2, 0xf7, 137);
         for (const QRect &r : (QRegion(all) - outer) + inner)
@@ -218,14 +234,14 @@ void DeskView::paintIcon(QPainter &p, const Icon &i)
     }
     const QRect box = parts.picture.translated(i.corner);
     const QPixmap picture = pictureOf(*item);
-    p.setOpacity(desk->isCut(i.key) ? 0.5 : 1);
+    p.setOpacity(desk->isCut(i.key) && !dragged ? 0.5 : 1);
     p.drawPixmap(box.x() + (box.width() - picture.width()) / 2, box.y() + (box.height() - picture.height()) / 2, picture);
     if (item->shortcut)
         p.drawPixmap(box.x(), box.y() + box.height() - arrow().height(), arrow());
     p.setOpacity(1);
     if (!desk->isRenamed(i.key))
-        paintName(p, parts.name.translated(i.corner), parts.lines);
-    if (desk->isCurrent(i.key) && desk->withKeys()) {
+        paintName(p, parts.name.translated(i.corner), parts.lines, dragged);
+    if (desk->isCurrent(i.key) && desk->withKeys() && !dragged) {
         p.save();
         p.setCompositionMode(QPainter::CompositionMode_Difference); // dots that can be seen on every picture
         for (const QRect &r : QRegion(outer) - inner)
@@ -275,7 +291,8 @@ private:
 
 // White letters with the shadow of Windows: every pixel that a letter touches darkens a patch of 4 x 5 pixels, each by 1/16.
 // "letters" is white on black, smoothed with the colours of the pixels, and so says for each of them how much letter is there.
-static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters, qreal scale)
+// Alone they are for a transparent picture, which knows only one strength for each pixel.
+static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters, qreal scale, bool alone)
 {
     const int w = letters.width(), h = letters.height(), wide = qRound(4 * scale), high = qRound(5 * scale), before = qRound(scale);
     QList<int> sums((w + 1) * (h + 1)); // of the touched pixels above and to the left
@@ -287,7 +304,7 @@ static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters
         }
     }
     // How much stays of the picture behind, and the white that is added. FreeType draws thin strokes darker than Windows does.
-    QImage stays(w, h, QImage::Format_RGB32), white(w, h, QImage::Format_RGB32);
+    QImage stays(w, h, QImage::Format_RGB32), white(w, h, alone ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     const double each = 255 / (16 * scale * scale), more = 1 + 0.2 / (scale * scale);
     for (int y = 0; y < h; ++y) {
         const auto *in = reinterpret_cast<const QRgb *>(letters.constScanLine(y));
@@ -299,9 +316,11 @@ static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters
             const int light = 255 - qMin(255, qRound(n * each));
             const int r = qMin(255, int(qRed(in[x]) * more)), g = qMin(255, int(qGreen(in[x]) * more)), b = qMin(255, int(qBlue(in[x]) * more));
             back[x] = qRgb(light * (255 - r) / 255, light * (255 - g) / 255, light * (255 - b) / 255);
-            front[x] = qRgb(r, g, b);
+            front[x] = alone ? qRgba(g, g, g, 255 - light * (255 - g) / 255) : qRgb(r, g, b);
         }
     }
+    if (alone)
+        return p.drawImage(corner, white);
     p.setCompositionMode(QPainter::CompositionMode_Multiply);
     p.drawImage(corner, stays);
     p.setCompositionMode(QPainter::CompositionMode_Plus);
@@ -309,7 +328,7 @@ static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters
     p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 }
 
-void DeskView::paintName(QPainter &p, const QRect &r, const QStringList &lines) const
+void DeskView::paintName(QPainter &p, const QRect &r, const QStringList &lines, bool dragged) const
 {
     const QFontMetricsF metrics(m_font);
     const int edge = m_grid.line / 2; // for the shadow
@@ -317,7 +336,7 @@ void DeskView::paintName(QPainter &p, const QRect &r, const QStringList &lines) 
     for (int n = 0; n < lines.size(); ++n)
         placed.append({{edge + qRound((r.width() - metrics.horizontalAdvance(lines[n])) / 2), edge + m_grid.base + n * m_grid.line}, lines[n]});
     static auto *const letters = new Letters;
-    drawLetters(p, r.topLeft() - QPoint(edge, edge), letters->draw(r.size() + QSize(2 * edge, 2 * edge), m_font, placed), m_grid.scale);
+    drawLetters(p, r.topLeft() - QPoint(edge, edge), letters->draw(r.size() + QSize(2 * edge, 2 * edge), m_font, placed), m_grid.scale, dragged);
 }
 
 // A photo stands at the bottom of its place and has a soft shadow to the right and below, which needs a little room.

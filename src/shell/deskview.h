@@ -4,6 +4,7 @@
 #include "desktop.h"
 #include "deskgrid.h"
 #include "deskplaces.h"
+#include "dragpicture.h"
 
 #include <QHash>
 
@@ -28,6 +29,7 @@ public:
     bool isOnName(const QString &key, const QPoint &pointer) const;
     QPointF cellAt(const QPoint &pointer) const; // where an icon goes that is put there
     QPointF cellOf(const QPointF &corner) const; // of an icon whose upper left corner is there, also between the cells
+    DragPicture::Icon drawn(const QString &key, const QPoint &pointer); // without the background, to follow the pointer
     const QList<Placed> &placed() const { return m_placed; }
     QSizeF cellSize() const;
     void refresh(const QString &key);       // it looks different now
@@ -59,8 +61,8 @@ private:
     QRect painted(const Icon &i, const DeskGrid::Parts &parts) const; // with the shadow of the name, in pixels
     void layOut();
     QPoint corner() const; // of the first cell, in pixels
-    void paintIcon(QPainter &p, const Icon &i);
-    void paintName(QPainter &p, const QRect &r, const QStringList &lines) const;
+    void paintIcon(QPainter &p, const Icon &i, bool dragged = false);
+    void paintName(QPainter &p, const QRect &r, const QStringList &lines, bool dragged) const;
     QPixmap pictureOf(const DeskItem &item);
     const QPixmap &arrow();
     QPoint toPixels(const QPoint &everywhere) const;
