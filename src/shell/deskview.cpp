@@ -439,6 +439,8 @@ void DeskView::wheelEvent(QWheelEvent *e)
 
 void DeskView::keyPressEvent(QKeyEvent *e)
 {
-    if (!DesktopIcons::instance()->key(e))
+    if (e->key() == Qt::Key_F10 && e->modifiers() == Qt::ShiftModifier) // The menu key itself comes as an event of its own.
+        DesktopIcons::instance()->contextMenu(this, {});
+    else if (!DesktopIcons::instance()->key(e))
         Wallpaper::keyPressEvent(e);
 }
