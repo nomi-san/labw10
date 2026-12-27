@@ -2,9 +2,9 @@
 
 Your Windows 10 workspace on Linux.
 
-labw10 is a desktop for Debian 13, Arch Linux and Fedora 45 that looks and works like Windows 10: the taskbar, the start
-menu, the tray popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland with the
-[labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
+labw10 is a desktop for Debian 13, Arch Linux, Fedora 45 and openSUSE Tumbleweed that looks and works like Windows 10: the
+taskbar, the start menu, the tray popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland
+with the [labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
 
 > **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery and
 > brightness have had little testing on real hardware. Reports from other computers are very welcome. The messages of the
@@ -35,6 +35,8 @@ You need a 64-bit PC with one of these systems, an internet connection and a use
 - **Arch Linux**, or a system based on it such as CachyOS. Update it first: `sudo pacman -Syu`.
 - **Fedora 45**. The Server edition is best, because it comes without a desktop. The editions with a fixed system, such as
   Silverblue, do not work.
+- **openSUSE Tumbleweed**. Update it first: `sudo zypper dup`. The versions with a fixed system, such as Aeon and MicroOS, do
+  not work.
 
 If the computer already has another desktop, such as KDE Plasma, both can live side by side. See
 [below](#next-to-another-desktop).
@@ -55,14 +57,15 @@ look.
 ### 2. Run the installer
 
 ```sh
-sudo apt install git        # on Arch: sudo pacman -S git, on Fedora: sudo dnf install git
+sudo apt install git        # Arch: sudo pacman -S git, Fedora: sudo dnf install git, openSUSE: sudo zypper install git
 git clone https://github.com/nomi-san/labw10.git
 cd labw10
 ./install.sh
 sudo reboot
 ```
 
-It takes a few minutes. Run it as your normal user; it asks for your password when it needs to.
+It takes a few minutes. Run it as your normal user; it asks for your password when it needs to. On openSUSE that is the
+password of root.
 
 | Option | What it does |
 | --- | --- |
@@ -131,6 +134,7 @@ then asks for your password in a window called **Linux Security**. It names the 
 shows the whole command that is going to run. If you did not start anything like that, choose **Cancel**.
 
 - **More choices** is there if other people on this computer may answer too.
+- openSUSE asks for the password of root here.
 - Cancelling does not count as a wrong password. That matters on Arch, where three wrong ones lock your account for ten minutes.
 - Fingerprint readers and second factors work if they are set up for polkit, the part of Linux that asks. With one of them,
   cancelling can count as a wrong try.
@@ -177,9 +181,9 @@ The login screen looks like the desktop of the user who signed in last. For that
 settings and pictures in `/var/lib/labw10/login`. After adding a user to the computer, run `./install.sh --only login`
 once, so that this user gets a folder there too.
 
-The keyboard layout is the one you chose while installing the system. Debian keeps it in `/etc/default/keyboard`, Arch in
-`/etc/vconsole.conf`, and Fedora in `/etc/X11/xorg.conf.d/00-keyboard.conf`. On a sharp screen everything is larger from the
-first start on. You can change that under Display.
+The keyboard layout is the one you chose while installing the system. Debian keeps it in `/etc/default/keyboard`, Arch and
+openSUSE in `/etc/vconsole.conf`, and Fedora in `/etc/X11/xorg.conf.d/00-keyboard.conf`. On a sharp screen everything is larger
+from the first start on. You can change that under Display.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy. There you can also turn around the direction of scrolling on a touchpad (`naturalScroll` in `rc.xml`).
@@ -193,7 +197,7 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 | Firefox | nothing |
 | programs of GNOME | nothing |
 | Chromium on Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
-| Chromium on Arch and Fedora, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
+| Chromium elsewhere, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
 | VS Code | the setting `"window.titleBarStyle": "native"` |
 
 If you prefer another look for GTK programs, run `gsettings set org.gnome.desktop.interface gtk-theme Adwaita` and log in

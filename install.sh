@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the labw10 desktop on Debian 13 (trixie), Arch Linux or Fedora 45.
+# Install the labw10 desktop on Debian 13 (trixie), Arch Linux, Fedora 45 or openSUSE Tumbleweed.
 #
 #   ./install.sh                      install everything
 #   ./install.sh --assets <folder>    folder made by assets/extract-windows.ps1 (default: .local/extracted)
@@ -15,6 +15,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PREFIX=/opt/labw10
 ASSETS=$HERE/.local/extracted
+PATH=$PATH:/usr/sbin # openSUSE leaves it out for normal users
 STEPS=packages,labwc,assets,shell,network,login
 APPS=yes AUTOLOGIN=no NETWORK=yes OWN_LOGIN=no FONT=
 
@@ -43,22 +44,25 @@ case " $ID ${ID_LIKE:-} " in
 *" debian "*) SYSTEM=debian ;;
 *" arch "*) SYSTEM=arch ;;
 *" fedora "*) SYSTEM=fedora ;;
-*) die "labw10 needs Debian 13, Arch Linux, Fedora 45, or a system that is based on one of them. This is ${PRETTY_NAME:-unknown}." ;;
+*" suse "*) SYSTEM=suse ;;
+*) die "labw10 needs Debian 13, Arch Linux, Fedora 45, openSUSE Tumbleweed, or a system that is based on one of them. This is ${PRETTY_NAME:-unknown}." ;;
 esac
 [ ! -e /run/ostree-booted ] || die "This kind of Fedora comes as one fixed image, so labw10 cannot add its packages. Use Fedora Server or Workstation."
+! command -v transactional-update >/dev/null || die "This kind of openSUSE does not allow changes while it runs, so labw10 cannot add its packages. Use the normal Tumbleweed."
 
 # Installs packages that are missing.
 packages() {
 	case $SYSTEM in
 	debian) sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
 	fedora) sudo dnf install -y --setopt=install_weak_deps=False "$@" ;;
+	suse) sudo zypper --non-interactive install --no-recommends "$@" || [ $? -ge 100 ] ;; # above 100 it worked, and there is something to tell
 	arch)
 		sudo pacman -S --needed --noconfirm "$@" ||
 			die "If files were not found, the package list of this computer is too old. Update it first (sudo pacman -Syu) and run this again."
 		;;
 	esac
 }
-# Fedora has rules about what each file may be used for. New files get the ones that their place asks for.
+# Fedora and openSUSE have rules about what each file may be used for. New files get the ones that their place asks for.
 labels() { ! command -v restorecon >/dev/null || sudo restorecon -R "$@"; }
 bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
 
@@ -99,6 +103,22 @@ step_packages() {
 			libdnf5-plugin-actions # for the reminder in step_shell
 			"${apps[@]}"
 		)
+	elif [ $SYSTEM = suse ]; then
+		[ "$ID" = opensuse-tumbleweed ] || echo "Warning: made for openSUSE Tumbleweed, this is ${PRETTY_NAME:-unknown}." >&2
+		pk=(
+			# to build the shell and the style
+			gcc-c++ cmake ninja git pkgconf-pkg-config qt6-base-private-devel qt6-waylandclient-private-devel qt6-svg-devel layer-shell-qt6-devel
+			kf6-networkmanager-qt-devel pulseaudio-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel
+			libqt5-qtbase-private-headers-devel libQt5PlatformSupport-devel-static # for the style of Qt 5 programs
+			# to run them
+			libqt5-qtwayland libQt5Svg5
+			Mesa-dri Mesa-libEGL1 fontconfig google-opensans-fonts polkit pkexec swaylock grim xdg-utils xdg-user-dirs dbus-1-tools glib2-tools
+			gsettings-desktop-schemas dconf ca-certificates NetworkManager wpa_supplicant upower file
+			gnome-tour-data # has the chameleon for the Start button
+			"${apps[@]/#gvfs/gvfs-backends}" # the trash is in this part
+		)
+	fi
+	if [ $SYSTEM != debian ]; then
 		# Another desktop has brought sound already.
 		rpm -q pipewire-pulseaudio >/dev/null || rpm -q pulseaudio >/dev/null || pk+=(pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit)
 		local start=
@@ -194,6 +214,7 @@ step_assets() {
 		debian) packages breeze-icon-theme dmz-cursor-theme ;;
 		arch) packages breeze-icons xcursor-vanilla-dmz ;;
 		fedora) packages breeze-icon-theme adwaita-cursor-theme ;;
+		suse) packages kf6-breeze-icons dmz-icon-theme-cursors ;;
 		esac
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 		sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/assets/fallback/*.svg
@@ -228,8 +249,10 @@ step_shell() {
 		# Arch and Fedora get new versions of Qt all the time. After a larger step, labw10 has to be built again.
 		pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
 		sed "s|@source@|$HERE|" "$HERE/scripts/labw10-check-qt" | sudo install -m755 /dev/stdin "$PREFIX/bin/labw10-check-qt"
-		if [ $SYSTEM = arch ]; then sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook
-		else sudo install -Dm644 "$HERE/scripts/labw10.actions" /etc/dnf/libdnf5-plugins/actions.d/labw10.actions; fi
+		case $SYSTEM in
+		arch) sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook ;;
+		fedora) sudo install -Dm644 "$HERE/scripts/labw10.actions" /etc/dnf/libdnf5-plugins/actions.d/labw10.actions ;;
+		esac
 	}
 }
 
@@ -265,14 +288,16 @@ step_network() {
 
 step_login() {
 	say "Login screen"
-	local other mine=no greeter=greeter
+	local other name mine=no greeter=greeter
 	sudo install -d /usr/share/wayland-sessions
 	printf '[Desktop Entry]\nName=labw10\nComment=Windows 10 style desktop on labwc\nExec=%s/bin/labw10-session\nType=Application\n' "$PREFIX" |
 		sudo tee /usr/share/wayland-sessions/labw10.desktop >/dev/null
-	other=$(basename "$(readlink /etc/systemd/system/display-manager.service)" .service)
+	other=$(basename "$(readlink /etc/systemd/system/display-manager.service)" .service) name=$other
+	# openSUSE starts all login screens through one service.
+	[ "$other" != display-manager-legacy ] || name=$(basename "$(readlink -f /etc/alternatives/default-displaymanager)")
 	if [ -n "$other" ] && [ "$other" != greetd ]; then
 		if [ $OWN_LOGIN = no ]; then
-			echo "This computer already has a login screen ($other), and it stays. Choose labw10 in its list of desktops."
+			echo "This computer already has a login screen ($name), and it stays. Choose labw10 in its list of desktops."
 			echo "To use the login screen of labw10 instead: $0 --only login --login-screen"
 			return
 		fi
@@ -283,6 +308,7 @@ step_login() {
 	case $SYSTEM in # each has its own name for the user that the login screen runs as
 	debian) packages greetd tuigreet; greeter=_greetd ;;
 	arch) packages greetd greetd-tuigreet ;;
+	suse) packages greetd tuigreet ;;
 	fedora) packages greetd tuigreet; greeter=greetd ;;
 	esac
 	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10

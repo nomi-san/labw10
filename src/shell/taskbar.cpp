@@ -60,14 +60,15 @@ void BarButton::mouseReleaseEvent(QMouseEvent *e)
 
 namespace {
 
-// The logo that the distribution brings along. /etc/os-release tells its name, except on Debian.
+// The logo that the distribution brings along. /etc/os-release tells its name, except on Debian. For openSUSE it is the head of
+// the chameleon, which belongs to its welcome program, or else the sign of Tumbleweed, which is in no icon theme.
 QImage distributionLogo()
 {
     const QString named = QSettings(QStringLiteral("/etc/os-release"), QSettings::IniFormat).value(QStringLiteral("LOGO")).toString();
-    for (const QString &name : {named, QSysInfo::productType() + QStringLiteral("-logo")})
+    for (const QString &name : {QStringLiteral("org.opensuse.Welcome"), named, QSysInfo::productType() + QStringLiteral("-logo")})
         if (const QImage i = QIcon::fromTheme(name).pixmap(QSize(96, 96), 1.0).toImage(); !i.isNull())
             return i;
-    return {};
+    return QIcon(QStringLiteral("/usr/share/pixmaps/distribution-logos/square-symbolic.svg")).pixmap(QSize(96, 96), 1.0).toImage();
 }
 
 class StartButton : public BarButton

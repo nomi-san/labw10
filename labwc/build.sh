@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build labwc for Debian 13 (trixie), Arch Linux or Fedora 45 into its own prefix, with the patches in ./patches.
+# Build labwc for Debian 13 (trixie), Arch Linux, Fedora 45 or openSUSE Tumbleweed into its own prefix, with the patches in ./patches.
 #
 # Debian 13's wayland, wayland-protocols, libdrm, libxkbcommon and pixman are
 # too old for wlroots 0.20. Newer copies go in $PREFIX, and only labwc uses
 # them (through an embedded library path). No Debian package is replaced.
-# Arch Linux and Fedora have all of them new enough, so there only labwc itself is built.
+# The other systems have all of them new enough, so there only labwc itself is built. openSUSE has no libsfdo, so it gets that too.
 #
 #   ./build.sh                 build and install; finished libraries are not rebuilt
 #   REBUILD=1 ./build.sh       build everything again
@@ -21,6 +21,7 @@ PROTOCOLS=1.47
 LIBDRM=2.4.131
 XKBCOMMON=1.13.1
 PIXMAN=0.46.4
+LIBSFDO=0.1.4
 WLROOTS=0.20.3
 LABWC=0.20.3
 
@@ -30,6 +31,7 @@ say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 [ "$(id -u)" -ne 0 ] || [ -n "${ALLOW_ROOT:-}" ] || {
 	echo "Run this as your normal user. It calls sudo when it needs to." >&2; exit 1; }
 SUDO=sudo; [ "$(id -u)" -ne 0 ] || SUDO=
+PATH=$PATH:/usr/sbin # openSUSE leaves it out for normal users
 
 if [ -n "${SKIP_APT:-}" ]; then
 	:
@@ -42,6 +44,11 @@ elif command -v dnf >/dev/null; then
 	$SUDO dnf install -y --setopt=install_weak_deps=False gcc git meson ninja-build gettext wayland-protocols-devel wlroots-devel \
 		cairo-devel glib2-devel libinput-devel librsvg2-devel libsfdo-devel libxcb-devel libxkbcommon-devel libxml2-devel pango-devel \
 		wayland-devel xcb-util-wm-devel xorg-x11-server-Xwayland-devel
+elif command -v zypper >/dev/null; then
+	say "Installing build tools and libraries"
+	$SUDO zypper --non-interactive install --no-recommends gcc git meson ninja gettext-tools wayland-protocols-devel wlroots-devel \
+		cairo-devel glib2-devel libinput-devel librsvg-devel libxcb-devel libxkbcommon-devel libxml2-devel pango-devel \
+		wayland-devel xcb-util-wm-devel xwayland-devel || [ $? -ge 100 ] # above 100 it worked, and there is something to tell
 else
 	say "Installing build tools and libraries"
 	$SUDO apt-get update
@@ -134,6 +141,12 @@ if too_old wlroots-0.20 0.20.2; then
 		-Drenderers=gles2 -Dxwayland=enabled -Dsession=enabled -Db_ndebug=false
 fi
 
+if too_old libsfdo-icon 0.1; then
+	say "libsfdo $LIBSFDO"
+	fetch libsfdo $LIBSFDO $FDO/vyivel/libsfdo.git v$LIBSFDO
+	build libsfdo $LIBSFDO -Dexamples=false -Dtests=false
+fi
+
 say "labwc $LABWC"
 fetch labwc $LABWC https://github.com/labwc/labwc.git $LABWC
 git -C "$SRC" reset -q --hard && git -C "$SRC" clean -qfd -e _build
@@ -150,7 +163,7 @@ for p in "$HERE"/patches/*.patch; do
 done
 REBUILD=1 build labwc $LABWC -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled -Dman-pages=disabled -Dsystemd-session=disabled
 
-! command -v restorecon >/dev/null || $SUDO restorecon -R "$PREFIX" # Fedora has rules about what each file may be used for
+! command -v restorecon >/dev/null || $SUDO restorecon -R "$PREFIX" # Fedora and openSUSE have rules about what each file may be used for
 
 say "Checking"
 if ldd "$PREFIX/bin/labwc" | grep 'not found'; then exit 1; fi

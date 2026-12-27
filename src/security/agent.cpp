@@ -9,7 +9,9 @@
 #include <cstdlib>
 #include <glib-unix.h>
 #include <string>
+extern "C" { // glibc 2.44 does not say itself that these are functions of C
 #include <sys/pidfd.h>
+}
 #include <unistd.h>
 
 struct Question {
