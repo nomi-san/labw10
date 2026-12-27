@@ -216,6 +216,7 @@ actions/document-preview	shell32.dll	134
 actions/document-properties	imageres.dll	5364
 actions/configure	imageres.dll	5364
 actions/preferences-other	imageres.dll	5364
+actions/link	shell32.dll	16769
 actions/document-new	imageres.dll	2
 actions/filenew	imageres.dll	2
 actions/window-new	imageres.dll	5321
