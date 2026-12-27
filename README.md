@@ -12,6 +12,8 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
 
 ## What you get
 
+- **Icons on the desktop** that you can arrange, rename and drag, with the right-click menus, the copy window and the
+  Recycle Bin you know.
 - **Taskbar** with pinned programs, live window previews, right-click lists, tray icons and a clock. It can be at any
   edge of the screen, with small buttons, and hide itself. On several screens, every screen has one.
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type. Its button shows the logo of
@@ -111,6 +113,39 @@ sign-in on. If the computer restarts before that, it finishes the work before th
 
 If building fails, `journalctl -u labw10-rebuild` tells why. A newer labw10 may already fit: `git pull`, then
 `./install.sh --only shell`.
+
+## Icons on the desktop
+
+The desktop shows what is in your `Desktop` folder, together with This PC and the Recycle Bin. A right-click on a free place
+offers the size and the order of the icons, new files, Paste and Undo. Ctrl and the mouse wheel change the size too. Settings >
+Background > **Desktop icon settings** chooses which icons of the system are there.
+
+You can drag files between the desktop, file managers and web browsers, onto folders, programs and the Recycle Bin, and
+programs out of Start. The words next to the pointer tell what is going to happen:
+
+| While dragging | What happens |
+| --- | --- |
+| nothing else | the files move. To a folder on another drive they are copied |
+| Ctrl | they are copied |
+| Shift | they move |
+| Alt | you get shortcuts |
+| right mouse button | a menu asks |
+| Esc | nothing |
+
+If you rest on a button of the taskbar meanwhile, its window comes to the front. The strip at the far end brings up the desktop.
+
+The usual keys work as well: F2, F5, Delete, Shift+Delete, Alt+Enter, and Ctrl with A, C, X, V or Z.
+
+Some things are different from Windows:
+
+- Programs and scripts from elsewhere ask before they run for the first time. labw10 keeps your answer outside of the file, so
+  nothing you download can bring its own permission. If the file changes, the question comes again.
+- Shortcuts to files and folders are links, which every program on Linux understands. Those to programs and websites are
+  `.desktop` files.
+- Undoing a copy puts it into the Recycle Bin. Undo remembers the last 50 changes since you signed in.
+- **New** in the right-click menu also offers what you put into your `Templates` folder.
+- Programs that still use the older window system X11 can take files, but dragging something out of them does not work yet.
+  Copying and pasting does.
 
 ## Task Manager
 
@@ -237,7 +272,8 @@ again.
 
 - dark mode for programs, and a night light
 - names next to the icons on the taskbar
-- searching for files, and icons on the desktop
+- searching for files
+- a file manager of its own: folders open in PCManFM-Qt, or in the one you have chosen for the system
 - switching between keyboard layouts
 - window animations
 
@@ -245,7 +281,9 @@ again.
 
 | Folder | Contents |
 | --- | --- |
-| `src/shell` | taskbar, start menu, popups, wallpaper |
+| `src/shell` | taskbar, start menu, popups, wallpaper, the icons on the desktop |
+| `src/files` | copies, moves and deletes files, with all windows that belong to it |
+| `src/thumbnailer` | makes the small previews of pictures, in a program of its own |
 | `src/settings` | the Settings app |
 | `src/taskmgr` | Task Manager, the Run window, and the small service that reads numbers as root |
 | `src/spotlight` | fetches the picture of the day |
