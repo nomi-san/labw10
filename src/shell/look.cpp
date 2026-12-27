@@ -255,6 +255,93 @@ public:
 } // namespace
 
 namespace {
+// The right-click menus of the desktop, which look different from those of programs
+class LightMenuStyle : public QProxyStyle
+{
+    static constexpr int row = 22, textLeft = 34, sides = 111; // without the frame of 1 px
+
+    static QFont fontOf(const QStyleOptionMenuItem *item)
+    {
+        QFont f = item->font;
+        f.setHintingPreference(QFont::PreferFullHinting); // nearest to the letters of Windows
+        f.setBold(item->menuItemType == QStyleOptionMenuItem::DefaultItem);
+        return f;
+    }
+
+public:
+    int pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const override
+    {
+        switch (m) {
+        case PM_MenuPanelWidth: return 1;
+        case PM_MenuHMargin: return 0;
+        case PM_MenuVMargin: return 4;
+        case PM_SubMenuOverlap: return -5;
+        case PM_SmallIconSize: return 16;
+        default: return QProxyStyle::pixelMetric(m, o, w);
+        }
+    }
+    int styleHint(StyleHint h, const QStyleOption *o, const QWidget *w, QStyleHintReturn *r) const override
+    {
+        return h == SH_UnderlineShortcut ? 0 : h == SH_Menu_SubMenuPopupDelay ? 250 : QProxyStyle::styleHint(h, o, w, r);
+    }
+    QSize sizeFromContents(ContentsType t, const QStyleOption *o, const QSize &s, const QWidget *w) const override
+    {
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (t != CT_MenuItem || !item)
+            return QProxyStyle::sizeFromContents(t, o, s, w);
+        if (item->menuItemType == QStyleOptionMenuItem::Separator)
+            return {60, 7};
+        return {qCeil(QFontMetricsF(fontOf(item)).horizontalAdvance(plain(item->text))) + sides, row};
+    }
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == PE_PanelMenu) {
+            p->fillRect(o->rect, QColor(0xa0, 0xa0, 0xa0));
+            p->fillRect(o->rect.adjusted(1, 1, -1, -1), QColor(0xee, 0xee, 0xee));
+        } else if (e != PE_FrameMenu) {
+            QProxyStyle::drawPrimitive(e, o, p, w);
+        }
+    }
+    void drawControl(ControlElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == CE_MenuEmptyArea)
+            return;
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (e != CE_MenuItem || !item)
+            return QProxyStyle::drawControl(e, o, p, w);
+        const QRect r = o->rect;
+        if (item->menuItemType == QStyleOptionMenuItem::Separator) {
+            p->fillRect(r.x() + 10, r.y() + 3, r.width() - 20, 1, QColor(0x91, 0x91, 0x91));
+            return;
+        }
+        const bool enabled = o->state & State_Enabled;
+        const QColor ink = enabled ? Qt::black : QColor(0x6d, 0x6d, 0x6d);
+        if (enabled && (o->state & State_Selected))
+            p->fillRect(r, Qt::white);
+        const qreal dpr = p->device()->devicePixelRatio();
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        if (item->checked && item->checkType == QStyleOptionMenuItem::Exclusive) {
+            p->setPen(Qt::NoPen);
+            p->setBrush(ink);
+            p->drawEllipse(QPointF(r.x() + 18, r.y() + 11), 3.1, 3.1);
+        } else if (item->checked) {
+            p->drawPixmap(r.x() + 11, r.y() + 4, Labw10::symbol(QStringLiteral("accept"), 13, ink, dpr));
+        } else if (!item->icon.isNull()) {
+            p->drawPixmap(r.x() + 10, r.y() + 3, Apps::picture(item->icon, 16, dpr, enabled ? QIcon::Normal : QIcon::Disabled));
+        }
+        if (item->menuItemType == QStyleOptionMenuItem::SubMenu) {
+            const qreal x = r.x() + r.width() - 17.6, y = r.y() + 4.2;
+            p->setPen(QPen(ink, 1.1));
+            p->drawPolyline(QPolygonF{{x, y}, {x + 6.4, y + 6.4}, {x, y + 12.8}});
+        }
+        p->restore();
+        p->setPen(ink);
+        p->setFont(fontOf(item));
+        p->drawText(QPointF(r.x() + textLeft, r.y() + 15), plain(item->text));
+    }
+};
+
 // The light menu of text fields: only text, which is larger than in the dark ones
 class TextMenuStyle : public QProxyStyle
 {
@@ -361,7 +448,9 @@ QMenu *darkMenu(QWidget *parent, bool jumpList)
 
 QMenu *lightMenu(QWidget *parent)
 {
+    static auto *const style = new LightMenuStyle;
     auto *m = new ShellMenu(parent);
+    m->setStyle(style);
     m->setAttribute(Qt::WA_DeleteOnClose);
     return m;
 }
