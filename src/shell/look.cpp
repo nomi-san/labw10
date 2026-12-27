@@ -295,12 +295,51 @@ public:
     }
 };
 
+// Does what a click does there when no menu is open
+void clickBelow(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys)
+{
+    using LayerShellQt::Window;
+    QWidget *found = nullptr;
+    int highest = -1;
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        const QWindow *h = w->windowHandle();
+        if (!w->isVisible() || !h || w->windowType() == Qt::Popup || !w->geometry().contains(at) || h->flags() & Qt::WindowTransparentForInput)
+            continue;
+        if (const QRegion shape = h->mask(); !shape.isEmpty() && !shape.contains(at - w->geometry().topLeft()))
+            continue;
+        if (const int layer = Window::get(const_cast<QWindow *>(h))->layer(); layer > highest) {
+            highest = layer;
+            found = w;
+        }
+    }
+    if (!found)
+        return;
+    QPointer<QWidget> target = found->childAt(found->mapFromGlobal(at));
+    if (!target)
+        target = found;
+    for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease})
+        if (target) {
+            QMouseEvent e(type, target->mapFromGlobal(QPointF(at)), at, button, type == QEvent::MouseButtonPress ? button : Qt::NoButton, keys);
+            QCoreApplication::sendEvent(target, &e);
+        }
+}
+
 class ShellMenu : public QMenu
 {
 public:
     using QMenu::QMenu;
 
 protected:
+    // Qt keeps a click next to the menu for itself. In Windows it closes the menu and also does its usual work.
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        const QPoint at = e->globalPosition().toPoint();
+        const auto button = e->button();
+        const auto keys = e->modifiers();
+        QMenu::mousePressEvent(e);
+        if (!QApplication::activePopupWidget())
+            QMetaObject::invokeMethod(qApp, [at, button, keys] { clickBelow(at, button, keys); }, Qt::QueuedConnection);
+    }
     // labwc closes a menu when the click goes to another program or the desktop. The popup with that menu closes as well.
     void closeEvent(QCloseEvent *e) override
     {
