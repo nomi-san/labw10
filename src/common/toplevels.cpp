@@ -41,7 +41,7 @@ struct ToplevelsPrivate {
     bool desktopShown = false; // as labwc tells it
     QHash<uint32_t, Toplevel *> asked; // for the process of a window
     uint32_t lastAsked = 0;
-    QList<Toplevel *> windows;
+    QList<Toplevel *> windows, listed; // listed: without those that belong to another one
     QList<CaptureHandle *> captures;
     QList<QPointer<Toplevel>> hidden; // by toggleShowDesktop(), if labwc cannot do it
 
@@ -59,15 +59,58 @@ struct ToplevelsPrivate {
         Toplevel *t = find(h);
         if (!t)
             return;
-        const bool first = !std::exchange(t->announced, true);
-        if (first && processes) {
+        if (!std::exchange(t->known, true) && processes) {
             asked.insert(++lastAsked, t);
             labw10_window_process_v1_get(processes, wl_proxy_get_id(reinterpret_cast<wl_proxy *>(h)), lastAsked);
         }
-        if (first)
-            Q_EMIT q->added(t);
-        else
+        if (t->owner) {
+            if (listed.removeOne(t))
+                Q_EMIT q->removed(t);
+            if (updateActive(rootOf(t)))
+                Q_EMIT q->changed(rootOf(t));
+            return;
+        }
+        updateActive(t);
+        if (listed.contains(t)) {
             Q_EMIT q->changed(t);
+        } else {
+            listed.append(t);
+            Q_EMIT q->added(t);
+        }
+    }
+    static Toplevel *rootOf(Toplevel *t)
+    {
+        while (t->owner)
+            t = t->owner;
+        return t;
+    }
+    // Returns whether anything changed
+    bool updateActive(Toplevel *t)
+    {
+        const bool now = std::any_of(windows.cbegin(), windows.cend(), [t](Toplevel *w) { return w->focused && rootOf(w) == t; });
+        if (std::exchange(t->active, now) == now)
+            return false;
+        if (!now)
+            t->deactivated.start();
+        return true;
+    }
+    void state(zwlr_foreign_toplevel_handle_v1 *h, const wl_array *states)
+    {
+        Toplevel *t = find(h);
+        if (!t)
+            return;
+        t->focused = t->minimized = t->maximized = false;
+        const auto *s = static_cast<const uint32_t *>(states->data);
+        for (size_t i = 0; i < states->size / sizeof(uint32_t); ++i) {
+            t->focused |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+            t->minimized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
+            t->maximized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED;
+        }
+    }
+    void belongs(zwlr_foreign_toplevel_handle_v1 *h, zwlr_foreign_toplevel_handle_v1 *to)
+    {
+        if (Toplevel *t = find(h))
+            t->owner = to ? find(to) : nullptr;
     }
     void moved(zwlr_foreign_toplevel_handle_v1 *h, wl_output *screen, bool there)
     {
@@ -85,8 +128,13 @@ struct ToplevelsPrivate {
         if (Toplevel *t = find(h)) {
             windows.removeOne(t);
             asked.removeIf([t](auto it) { return it.value() == t; });
-            if (t->announced)
+            for (Toplevel *w : std::as_const(windows))
+                if (w->owner == t)
+                    w->owner = nullptr; // labwc tells it too, but later
+            if (listed.removeOne(t))
                 Q_EMIT q->removed(t);
+            else if (t->owner && updateActive(rootOf(t)))
+                Q_EMIT q->changed(rootOf(t));
             t->deleteLater();
         }
         zwlr_foreign_toplevel_handle_v1_destroy(h);
@@ -100,24 +148,10 @@ static const zwlr_foreign_toplevel_handle_v1_listener handleListener = {
     .app_id = [](void *d, auto *h, const char *s) { if (Toplevel *t = ToplevelsPrivate::self(d)->find(h)) t->appId = QString::fromUtf8(s); },
     .output_enter = [](void *d, auto *h, wl_output *o) { ToplevelsPrivate::self(d)->moved(h, o, true); },
     .output_leave = [](void *d, auto *h, wl_output *o) { ToplevelsPrivate::self(d)->moved(h, o, false); },
-    .state = [](void *d, auto *h, wl_array *states) {
-        Toplevel *t = ToplevelsPrivate::self(d)->find(h);
-        if (!t)
-            return;
-        const bool wasActive = std::exchange(t->active, false);
-        t->minimized = t->maximized = false;
-        const auto *s = static_cast<const uint32_t *>(states->data);
-        for (size_t i = 0; i < states->size / sizeof(uint32_t); ++i) {
-            t->active |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
-            t->minimized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
-            t->maximized |= s[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED;
-        }
-        if (wasActive && !t->active)
-            t->deactivated.start();
-    },
+    .state = [](void *d, auto *h, wl_array *states) { ToplevelsPrivate::self(d)->state(h, states); },
     .done = [](void *d, auto *h) { ToplevelsPrivate::self(d)->done(h); },
     .closed = [](void *d, auto *h) { ToplevelsPrivate::self(d)->remove(h); },
-    .parent = [](void *, auto *, auto *) {},
+    .parent = [](void *d, auto *h, auto *p) { ToplevelsPrivate::self(d)->belongs(h, p); },
 };
 
 void ToplevelsPrivate::add(zwlr_foreign_toplevel_handle_v1 *h)
@@ -139,7 +173,8 @@ static const labw10_window_process_v1_listener processListener = {
         auto *d = ToplevelsPrivate::self(data);
         if (Toplevel *t = d->asked.take(cookie)) {
             t->pid = pid;
-            Q_EMIT d->q->changed(t);
+            if (d->listed.contains(t))
+                Q_EMIT d->q->changed(t);
         }
     },
 };
@@ -232,11 +267,11 @@ Toplevels::Toplevels() : d(new ToplevelsPrivate{this})
     wl_registry_add_listener(registry, &registryListener, d);
 }
 
-const QList<Toplevel *> &Toplevels::windows() const { return d->windows; }
+const QList<Toplevel *> &Toplevels::windows() const { return d->listed; }
 
 Toplevel *Toplevels::active() const
 {
-    for (Toplevel *t : d->windows)
+    for (Toplevel *t : d->listed)
         if (t->active && !t->minimized)
             return t;
     return nullptr;

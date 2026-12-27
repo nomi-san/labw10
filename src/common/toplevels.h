@@ -33,7 +33,8 @@ public:
 private:
     friend struct ToplevelsPrivate;
     zwlr_foreign_toplevel_handle_v1 *handle = nullptr;
-    bool announced = false;
+    Toplevel *owner = nullptr; // the window that this one belongs to
+    bool known = false, focused = false;
     QList<wl_output *> screens;
     wl_output *lastScreen = nullptr;
 };
@@ -44,6 +45,7 @@ class Toplevels : public QObject
 public:
     static Toplevels *instance();
 
+    // Dialogs and others that belong to one of the windows are not in the list. It is active while one of them is.
     const QList<Toplevel *> &windows() const;
     Toplevel *active() const;
 
