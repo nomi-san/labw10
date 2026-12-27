@@ -161,6 +161,7 @@ fi
 # Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
 [ -n "$GTK_THEME" ] || [ "$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)" != "'labw10'" ] || export GTK_THEME=labw10
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
+rm -f "$XDG_RUNTIME_DIR/labw10-started" # the list that src/shell/startup.cpp makes
 
 # It also keeps that xterm among the settings of the user.
 files=${XDG_CONFIG_HOME:-$HOME/.config}/pcmanfm-qt/default/settings.conf

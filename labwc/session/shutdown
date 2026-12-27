@@ -4,5 +4,5 @@ systemctl --user unset-environment QT_PLUGIN_PATH QT_QPA_PLATFORM QT_STYLE_OVERR
 	XCURSOR_PATH XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_SESSION_DESKTOP PATH WLR_RENDERER WLR_XWAYLAND XKB_DEFAULT_MODEL XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS 2>/dev/null
 # End the programs that were started at sign-in. systemd would let some run on, and they would run twice after the next one.
 # One at a time: if one has already ended, new versions of systemctl stop none of those they are given together.
-started=$XDG_RUNTIME_DIR/labw10-labwc/started
+started=$XDG_RUNTIME_DIR/labw10-started
 [ ! -s "$started" ] || xargs -d '\n' -n 1 systemctl --user --no-block stop <"$started" 2>/dev/null

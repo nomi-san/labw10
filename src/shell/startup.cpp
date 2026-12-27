@@ -25,8 +25,8 @@ static qint64 numberIn(const QByteArray &text, const char *key)
     return at < 0 ? 0 : text.mid(at + qsizetype(qstrlen(key)), 24).simplified().split(' ').first().toLongLong();
 }
 
-// The groups of the programs that were started, for the script "shutdown". labw10-session makes this folder anew each time.
-static QString listFile() { return qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-labwc/started"); }
+// The groups of the programs that were started, for the script "shutdown". labw10-session removes it when the next session starts.
+static QString listFile() { return qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-started"); }
 
 void Startup::begin(QObject *parent)
 {
