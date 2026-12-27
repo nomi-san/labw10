@@ -28,7 +28,8 @@ private:
     int m_hover = -1, m_down = -1;
 };
 
-// The tiles. They flow into the first free place, so dragging only changes their order.
+// The tiles. They flow into the first free place, so dragging only changes their order. Each has the id of a program, or an address:
+// file:///home/anna/Letters for a folder, computer:/// and trash:///.
 class TileArea : public QWidget
 {
     Q_OBJECT
@@ -39,6 +40,7 @@ public:
     static TileArea *instance();
     bool isPinned(const QString &id) const;
     void setPinned(const QString &id, bool on);
+    void follow(const QString &from, const QString &to); // a folder that has got another address
 
     static constexpr int cell = 48, gap = 4;
     static int columns(); // 6, or 8 with "Show more tiles on Start"

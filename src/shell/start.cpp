@@ -4,7 +4,9 @@
 #include "common/data.h"
 #include "common/fieldbutton.h"
 #include "common/filemanager.h"
+#include "common/filetype.h"
 #include "common/scroll.h"
+#include "common/users.h"
 #include "flyout.h"
 #include "look.h"
 #include "power.h"
@@ -33,6 +35,36 @@ static void go(const App *a)
 {
     Flyout::dismissAll();
     Apps::launch(a);
+}
+
+// --- folders on Start ---
+
+static bool isAddress(const QString &id) { return id.contains(QStringLiteral(":///")); }
+static bool isSame(const QString &id, const QString &other) { return id.compare(other, isAddress(id) ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0; }
+static QByteArray folderOf(const QString &id) { return id.startsWith(u"file://") ? QByteArray::fromPercentEncoding(id.mid(7).toLatin1()) : QByteArray(); }
+
+static QString placeName(const QString &id)
+{
+    if (id == u"computer:///")
+        return QObject::tr("This PC");
+    if (id == u"trash:///")
+        return QObject::tr("Recycle Bin");
+    const QByteArray folder = folderOf(id);
+    return folder == QFile::encodeName(QDir::homePath()) ? User::of(getuid(), false).fullName : FileType::nameOf(folder);
+}
+
+static QString placeIcon(const QString &id)
+{
+    return id == u"computer:///" ? QStringLiteral("computer") : id == u"trash:///" ? QStringLiteral("user-trash") : folderOf(id) == QFile::encodeName(QDir::homePath()) ? QStringLiteral("user-home") : QStringLiteral("folder");
+}
+
+static void goTo(const QString &id)
+{
+    Flyout::dismissAll();
+    if (const QByteArray folder = folderOf(id); !folder.isEmpty())
+        FileManager::open({folder});
+    else
+        Apps::start({QStringLiteral("pcmanfm-qt"), id});
 }
 
 // Entries shared by the right-click menus of the app list and the tiles
@@ -278,7 +310,7 @@ QSize TileArea::sizeHint() const { return {groupWidth(), minimumHeight()}; }
 bool TileArea::isPinned(const QString &id) const
 {
     return std::any_of(m_groups.begin(), m_groups.end(), [&](const Group &g) {
-        return std::any_of(g.tiles.begin(), g.tiles.end(), [&](const Tile &t) { return t.id.compare(id, Qt::CaseInsensitive) == 0; });
+        return std::any_of(g.tiles.begin(), g.tiles.end(), [&](const Tile &t) { return isSame(t.id, id); });
     });
 }
 
@@ -293,11 +325,26 @@ void TileArea::setPinned(const QString &id, bool on)
         m_groups.last().tiles.append({id, false, {}});
     } else {
         for (Group &g : m_groups)
-            g.tiles.removeIf([&](const Tile &t) { return t.id.compare(id, Qt::CaseInsensitive) == 0; });
+            g.tiles.removeIf([&](const Tile &t) { return isSame(t.id, id); });
         m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
     }
     m_hover = m_down = {};
     place();
+    save();
+}
+
+void TileArea::follow(const QString &from, const QString &to)
+{
+    bool found = false;
+    for (Group &g : m_groups)
+        for (Tile &t : g.tiles)
+            if (isSame(t.id, from)) {
+                t.id = to;
+                found = true;
+            }
+    if (!found)
+        return;
+    update();
     save();
 }
 
@@ -340,8 +387,9 @@ static bool isDark(const QString &icon)
 
 void TileArea::paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover, bool down) const
 {
-    const App *a = Apps::instance()->byId(t.id);
-    const QString icon = a ? a->icon : QString();
+    const bool place = isAddress(t.id);
+    const App *a = place ? nullptr : Apps::instance()->byId(t.id);
+    const QString icon = place ? placeIcon(t.id) : a ? a->icon : QString();
     const bool light = isDark(icon);
     const QRect box = down ? r.adjusted(2, 2, -2, -2) : r;
     p.fillRect(box, light ? Look::tileLight : Look::tile);
@@ -352,7 +400,7 @@ void TileArea::paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover,
         p.setPen(light ? Qt::black : Qt::white);
         p.setFont(Labw10::uiFont());
         // up to two lines at the bottom
-        const QString name = a ? a->name : t.id;
+        const QString name = place ? placeName(t.id) : a ? a->name : t.id;
         Look::paragraph(&p, p.font(), box.adjusted(8, 0, -6, -6), name, name.contains(u' ') ? 2 : 1, Qt::AlignBottom);
     }
     if (hover) {
@@ -518,8 +566,10 @@ void TileArea::mouseReleaseEvent(QMouseEvent *e)
     const Spot s = std::exchange(m_down, Spot{});
     const QPoint p = e->position().toPoint();
     update();
-    if (s.group >= 0 && s == at(p))
-        go(Apps::instance()->byId(m_groups[s.group].tiles[s.tile].id));
+    if (const QString id = s.group >= 0 && s == at(p) ? m_groups[s.group].tiles[s.tile].id : QString(); isAddress(id))
+        goTo(id);
+    else if (!id.isEmpty())
+        go(Apps::instance()->byId(id));
     else if (const int header = headerAt(p); header >= 0 && header == headerAt(m_press))
         rename(header);
 }
