@@ -13,6 +13,9 @@
 // The box with the words: where it is, seen from the pointer, and how long the name in it can be
 constexpr int boxLeft = 10, boxTop = 5, boxHeight = 23, longest = 260, wide = 400;
 
+static DragPicture *theOne = nullptr;
+DragPicture *DragPicture::current() { return theOne; }
+
 // As in Windows, the picture is a little transparent. A large one covers only what is near the pointer, and fades towards its edges.
 DragPicture::DragPicture(const QList<Icon> &icons, qreal scale, QDrag *drag)
 {
@@ -46,15 +49,34 @@ DragPicture::DragPicture(const QList<Icon> &icons, qreal scale, QDrag *drag)
     p.end();
     drag->setPixmap(QPixmap::fromImage(m_icons));
     drag->setHotSpot(m_pointer);
+    connect(drag, &QDrag::actionChanged, this, [this](Qt::DropAction a) {
+        m_elsewhere = a == Qt::CopyAction ? Copy : a == Qt::LinkAction ? Link : a == Qt::IgnoreAction ? No : Move;
+        if (!m_here)
+            show(m_elsewhere);
+    });
+    theOne = this;
 }
 
 DragPicture::~DragPicture()
 {
+    theOne = nullptr;
     if (m_window)
         m_window->removeEventFilter(this);
 }
 
 void DragPicture::say(Sign sign, const QString &words, const QString &name, int room)
+{
+    m_here = true;
+    show(sign, words, name, room);
+}
+
+void DragPicture::leave()
+{
+    m_here = false;
+    show(m_elsewhere);
+}
+
+void DragPicture::show(Sign sign, const QString &words, const QString &name, int room)
 {
     if (!m_window)
         for (QWindow *w : QGuiApplication::allWindows())

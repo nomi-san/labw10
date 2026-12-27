@@ -13,7 +13,6 @@
 #include <QStringList>
 #include <QTimer>
 
-class DragPicture;
 class QDropEvent;
 
 class DeskDrag : public QObject
@@ -66,8 +65,6 @@ private:
     Qt::DropActions m_possible;
     Action m_action = Nothing;
     Qt::KeyboardModifiers m_keys;
-    Qt::DropAction m_elsewhere = Qt::IgnoreAction; // what another program would do
-    DragPicture *m_picture = nullptr;
     QTimer m_look;
     QHash<QString, Runnable> m_programs; // the icons that have been asked about it
     QHash<QByteArray, bool> m_near;

@@ -43,23 +43,16 @@ void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButto
     m_programs.clear();
     m_near.clear();
     m_dropped = false;
-    m_elsewhere = Qt::IgnoreAction;
 
     auto *drag = new QDrag(this); // Qt deletes it.
     QMimeData *data = m_it.files.isEmpty() ? new QMimeData : FileClip::data({m_it.files, false}, true);
     data->setData(QStringLiteral("application/x-labw10-icons"), "1"); // This PC and the Recycle Bin have nothing for other programs.
     drag->setMimeData(data);
-    connect(drag, &QDrag::actionChanged, this, [this](Qt::DropAction a) {
-        m_elsewhere = a;
-        say();
-    });
     {
-        DragPicture picture(icons, desk->viewAt(from) ? desk->viewAt(from)->devicePixelRatioF() : 1, drag);
-        m_picture = &picture;
+        const DragPicture picture(icons, desk->viewAt(from) ? desk->viewAt(from)->devicePixelRatioF() : 1, drag);
         m_look.start();
         drag->exec(m_possible);
         m_look.stop();
-        m_picture = nullptr;
     }
     m_here = false;
     if (m_dropped)
@@ -165,12 +158,12 @@ void DeskDrag::over(QDropEvent *e, const QPoint &at)
     m_keys = e->modifiers();
     const Target t = targetAt(at);
     set(t, actionFor(t, m_keys));
+    say();
     if (m_action == Nothing)
         return e->ignore();
     const Qt::DropAction wanted = m_action == Copy || m_action == Open ? Qt::CopyAction : m_action == Link ? Qt::LinkAction : Qt::MoveAction;
     e->setDropAction(m_possible & wanted ? wanted : m_possible & Qt::CopyAction ? Qt::CopyAction : e->proposedAction());
     e->accept();
-    say();
 }
 
 void DeskDrag::leave()
@@ -208,18 +201,19 @@ void DeskDrag::look()
 
 void DeskDrag::say()
 {
-    if (!m_picture)
+    DragPicture *picture = DragPicture::current();
+    if (!picture)
         return;
     if (!m_here)
-        return m_picture->say(m_elsewhere == Qt::CopyAction ? DragPicture::Copy : m_elsewhere == Qt::LinkAction ? DragPicture::Link : m_elsewhere == Qt::IgnoreAction ? DragPicture::No : DragPicture::Move);
+        return picture->leave();
     const DeskView *view = DesktopIcons::instance()->viewAt(m_it.at);
     const int room = view ? view->onScreen()->geometry().right() - m_it.at.x() : 9999;
     switch (m_action) {
-    case Nothing: return m_picture->say(DragPicture::No);
-    case Copy: return m_picture->say(DragPicture::Copy, tr("Copy to %1"), m_it.target.name, room);
-    case Link: return m_picture->say(DragPicture::Link, tr("Create link in %1"), m_it.target.name, room);
-    case Open: return m_picture->say(DragPicture::Copy, tr("Open with %1"), m_it.target.name, room);
-    default: return m_picture->say(DragPicture::Move, tr("Move to %1"), m_it.target.name, room);
+    case Nothing: return picture->say(DragPicture::No);
+    case Copy: return picture->say(DragPicture::Copy, tr("Copy to %1"), m_it.target.name, room);
+    case Link: return picture->say(DragPicture::Link, tr("Create link in %1"), m_it.target.name, room);
+    case Open: return picture->say(DragPicture::Copy, tr("Open with %1"), m_it.target.name, room);
+    default: return picture->say(DragPicture::Move, tr("Move to %1"), m_it.target.name, room);
     }
 }
 
