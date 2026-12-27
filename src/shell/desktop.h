@@ -9,6 +9,8 @@
 #include <QVariantAnimation>
 #include <QWidget>
 
+class Canvas;
+
 // The desktop background of one screen. Clicks go through it to labwc, which shows the desktop menu.
 class Wallpaper : public QWidget
 {
@@ -18,13 +20,17 @@ public:
     void screensMoved(); // one picture across all screens has to be painted again then
 
 protected:
-    void paintEvent(QPaintEvent *) override;
+    bool event(QEvent *) override;
+    void paintEvent(QPaintEvent *) override; // only if the canvas is not possible
 
 private:
+    void paint(QPainter &p); // in pixels
+    void paintAgain();       // use this instead of update()
     void change(); // fades to what is shown from now on
     struct Shot { Backdrop::Scene scene; QSize desk; QRect part; }; // what to paint and how large
     Shot shot(const Backdrop::Scene &scene) const;
 
+    Canvas *m_canvas = nullptr;
     QPointer<QScreen> m_screen; // Qt can take it for the one next to it while they are moving
     Backdrop::Scene m_scene;
     QPixmap m_now, m_next; // in the size of the screen, only kept for a moment

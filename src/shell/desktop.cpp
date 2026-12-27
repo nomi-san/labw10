@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "desktop.h"
 #include "background.h"
+#include "canvas.h"
 #include "common/data.h"
 #include "look.h"
 
@@ -22,7 +23,16 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
                            W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), -1);
     Q_UNUSED(ls)
     windowHandle()->setScreen(screen);
-    // The window itself still holds what was painted, and it is rarely painted again.
+    if (Canvas::possible()) {
+        setUpdatesEnabled(false); // Qt then takes no buffers for this window
+        m_canvas = new Canvas(windowHandle(), [this](QPainter &p, const QRegion &) { paint(p); }, this);
+        connect(m_canvas, &Canvas::failed, this, [this] {
+            m_canvas->deleteLater();
+            m_canvas = nullptr;
+            setUpdatesEnabled(true);
+        });
+    }
+    // The canvas still holds what was painted, and it is rarely painted again.
     m_forget.setSingleShot(true);
     m_forget.setInterval(5000);
     connect(&m_forget, &QTimer::timeout, this, [this] { m_now = {}; });
@@ -32,12 +42,12 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
     connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
         if (v.toDouble() - m_part >= 0.08) { // a dozen steps
             m_part = v.toDouble();
-            update();
+            paintAgain();
         }
     });
     connect(&m_fade, &QVariantAnimation::finished, this, [this] {
         m_now = std::exchange(m_next, {});
-        update();
+        paintAgain();
     });
     m_scene = Background::instance()->scene();
     connect(Background::instance(), &Background::changed, this, &Wallpaper::change);
@@ -78,17 +88,37 @@ void Wallpaper::screensMoved()
 {
     if (m_scene.fit == Backdrop::Span) {
         m_now = {};
-        update();
+        paintAgain();
     }
+}
+
+void Wallpaper::paintAgain()
+{
+    if (m_canvas)
+        m_canvas->update(QRect({}, (QSizeF(size()) * devicePixelRatioF()).toSize()));
+    else
+        update();
+}
+
+bool Wallpaper::event(QEvent *e)
+{
+    if (m_canvas && (e->type() == QEvent::Resize || e->type() == QEvent::DevicePixelRatioChange))
+        paintAgain();
+    return QWidget::event(e);
 }
 
 void Wallpaper::paintEvent(QPaintEvent *)
 {
+    QPainter p(this);
+    p.scale(1 / devicePixelRatioF(), 1 / devicePixelRatioF());
+    paint(p);
+}
+
+void Wallpaper::paint(QPainter &p)
+{
     const Shot s = shot(m_scene);
     if (m_next.isNull() && m_now.size() != s.part.size())
         m_now = QPixmap::fromImage(Backdrop::paint(s.scene, s.desk, s.part));
-    QPainter p(this);
-    p.scale(1 / devicePixelRatioF(), 1 / devicePixelRatioF());
     p.drawPixmap(0, 0, m_now);
     if (!m_next.isNull()) {
         p.setOpacity(m_part);
