@@ -14,18 +14,18 @@ popup has it.
 
 A click outside of a client's popup menu closes the menu and also acts on
 what is below. The window switcher starts at the first view when none is
-active.
+active, and at the window of a modal dialog that is.
 ---
  include/labwc.h        | 26 +++++++++++++++----
  src/action.c           |  2 +-
- src/cycle/cycle.c      | 18 +++++++------
+ src/cycle/cycle.c      | 23 +++++++++++------
  src/desktop.c          | 57 ++++++++++++++++++++++++++++++++++++++++++
  src/input/cursor.c     | 31 ++++++++++++-----------
  src/layers.c           | 31 ++++++++++++++++++++---
  src/seat.c             | 31 ++++++++++++++++++++---
  src/view-impl-common.c |  3 ++-
  src/view.c             |  9 +++++--
- 9 files changed, 168 insertions(+), 40 deletions(-)
+ 9 files changed, 173 insertions(+), 40 deletions(-)
 
 diff --git a/include/labwc.h b/include/labwc.h
 index d8aae78..2da0f09 100644
@@ -92,10 +92,10 @@ index 4a1bd11..f20a967 100644
  	case ACTION_TYPE_ICONIFY:
  		if (view) {
 diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
-index c687ff4..2e0a7d4 100644
+index c687ff4..8d10061 100644
 --- a/src/cycle/cycle.c
 +++ b/src/cycle/cycle.c
-@@ -167,15 +167,17 @@ cycle_begin(enum lab_cycle_dir direction,
+@@ -167,15 +167,22 @@ cycle_begin(enum lab_cycle_dir direction,
  	}
  
  	struct view *active_view = server.active_view;
@@ -105,6 +105,11 @@ index c687ff4..2e0a7d4 100644
 -	} else {
 -		/* Otherwise, select the first view in the cycle list */
 -		server.cycle.selected_view = get_first_view(&server.cycle.views);
++	/* Modal dialogs are not in the list, their windows stand for them */
++	while (active_view && !active_view->cycle_link.next
++			&& view_is_modal_dialog(active_view)) {
++		active_view = active_view->impl->get_parent(active_view);
++	}
 +	bool has_active = active_view && active_view->cycle_link.next;
 +	/* Start at the active view, or else at the first one in the list */
 +	server.cycle.selected_view = has_active
