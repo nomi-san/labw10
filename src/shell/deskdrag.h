@@ -61,7 +61,7 @@ private:
     void ask(); // after the right button
 
     Load m_it;
-    bool m_here = false, m_inside = false, m_dropped = false; // here: over the desktop. inside: they lie in its folder
+    bool m_here = false, m_inside = false, m_links = false, m_dropped = false; // here: over the desktop. inside: they lie in its folder. links: from Start
     Qt::DropActions m_possible;
     Action m_action = Nothing;
     Qt::KeyboardModifiers m_keys;

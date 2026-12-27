@@ -26,6 +26,7 @@ private:
     struct Row { QString heading; const App *app = nullptr; bool isNew = false; };
     QList<Row> m_rows;
     int m_hover = -1, m_down = -1;
+    QPoint m_press;
 };
 
 // The tiles. They flow into the first free place, so dragging only changes their order. Each has the id of a program, or an address:
@@ -38,6 +39,7 @@ public:
     QSize sizeHint() const override;
 
     static TileArea *instance();
+    static constexpr auto format = "application/x-labw10-start"; // the id of what is dragged from Start
     bool isPinned(const QString &id) const;
     void setPinned(const QString &id, bool on);
     void follow(const QString &from, const QString &to); // a folder that has got another address
@@ -46,6 +48,7 @@ public:
     static int columns(); // 6, or 8 with "Show more tiles on Start"
     static int groupWidth() { return columns() * (cell + gap) - gap; }
     void refresh() { place(); }
+    QImage pictureOf(const QString &id) const; // the tile that it has, or would have
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -53,7 +56,11 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override;
-    void hideEvent(QHideEvent *) override { drop(); endRename(true); }
+    void hideEvent(QHideEvent *) override { putBack(); endRename(true); }
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragMoveEvent(QDragMoveEvent *) override;
+    void dragLeaveEvent(QDragLeaveEvent *) override;
+    void dropEvent(QDropEvent *) override;
     bool eventFilter(QObject *o, QEvent *e) override;
 
 Q_SIGNALS:
@@ -68,21 +75,22 @@ private:
     void save() const;
     void place();
     Spot at(const QPoint &p) const;
+    Spot find(const QString &id) const;
     int headerAt(const QPoint &p) const; // the group with its name there, or -1
-    void lift(const Spot &s);
     void dragTo(const QPoint &p);
-    void drop();
+    void putBack();
+    void scrollOn();
     void rename(int group);
     void endRename(bool keep);
     void menu(const Spot &s, const QPoint &globalPos);
     void paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover, bool down) const;
 
-    QList<Group> m_groups;
+    QList<Group> m_groups, m_before; // before: while a tile is dragged
     Spot m_hover, m_down, m_drag;
     QPoint m_press, m_mouse;
     int m_headerHover = -1, m_renamed = -1;
     QLineEdit *m_edit = nullptr; // the name of that group, while the user changes it
-    QWidget *m_lifted = nullptr;
+    QTimer m_scroll;
 };
 
 // The narrow column of buttons on the left. It widens to show their names.

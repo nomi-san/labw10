@@ -106,6 +106,7 @@ void Apps::reload()
                 continue;
             auto *a = new App;
             a->id = id;
+            a->file = QFile::encodeName(file);
             a->name = text(g, QStringLiteral("Name"));
             a->generic = text(g, QStringLiteral("GenericName"));
             a->comment = text(g, QStringLiteral("Comment"));
@@ -238,7 +239,7 @@ static QByteArrayList filled(const QString &exec, const App *app, const QByteArr
             } else if (code == u'c' && app) {
                 word += app->name.toUtf8();
             } else if (code == u'k' && app) {
-                word += app->file.isEmpty() ? QStandardPaths::locate(QStandardPaths::ApplicationsLocation, app->id + QStringLiteral(".desktop")).toUtf8() : app->file;
+                word += app->file;
             }
         }
         all << word;

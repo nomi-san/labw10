@@ -7,7 +7,9 @@
 #include "desktopicons.h"
 #include "deskview.h"
 #include "dragpicture.h"
+#include "flyout.h"
 #include "look.h"
+#include "start.h"
 
 #include <QDir>
 #include <QDrag>
@@ -42,7 +44,7 @@ void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButto
     m_possible = Qt::CopyAction | Qt::MoveAction | Qt::LinkAction;
     m_programs.clear();
     m_near.clear();
-    m_dropped = false;
+    m_links = m_dropped = false;
 
     auto *drag = new QDrag(this); // Qt deletes it.
     QMimeData *data = m_it.files.isEmpty() ? new QMimeData : FileClip::data({m_it.files, false}, true);
@@ -111,12 +113,12 @@ DeskDrag::Action DeskDrag::actionFor(const Target &t, Qt::KeyboardModifiers keys
         return Nothing;
     if (m_it.files.isEmpty())
         return Place;
-    if (t.kind == Target::Program)
-        return Open;
     const bool move = m_possible & Qt::MoveAction, copy = m_possible & Qt::CopyAction;
+    if (t.kind == Target::Program)
+        return m_links ? Nothing : Open;
     if (t.kind == Target::Bin)
         return move ? ToBin : Nothing;
-    if (link)
+    if (link || m_links)
         return Link;
     const bool home = t.kind == Target::Desktop && m_inside;
     if (move && (!copy || shift || (!ctrl && (home || isNear(t.folder)))))
@@ -142,6 +144,7 @@ void DeskDrag::enter(QDropEvent *e, const QPoint &at)
         m_it = {};
         m_programs.clear();
         m_near.clear();
+        m_links = e->mimeData()->hasFormat(QString::fromLatin1(TileArea::format));
         m_it.web = WebDrop::of(e->mimeData());
         if (m_it.web == WebDrop::Nothing)
             m_it.files = FileClip::read(e->mimeData()).addresses;
@@ -179,6 +182,7 @@ void DeskDrag::drop(QDropEvent *e, const QPoint &at)
 {
     over(e, at);
     m_here = false;
+    Flyout::dismissAll();
     if (e->source() == this) // The rest comes when Qt is done with it.
         m_dropped = m_action != Nothing;
     else if (m_action != Nothing && m_it.web != WebDrop::Nothing)

@@ -3,10 +3,12 @@
 #include "common/apps.h"
 #include "common/data.h"
 #include "common/fieldbutton.h"
+#include "common/fileclip.h"
 #include "common/filemanager.h"
 #include "common/filetype.h"
 #include "common/scroll.h"
 #include "common/users.h"
+#include "dragpicture.h"
 #include "flyout.h"
 #include "look.h"
 #include "power.h"
@@ -16,12 +18,15 @@
 #include <QApplication>
 #include <QDate>
 #include <QDir>
+#include <QDrag>
+#include <QDropEvent>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMimeData>
 #include <QPainter>
 #include <QPropertyAnimation>
 #include <QSaveFile>
@@ -85,6 +90,20 @@ static QAction *pinToStart(QMenu *m, const QString &id, qreal dpr)
     const bool on = TileArea::instance()->isPinned(id);
     return m->addAction(Labw10::symbol(on ? QStringLiteral("unpin") : QStringLiteral("pin"), 16, Qt::white, dpr),
                         on ? QObject::tr("Unpin from Start") : QObject::tr("Pin to Start"), m, [id, on] { TileArea::instance()->setPinned(id, !on); });
+}
+
+// A program, a folder or a place of the desktop goes to another place among the tiles, or to the desktop, where it becomes a shortcut.
+static void drag(QWidget *from, const QString &id)
+{
+    const App *a = isAddress(id) ? nullptr : Apps::instance()->byId(id);
+    const QByteArray file = a ? a->file : folderOf(id);
+    QMimeData *data = file.isEmpty() ? new QMimeData : FileClip::data({{FileClip::addressOf(file)}, false}, true);
+    data->setData(QString::fromLatin1(TileArea::format), id.toUtf8());
+    auto *drag = new QDrag(from); // Qt deletes it.
+    drag->setMimeData(data);
+    const QImage tile = TileArea::instance()->pictureOf(id);
+    const DragPicture picture({{tile, -QRectF(QPointF(), tile.deviceIndependentSize()).center()}}, tile.devicePixelRatio(), drag);
+    drag->exec(Qt::CopyAction | Qt::LinkAction); // Wayland does not know shortcuts, and a drag without any other action would fail.
 }
 
 // --- app list ------------------------------------------------------------------------------------
@@ -176,6 +195,12 @@ void AppList::paintEvent(QPaintEvent *e)
 
 void AppList::mouseMoveEvent(QMouseEvent *e)
 {
+    if (m_down >= 0 && e->buttons() & Qt::LeftButton && (e->position().toPoint() - m_press).manhattanLength() > QApplication::startDragDistance()) {
+        const App *a = m_rows[std::exchange(m_down, -1)].app;
+        m_hover = -1;
+        update();
+        return drag(this, a->id);
+    }
     const int i = (int(e->position().y()) - 10) / rowHeight;
     const int h = i >= 0 && i < m_rows.size() && m_rows[i].app ? i : -1;
     if (std::exchange(m_hover, h) != h)
@@ -184,6 +209,7 @@ void AppList::mouseMoveEvent(QMouseEvent *e)
 
 void AppList::mousePressEvent(QMouseEvent *e)
 {
+    m_press = e->position().toPoint();
     mouseMoveEvent(e);
     m_down = m_hover;
     update();
@@ -220,8 +246,11 @@ TileArea::TileArea(QWidget *parent) : QWidget(parent)
 {
     theTiles = this;
     setMouseTracking(true);
+    setAcceptDrops(true);
+    m_scroll.setInterval(16);
+    connect(&m_scroll, &QTimer::timeout, this, &TileArea::scrollOn);
     load();
-    connect(Apps::instance(), &Apps::changed, this, [this] { drop(); m_hover = m_down = {}; place(); });
+    connect(Apps::instance(), &Apps::changed, this, [this] { putBack(); m_hover = m_down = {}; place(); });
 }
 
 void TileArea::load()
@@ -307,18 +336,22 @@ void TileArea::place()
 
 QSize TileArea::sizeHint() const { return {groupWidth(), minimumHeight()}; }
 
-bool TileArea::isPinned(const QString &id) const
+bool TileArea::isPinned(const QString &id) const { return find(id).group >= 0; }
+
+TileArea::Spot TileArea::find(const QString &id) const
 {
-    return std::any_of(m_groups.begin(), m_groups.end(), [&](const Group &g) {
-        return std::any_of(g.tiles.begin(), g.tiles.end(), [&](const Tile &t) { return isSame(t.id, id); });
-    });
+    for (int g = 0; g < m_groups.size(); ++g)
+        for (int t = 0; t < m_groups[g].tiles.size(); ++t)
+            if (isSame(m_groups[g].tiles[t].id, id))
+                return {g, t};
+    return {};
 }
 
 void TileArea::setPinned(const QString &id, bool on)
 {
     if (on == isPinned(id))
         return;
-    drop();
+    putBack();
     if (on) {
         if (m_groups.isEmpty())
             m_groups.append(Group{});
@@ -410,6 +443,19 @@ void TileArea::paintTile(QPainter &p, const Tile &t, const QRect &r, bool hover,
     }
 }
 
+QImage TileArea::pictureOf(const QString &id) const
+{
+    const Spot s = find(id);
+    const Tile t = s.group < 0 ? Tile{id, false, {}} : m_groups[s.group].tiles[s.tile];
+    const int size = t.small ? cell : 2 * cell + gap;
+    QImage picture((QSizeF(size, size) * devicePixelRatioF()).toSize(), QImage::Format_ARGB32_Premultiplied);
+    picture.setDevicePixelRatio(devicePixelRatioF());
+    picture.fill(Qt::transparent);
+    QPainter p(&picture);
+    paintTile(p, t, QRect(0, 0, size, size), true, false);
+    return picture;
+}
+
 void TileArea::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -423,7 +469,7 @@ void TileArea::paintEvent(QPaintEvent *)
         }
         for (int t = 0; t < group.tiles.size(); ++t) {
             const Spot s{g, t};
-            if (s == m_drag) { // its place is kept free while it is being moved
+            if (s == m_drag) { // its place is kept free while it is dragged
                 p.fillRect(group.tiles[t].rect, Look::over(Look::flyout, 0x08));
                 continue;
             }
@@ -447,18 +493,15 @@ void TileArea::mousePressEvent(QMouseEvent *e)
 
 void TileArea::mouseMoveEvent(QMouseEvent *e)
 {
-    m_mouse = e->position().toPoint();
-    if (m_down.group >= 0 && m_drag.group < 0 && (m_mouse - m_press).manhattanLength() > QApplication::startDragDistance())
-        lift(std::exchange(m_down, Spot{}));
-    if (m_drag.group >= 0) {
-        m_lifted->move(mapTo(window(), m_mouse) - m_lifted->rect().center());
-        if (rect().contains(m_mouse)) // over the app list, the tiles stay as they are
-            dragTo(m_mouse);
+    const QPoint p = e->position().toPoint();
+    if (m_down.group >= 0 && (p - m_press).manhattanLength() > QApplication::startDragDistance()) {
+        const Spot s = std::exchange(m_down, Spot{});
+        m_hover = {};
         update();
-        return;
+        return drag(this, m_groups[s.group].tiles[s.tile].id);
     }
-    const Spot s = at(m_mouse);
-    const int header = headerAt(m_mouse);
+    const Spot s = at(p);
+    const int header = headerAt(p);
     if (!(s == m_hover) || header != m_headerHover) {
         m_hover = s;
         m_headerHover = header;
@@ -466,52 +509,82 @@ void TileArea::mouseMoveEvent(QMouseEvent *e)
     }
 }
 
-// The tile under the pointer. It belongs to the whole window, because the scroll area would cut it off at its edges.
-void TileArea::lift(const Spot &s)
+// --- dragged tiles ---
+
+// One of the tiles, or a program from the list, which gets a new one here
+void TileArea::dragEnterEvent(QDragEnterEvent *e)
 {
-    class Lifted : public QWidget
-    {
-    public:
-        Lifted(const QPixmap &pm, QWidget *parent) : QWidget(parent), m_picture(pm)
-        {
-            setAttribute(Qt::WA_TransparentForMouseEvents);
-            resize(pm.deviceIndependentSize().toSize());
-        }
-
-    protected:
-        void paintEvent(QPaintEvent *) override
-        {
-            QPainter p(this);
-            p.setOpacity(0.85);
-            p.drawPixmap(0, 0, m_picture);
-        }
-
-    private:
-        const QPixmap m_picture;
-    };
-    m_drag = s;
-    m_hover = {};
-    const Tile &t = m_groups[s.group].tiles[s.tile];
-    const qreal dpr = devicePixelRatioF();
-    QPixmap pm((QSizeF(t.rect.size()) * dpr).toSize());
-    pm.setDevicePixelRatio(dpr);
-    QPainter p(&pm);
-    paintTile(p, t, QRect(QPoint(), t.rect.size()), true, false);
-    p.end();
-    m_lifted = new Lifted(pm, window());
-    m_lifted->show();
+    const QString id = QString::fromUtf8(e->mimeData()->data(QString::fromLatin1(format)));
+    if (!e->source() || id.isEmpty())
+        return;
+    m_before = m_groups;
+    m_drag = find(id);
+    if (m_drag.group < 0) {
+        if (m_groups.isEmpty())
+            m_groups.append(Group{});
+        m_groups.last().tiles.append({id, false, {}});
+        m_drag = {int(m_groups.size()) - 1, int(m_groups.last().tiles.size()) - 1};
+        place();
+    }
+    dragMoveEvent(e);
 }
 
-void TileArea::drop()
+void TileArea::dragMoveEvent(QDragMoveEvent *e)
 {
     if (m_drag.group < 0)
-        return;
-    m_lifted->hide();
-    std::exchange(m_lifted, nullptr)->deleteLater(); // not now: when the start menu closes, it is going through its children
+        return e->ignore();
+    e->setDropAction(Qt::LinkAction);
+    e->accept();
+    if (DragPicture *p = DragPicture::current())
+        p->say(DragPicture::Nothing);
+    m_mouse = e->position().toPoint();
+    dragTo(m_mouse);
+    m_scroll.start();
+}
+
+void TileArea::dragLeaveEvent(QDragLeaveEvent *)
+{
+    if (DragPicture *p = DragPicture::current())
+        p->leave();
+    putBack();
+}
+
+void TileArea::dropEvent(QDropEvent *e)
+{
+    if (m_drag.group < 0)
+        return e->ignore();
+    e->setDropAction(Qt::LinkAction);
+    e->accept();
     m_drag = {};
     m_groups.removeIf([](const Group &g) { return g.tiles.isEmpty(); });
     place();
     save();
+}
+
+// It has gone elsewhere, and so nothing changes here.
+void TileArea::putBack()
+{
+    if (m_drag.group < 0)
+        return;
+    m_drag = {};
+    m_groups = m_before;
+    place();
+}
+
+// While something is dragged there is no wheel. Near the upper and the lower edge the tiles move by themselves.
+void TileArea::scrollOn()
+{
+    constexpr int near = 36;
+    auto *area = qobject_cast<QScrollArea *>(parentWidget()->parentWidget());
+    const int y = mapTo(parentWidget(), m_mouse).y(), beyond = qMin(0, y - near) + qMax(0, y - parentWidget()->height() + near);
+    if (m_drag.group < 0 || !area || !beyond)
+        return m_scroll.stop();
+    const int before = area->verticalScrollBar()->value();
+    area->verticalScrollBar()->setValue(before + beyond / 4);
+    if (const int way = area->verticalScrollBar()->value() - before) {
+        m_mouse.ry() += way;
+        dragTo(m_mouse);
+    }
 }
 
 void TileArea::dragTo(const QPoint &p)
@@ -559,10 +632,6 @@ void TileArea::mouseReleaseEvent(QMouseEvent *e)
 {
     if (e->button() != Qt::LeftButton)
         return;
-    if (m_drag.group >= 0) {
-        drop();
-        return;
-    }
     const Spot s = std::exchange(m_down, Spot{});
     const QPoint p = e->position().toPoint();
     update();
@@ -576,11 +645,9 @@ void TileArea::mouseReleaseEvent(QMouseEvent *e)
 
 void TileArea::leaveEvent(QEvent *)
 {
-    if (m_drag.group < 0) {
-        m_hover = m_down = {};
-        m_headerHover = -1;
-        update();
-    }
+    m_hover = m_down = {};
+    m_headerHover = -1;
+    update();
 }
 
 void TileArea::rename(int g)
