@@ -259,7 +259,10 @@ bool FileJob::handle(const Place &from, const Place &to, bool fresh, bool top)
         m_done.bytes = bytes;
         if ((error == EEXIST || error == EAGAIN) && ++taken < 100) // Somebody was faster, so look at it again.
             continue;
-        switch (ask(error, from, to)) {
+        Answer answer = ask(error, from, to);
+        if (answer == ForGood && m_forGood)
+            answer = Leave;
+        switch (answer) {
         case Again:
             break;
         case ForGood: {
