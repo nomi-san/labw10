@@ -2,13 +2,13 @@
 #include "deskitems.h"
 #include "common/data.h"
 #include "common/desktopfile.h"
+#include "common/filetype.h"
 #include "common/users.h"
 #include "folderwatch.h"
 
 #include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
-#include <QMimeDatabase>
 #include <QPointer>
 #include <QSettings>
 #include <QStandardPaths>
@@ -110,30 +110,6 @@ void DeskItems::showName(const QString &key, const QString &name)
         Q_EMIT changed();
 }
 
-static QByteArray beginning(const QByteArray &file)
-{
-    const int fd = open(file.constData(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0)
-        return {};
-    QByteArray data(4096, Qt::Uninitialized);
-    data.truncate(qMax(ssize_t(0), ::read(fd, data.data(), data.size())));
-    close(fd);
-    return data;
-}
-
-static QString typeName(const QMimeType &t, const QString &name)
-{
-    if (t.name() == u"text/plain")
-        return QObject::tr("Text Document");
-    const QString ending = name.section(u'.', -1).toUpper();
-    if (t.name().startsWith(u"image/") && name.contains(u'.'))
-        return QObject::tr("%1 File").arg(ending);
-    QString words = t.comment();
-    if (!words.isEmpty())
-        words[0] = words[0].toUpper();
-    return words;
-}
-
 DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
 {
     Found found;
@@ -155,7 +131,6 @@ DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
         add(DeskItem::Bin, "bin", QObject::tr("Recycle Bin"), empty ? QStringLiteral("user-trash") : QStringLiteral("user-trash-full"));
     }
 
-    const QMimeDatabase types;
     DIR *dir = opendir(folder.constData());
     if (!dir)
         return found;
@@ -191,19 +166,15 @@ DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
             if (!statx(AT_FDCWD, i.file.constData(), 0, STATX_BTIME, &x) && x.stx_mask & STATX_BTIME)
                 i.created = QDateTime::fromSecsSinceEpoch(x.stx_btime.tv_sec);
         } else {
-            QMimeType t;
-            if (const QList<QMimeType> byName = types.mimeTypesForFileName(i.name); byName.size() == 1)
-                t = byName.constFirst();
-            else
-                t = types.mimeTypeForFileNameAndData(i.name, S_ISREG(s.st_mode) ? beginning(i.file) : QByteArray());
-            i.type = typeName(t, i.name);
+            const QMimeType t = FileType::of(i.file);
+            i.type = FileType::words(t, i.name);
             i.mime = t.name();
-            i.icon = t.iconName() + u';' + t.genericIconName();
+            i.icon = FileType::icons(t);
             i.picture = t.name().startsWith(u"image/");
             if (t.name() == u"application/x-desktop") {
                 const DesktopFile::Group g = DesktopFile::read(i.path()).value(QStringLiteral("Desktop Entry"));
-                const QString shown = DesktopFile::text(g, QStringLiteral("Name"));
-                if (!shown.isEmpty()) {
+                const QString shown = DesktopFile::text(g, QStringLiteral("Name")), what = g.value(QStringLiteral("Type"));
+                if (!shown.isEmpty() && (what == u"Application" || what == u"Link")) {
                     i.kind = DeskItem::Starter;
                     i.shortcut = true;
                     i.name = shown;
