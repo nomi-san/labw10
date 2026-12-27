@@ -1,0 +1,322 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 21:39:47 +0700
+Subject: [PATCH] desktop: let modal dialogs block their parent
+
+---
+ include/input/cursor.h             |  4 ++
+ include/labwc.h                    | 14 +++++++
+ include/view.h                     |  7 ++++
+ src/desktop.c                      | 62 +++++++++++++++++++++++++++++-
+ src/foreign-toplevel/wlr-foreign.c |  6 +++
+ src/input/cursor.c                 | 10 ++++-
+ src/input/tablet.c                 |  6 +++
+ src/input/touch.c                  |  6 +++
+ src/view.c                         | 34 +++++++++++++++-
+ 9 files changed, 144 insertions(+), 5 deletions(-)
+
+diff --git a/include/input/cursor.h b/include/input/cursor.h
+index 3958f3f..8d8f1dc 100644
+--- a/include/input/cursor.h
++++ b/include/input/cursor.h
+@@ -36,6 +36,7 @@ struct cursor_context {
+ 	struct wlr_surface *surface;
+ 	enum lab_node_type type;
+ 	double sx, sy;
++	struct view *blocking_dialog;
+ };
+ 
+ /* Used to persistently store cursor context (e.g. in seat->pressed) */
+@@ -61,6 +62,9 @@ struct cursor_context_saved {
+  * - ctx.type specifies the component (e.g. MENU_ITEM, BORDER_TOP, BUTTON_ICONIFY)
+  *
+  * If no node is found at cursor, ctx.type is set to ROOT.
++ *
++ * If the cursor is on a window that cannot be used because of a modal dialog,
++ * only ctx.blocking_dialog is set.
+  */
+ struct cursor_context get_cursor_context(void);
+ 
+diff --git a/include/labwc.h b/include/labwc.h
+index 2da0f09..e9da143 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -163,6 +163,11 @@ struct server {
+ 	struct view *pending_auto_raise_view;
+ 	struct wl_event_source *pending_auto_raise_timer;
+ 
++	/* The dialog that shows that it blocks another window */
++	struct view *flashing_view;
++	struct wl_event_source *flash_timer;
++	int flash_step;
++
+ 	struct wlr_renderer *renderer;
+ 	struct wlr_allocator *allocator;
+ 	struct wlr_backend *backend;
+@@ -370,6 +375,15 @@ void desktop_focus_view(struct view *view, bool raise);
+  */
+ void desktop_cancel_pending_auto_raise(void);
+ 
++/**
++ * desktop_point_to_dialog() - answer a click on a window that cannot be used
++ * because of a modal dialog
++ *
++ * The left button brings the dialog to the front. If it is the active window
++ * already, and with other buttons, its titlebar flashes.
++ */
++void desktop_point_to_dialog(struct view *dialog, uint32_t button);
++
+ /**
+  * desktop_focus_view_or_surface() - like desktop_focus_view() but can
+  * also focus other (e.g. xwayland-unmanaged) surfaces
+diff --git a/include/view.h b/include/view.h
+index 9b6bb8b..34d715c 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -603,6 +603,13 @@ bool view_is_modal_dialog(struct view *view);
+  */
+ struct view *view_get_modal_dialog(struct view *view);
+ 
++/**
++ * view_get_blocking_dialog() - returns the modal dialog that has to be closed
++ * before view can be used, or NULL. If that dialog has a modal dialog of its
++ * own, that one is returned.
++ */
++struct view *view_get_blocking_dialog(struct view *view);
++
+ bool view_on_output(struct view *view, struct output *output);
+ 
+ /**
+diff --git a/src/desktop.c b/src/desktop.c
+index ddc347c..f71570c 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "config.h"
+ #include <assert.h>
++#include <linux/input-event-codes.h>
+ #include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_layer_shell_v1.h>
+ #include <wlr/types/wlr_output_layout.h>
+@@ -178,6 +179,49 @@ desktop_focus_view(struct view *view, bool raise)
+ 	desktop_focus_view_internal(view, raise, /*allow_delay*/ false);
+ }
+ 
++static int
++handle_flash_timer(void *data)
++{
++	struct view *view = server.flashing_view;
++	if (!view) {
++		return 0;
++	}
++	/* Seven times inactive and active, then as it really is */
++	bool last = server.flash_step == 14;
++	ssd_set_active(view->ssd, last ? view == server.active_view
++		: server.flash_step % 2);
++	if (last) {
++		server.flashing_view = NULL;
++	} else {
++		server.flash_step++;
++		wl_event_source_timer_update(server.flash_timer, 77);
++	}
++	return 0; /* ignored per wl_event_loop docs */
++}
++
++void
++desktop_point_to_dialog(struct view *dialog, uint32_t button)
++{
++	if (button == BTN_LEFT) {
++		bool active = dialog == server.active_view;
++		desktop_focus_view(dialog, /*raise*/ true);
++		if (!active) {
++			return;
++		}
++	}
++	if (server.flashing_view && server.flashing_view != dialog) {
++		ssd_set_active(server.flashing_view->ssd,
++			server.flashing_view == server.active_view);
++	}
++	if (!server.flash_timer) {
++		server.flash_timer = wl_event_loop_add_timer(
++			server.wl_event_loop, handle_flash_timer, NULL);
++	}
++	server.flashing_view = dialog;
++	server.flash_step = 0;
++	handle_flash_timer(NULL);
++}
++
+ /* TODO: focus layer-shell surfaces also? */
+ void
+ desktop_focus_view_or_surface(struct seat *seat, struct view *view,
+@@ -378,8 +422,8 @@ avoid_edge_rounding_issues(struct cursor_context *ctx)
+ }
+ 
+ /* TODO: make this less big and scary */
+-struct cursor_context
+-get_cursor_context(void)
++static struct cursor_context
++get_unblocked_cursor_context(void)
+ {
+ 	struct cursor_context ret = {.type = LAB_NODE_NONE};
+ 	struct wlr_cursor *cursor = server.seat.cursor;
+@@ -502,3 +546,17 @@ get_cursor_context(void)
+ 	return ret;
+ }
+ 
++struct cursor_context
++get_cursor_context(void)
++{
++	struct cursor_context ctx = get_unblocked_cursor_context();
++	struct view *dialog = ctx.view ? view_get_blocking_dialog(ctx.view) : NULL;
++	if (dialog) {
++		return (struct cursor_context){
++			.type = LAB_NODE_NONE,
++			.blocking_dialog = dialog,
++		};
++	}
++	return ctx;
++}
++
+diff --git a/src/foreign-toplevel/wlr-foreign.c b/src/foreign-toplevel/wlr-foreign.c
+index 71c379e..bf86838 100644
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -15,6 +15,12 @@ handle_request_minimize(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, wlr_toplevel, on.request_minimize);
+ 	struct wlr_foreign_toplevel_handle_v1_minimized_event *event = data;
+ 
++	struct view *dialog = view_get_blocking_dialog(wlr_toplevel->view);
++	if (event->minimized && dialog) {
++		/* The panel has taken the focus away with the click */
++		desktop_focus_view(dialog, /*raise*/ true);
++		return;
++	}
+ 	view_minimize(wlr_toplevel->view, event->minimized);
+ }
+ 
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 6eefd05..760c48d 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -1232,6 +1232,12 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ #endif
+ 	}
+ 
++	if (ctx.blocking_dialog) {
++		desktop_point_to_dialog(ctx.blocking_dialog, button);
++		lab_set_add(&seat->bound_buttons, button);
++		return false;
++	}
++
+ 	/* Bindings to the Frame context swallow mouse events if activated */
+ 	bool consumed_by_frame_context =
+ 		process_press_mousebinding(&ctx, button);
+@@ -1293,7 +1299,9 @@ cursor_process_button_release(struct seat *seat, uint32_t button,
+ 		return notify;
+ 	}
+ 
+-	process_release_mousebinding(&ctx, button);
++	if (!ctx.blocking_dialog) {
++		process_release_mousebinding(&ctx, button);
++	}
+ 
+ 	return notify;
+ }
+diff --git a/src/input/tablet.c b/src/input/tablet.c
+index 139b456..84a2b52 100644
+--- a/src/input/tablet.c
++++ b/src/input/tablet.c
+@@ -253,6 +253,12 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
+ 	if (surface && !wlr_surface_accepts_tablet_v2(surface, tablet->tablet_v2)) {
+ 		return NULL;
+ 	}
++
++	/* The click on a window that waits for its dialog is for labwc */
++	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
++	if (view && view_get_blocking_dialog(view)) {
++		return NULL;
++	}
+ 	return surface;
+ }
+ 
+diff --git a/src/input/touch.c b/src/input/touch.c
+index a619653..356daf7 100644
+--- a/src/input/touch.c
++++ b/src/input/touch.c
+@@ -74,6 +74,12 @@ touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
+ 	if (surface && !wlr_surface_accepts_touch(surface, seat->wlr_seat)) {
+ 		surface = NULL;
+ 	}
++
++	/* The click on a window that waits for its dialog is for labwc */
++	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
++	if (view && view_get_blocking_dialog(view)) {
++		return NULL;
++	}
+ 	return surface;
+ }
+ 
+diff --git a/src/view.c b/src/view.c
+index 5a880e9..e2cb0b1 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -2268,8 +2268,8 @@ view_move_to_front(struct view *view)
+ 
+ 	move_to_front(root);
+ 	for_each_subview(root, move_to_front);
+-	/* make sure view is in front of other sub-views */
+-	if (view != root) {
++	/* make sure view is in front of other sub-views, but not of its dialog */
++	if (view != root && !view_get_blocking_dialog(view)) {
+ 		move_to_front(view);
+ 	}
+ 
+@@ -2312,10 +2312,36 @@ view_is_modal_dialog(struct view *view)
+ 	return view->impl->is_modal_dialog(view);
+ }
+ 
++struct view *
++view_get_blocking_dialog(struct view *view)
++{
++	assert(view);
++	struct view *dialog;
++	wl_list_for_each(dialog, &server.views, link) {
++		if (!dialog->mapped || dialog->minimized
++				|| !view_is_modal_dialog(dialog)) {
++			continue;
++		}
++		struct view *parent = dialog;
++		while ((parent = parent->impl->get_parent(parent))) {
++			if (parent == view) {
++				struct view *next = view_get_blocking_dialog(dialog);
++				return next ? next : dialog;
++			}
++		}
++	}
++	return NULL;
++}
++
+ struct view *
+ view_get_modal_dialog(struct view *view)
+ {
+ 	assert(view);
++	struct view *blocking = view_get_blocking_dialog(view);
++	if (blocking) {
++		return blocking;
++	}
++
+ 	/* check view itself first */
+ 	if (view_is_modal_dialog(view)) {
+ 		return view;
+@@ -2593,6 +2619,10 @@ view_destroy(struct view *view)
+ 		desktop_cancel_pending_auto_raise();
+ 	}
+ 
++	if (server.flashing_view == view) {
++		server.flashing_view = NULL;
++	}
++
+ 	if (server.seat.last_active_view == view) {
+ 		server.seat.last_active_view = NULL;
+ 	}
