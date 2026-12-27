@@ -77,6 +77,8 @@ void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButto
 // Text files and photos take nothing, and neither do icons that are dragged themselves. Then it is a place on the desktop.
 DeskDrag::Target DeskDrag::targetAt(const QPoint &at)
 {
+    if (!DesktopIcons::instance()->isShown()) // Nobody would see where they are.
+        return {};
     const Target place{Target::Desktop, {}, tr("Desktop"), desktop()};
     const QString key = DesktopIcons::instance()->iconAt(at);
     const DeskItem *i = DeskItems::instance()->find(key);
