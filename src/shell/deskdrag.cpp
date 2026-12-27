@@ -28,6 +28,15 @@ DeskDrag::DeskDrag(QObject *parent) : QObject(parent)
 static QByteArray folderOf(const QByteArray &file) { return file.left(qMax(qsizetype(1), file.lastIndexOf('/'))); }
 static QByteArray desktop() { return QFile::encodeName(DeskItems::folder()); }
 
+// The folder can be a link, and other programs name what it leads to.
+static bool isDesktop(const QByteArray &folder)
+{
+    return folder == desktop() || soon([folder, desk = desktop()] {
+        struct stat a, b;
+        return !stat(folder.constData(), &a) && !stat(desk.constData(), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+    });
+}
+
 void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButton button)
 {
     DesktopIcons *desk = DesktopIcons::instance();
@@ -148,7 +157,8 @@ void DeskDrag::enter(QDropEvent *e, const QPoint &at)
         m_it.web = WebDrop::of(e->mimeData());
         if (m_it.web == WebDrop::Nothing)
             m_it.files = FileClip::read(e->mimeData()).addresses;
-        m_inside = !m_it.files.isEmpty() && std::all_of(m_it.files.cbegin(), m_it.files.cend(), [folder = desktop()](const QByteArray &a) { return folderOf(FileClip::fileOf(a)) == folder; });
+        const QByteArray folder = folderOf(FileClip::fileOf(m_it.files.value(0)));
+        m_inside = !m_it.files.isEmpty() && std::all_of(m_it.files.cbegin(), m_it.files.cend(), [&folder](const QByteArray &a) { return folderOf(FileClip::fileOf(a)) == folder; }) && isDesktop(folder);
     }
     over(e, at);
 }
@@ -232,7 +242,7 @@ void DeskDrag::act(Action action, const Load &it)
         if (it.ours)
             return desk->shift(icons, it.from, it.at);
         for (const QByteArray &a : it.files) // from a window that shows the folder of the desktop
-            icons << DeskItems::keyOf(FileClip::fileOf(a).mid(desktop().size() + 1));
+            icons << DeskItems::keyOf(FileClip::fileOf(a).mid(FileClip::fileOf(a).lastIndexOf('/') + 1));
         return desk->gather(icons, it.at);
     case Copy:
     case Move:
