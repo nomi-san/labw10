@@ -27,6 +27,8 @@ protected:
     virtual void paintContent(QPainter &p) = 0;
 
     bool m_hover = false, m_down = false, m_checked = false;
+    int m_gap = 0; // the part at the far end that belongs to the button but never lights up
+    int m_open = 0x0d, m_openHover = 0x26; // how much white it gets while its popup is open
 };
 
 // One screen has the main taskbar. The taskbars of other screens leave out the search box, the tray,

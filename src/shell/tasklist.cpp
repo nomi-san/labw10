@@ -27,7 +27,7 @@ void TaskButton::paintEvent(QPaintEvent *)
     if (active)
         p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x18) : m_hover ? Look::over(Look::barActive, 0x19) : Look::barActive);
     else if (m_hover)
-        p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x10) : Look::over(Look::bar, 0x20));
+        p.fillRect(rect(), Look::over(Look::bar, m_down ? 0x10 : 0x19));
 
     const Look::Dock &dock = Look::dock;
     p.drawPixmap((width() - dock.icon) / 2, (height() - dock.icon) / 2, Look::pixmap(icon(), dock.icon, devicePixelRatioF()));

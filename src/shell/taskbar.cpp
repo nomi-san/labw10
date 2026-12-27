@@ -27,10 +27,9 @@ BarButton::BarButton(int along, QWidget *parent) : QWidget(parent) { setFixedSiz
 void BarButton::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    if (m_down)
-        p.fillRect(rect(), Look::over(Look::bar, 0x10));
-    else if (m_hover || m_checked)
-        p.fillRect(rect(), Look::over(Look::bar, m_checked ? 0x30 : 0x20));
+    const QRect lit = Look::dock.upright() ? rect().adjusted(0, 0, 0, -m_gap) : rect().adjusted(0, 0, -m_gap, 0);
+    if (const int white = m_down ? 0x11 : m_checked ? m_hover ? m_openHover : m_open : m_hover ? 0x19 : 0)
+        p.fillRect(lit, Look::over(Look::bar, white));
     paintContent(p);
 }
 
@@ -76,6 +75,7 @@ class StartButton : public BarButton
 public:
     explicit StartButton(QWidget *parent) : BarButton(Look::dock.start, parent)
     {
+        m_open = m_openHover = 0x11;
         const QImage logo = distributionLogo();
         QRect area;
         int points = 0;
@@ -157,6 +157,8 @@ class Clock : public BarButton
 public:
     explicit Clock(QWidget *parent) : BarButton(Look::dock.clock, parent)
     {
+        m_open = 0;
+        m_openHover = 0x19;
         connect(&m_timer, &QTimer::timeout, this, [this] { update(); schedule(); });
         m_timer.setSingleShot(true);
         schedule();
@@ -194,6 +196,7 @@ class ActionButton : public BarButton
 public:
     explicit ActionButton(QWidget *parent) : BarButton(Look::dock.action, parent)
     {
+        m_gap = 8; // so that it is clear where the strip next to it starts
         connect(Shell::instance(), &Shell::unreadChanged, this, qOverload<>(&QWidget::update));
     }
 
