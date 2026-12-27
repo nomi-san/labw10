@@ -9,6 +9,7 @@ add_executable(labw10-shell
 	../common/appscope.cpp ../common/appscope.h
 	../common/filemanager.cpp ../common/filemanager.h
 	../common/battery.cpp ../common/battery.h
+	../common/bluetoothswitch.cpp ../common/bluetoothswitch.h
 	audio.cpp audio.h
 	background.cpp background.h
 	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h

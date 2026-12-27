@@ -49,6 +49,7 @@ private:
     void fetch();
     void start();
     void setPowered(bool on);
+    void remember(bool off);
     void registerAgent();
     void ask(const Question &q) { m_question = q; Q_EMIT changed(); }
     void finish(const QString &device, const QString &error = {});
@@ -58,6 +59,7 @@ private:
     QString m_adapter; // D-Bus path of the first adapter
     bool m_powered = false, m_search = false, m_searching = false;
     bool m_blocked = false; // there is no adapter, but only because it was switched off
+    bool m_off = false;     // the user has switched it off
     int m_tries = 0;        // how often to try yet to switch it on
     QList<BluetoothDevice> m_devices;
     QSet<QString> m_busy;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "bluetooth.h"
+#include "common/bluetoothswitch.h"
 #include "common/data.h"
 #include "look.h"
 
@@ -11,12 +12,10 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
-#include <QDir>
-#include <QFile>
 #include <QPainter>
 #include <QRandomGenerator>
+#include <QSettings>
 #include <QWheelEvent>
-#include <linux/rfkill.h>
 
 using Interfaces = QMap<QString, QVariantMap>;
 using Objects = QMap<QDBusObjectPath, Interfaces>;
@@ -81,6 +80,16 @@ private:
     Bluetooth *m_bluetooth;
 };
 
+// The system alone would forget the choice, see bluetoothswitch.cpp. It also writes changes down only after five seconds, so a quick
+// restart loses them, and signing in to Plasma switches Bluetooth on if it was on there the last time.
+void Bluetooth::remember(bool off)
+{
+    if (off == std::exchange(m_off, off))
+        return;
+    Labw10::settings().setValue(QStringLiteral("bluetooth/off"), off);
+    Labw10::settings().sync();
+}
+
 Bluetooth *Bluetooth::instance()
 {
     static auto *b = new Bluetooth;
@@ -110,6 +119,12 @@ Bluetooth::Bluetooth()
     bus.connect(bluez, QStringLiteral("/"), manager, QStringLiteral("InterfacesRemoved"), this, SLOT(refresh()));
     if (bus.isConnected() && bus.interface()->isServiceRegistered(bluez))
         registerAgent();
+    const QVariant choice = Labw10::settings().value(QStringLiteral("bluetooth/off"));
+    m_off = choice.toBool();
+    if (m_off || (!choice.isValid() && Labw10::bluetoothBlocked())) { // before the first choice, any switch that is off counts
+        Labw10::blockBluetooth(true);
+        remember(true);
+    }
     fetch();
 }
 
@@ -159,39 +174,6 @@ void Bluetooth::propertiesChanged(const QString &interface, const QVariantMap &v
                 return refresh();
 }
 
-// The system has a switch for every wireless device and remembers it over a restart. BlueZ does not, it starts each time with all
-// adapters switched on.
-static bool isBlocked()
-{
-    const QDir all(QStringLiteral("/sys/class/rfkill"));
-    for (const QString &name : all.entryList({QStringLiteral("rfkill*")})) {
-        const auto read = [&](const char *what) {
-            QFile f(all.filePath(name) + u'/' + QLatin1StringView(what));
-            return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
-        };
-        if (read("type") == "bluetooth" && read("soft") == "1")
-            return true;
-    }
-    return false;
-}
-
-static void setBlocked(bool on, const QString &adapter)
-{
-    rfkill_event e = {};
-    e.type = RFKILL_TYPE_BLUETOOTH;
-    e.op = RFKILL_OP_CHANGE_ALL; // also undoes a key and airplane mode
-    if (on) { // Only the switch of the adapter itself. Some laptops have another one that makes the adapter disappear.
-        const QStringList own = QDir(QStringLiteral("/sys/class/bluetooth/") + adapter.section(u'/', -1)).entryList({QStringLiteral("rfkill*")});
-        if (own.isEmpty())
-            return;
-        e.op = RFKILL_OP_CHANGE;
-        e.idx = QStringView(own.first()).sliced(6).toUInt();
-        e.soft = 1;
-    }
-    if (QFile f(QStringLiteral("/dev/rfkill")); !f.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || f.write(reinterpret_cast<const char *>(&e), RFKILL_EVENT_SIZE_V1) < 0)
-        qWarning("Bluetooth: /dev/rfkill: %s", qPrintable(f.errorString()));
-}
-
 void Bluetooth::fetch()
 {
     QDBusConnection bus = QDBusConnection::systemBus();
@@ -199,7 +181,7 @@ void Bluetooth::fetch()
         m_adapter.clear();
         m_devices.clear();
         m_powered = false;
-        m_blocked = isBlocked();
+        m_blocked = Labw10::bluetoothBlocked();
         Q_EMIT changed();
         return;
     }
@@ -213,7 +195,9 @@ void Bluetooth::fetch()
                 m_powered = a->value(QStringLiteral("Powered")).toBool();
             }
         }
-        m_blocked = m_adapter.isEmpty() && isBlocked();
+        m_blocked = m_adapter.isEmpty() && Labw10::bluetoothBlocked();
+        if (m_powered && !Labw10::bluetoothBlocked())
+            remember(false); // another program may have done this
         m_devices.clear();
         for (auto it = objects.cbegin(); it != objects.cend() && m_powered; ++it) {
             const auto d = it->constFind(deviceInterface);
@@ -316,13 +300,15 @@ void Bluetooth::setEnabled(bool on)
     if (!available())
         return;
     m_tries = on ? 10 : 0;
-    if (!on)
-        return setPowered(false);
-    setBlocked(false, m_adapter);
-    start();
+    remember(!on);
+    if (on)
+        start();
+    else
+        setPowered(false);
 }
 
-// Right after the block is gone, the adapter may still be away or busy.
+// Right after the block is gone, the adapter may still be away or busy. When it is back, the system may block it once more, if it
+// remembers that from another time.
 void Bluetooth::start()
 {
     if (m_powered || !m_tries) {
@@ -330,6 +316,8 @@ void Bluetooth::start()
         return;
     }
     --m_tries;
+    if (Labw10::bluetoothBlocked())
+        Labw10::blockBluetooth(false);
     if (!m_adapter.isEmpty())
         setPowered(true);
     QTimer::singleShot(500, this, &Bluetooth::start);
@@ -340,8 +328,10 @@ void Bluetooth::setPowered(bool on)
     call(m_adapter, properties, QStringLiteral("Set"), {adapterInterface, QStringLiteral("Powered"), QVariant::fromValue(QDBusVariant(on))}, 10000, [this, on](const QDBusMessage &m) {
         if (m.type() == QDBusMessage::ErrorMessage && !m_tries)
             qWarning("Bluetooth: %s", qPrintable(m.errorMessage()));
-        if (!on && !m_tries) // not if it was switched on again meanwhile
-            setBlocked(true, m_adapter);
+        if (!on && !m_tries) { // not if it was switched on again meanwhile
+            Labw10::blockBluetooth(true);
+            remember(true);
+        }
         fetch();
     });
 }
