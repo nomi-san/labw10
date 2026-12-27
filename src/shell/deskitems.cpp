@@ -110,6 +110,19 @@ void DeskItems::showName(const QString &key, const QString &name)
         Q_EMIT changed();
 }
 
+// Not with QDir, which does not see names that are no valid text.
+static bool isEmpty(const QByteArray &folder)
+{
+    DIR *dir = opendir(folder.constData());
+    if (!dir)
+        return true;
+    int n = 0;
+    while (n < 3 && readdir(dir)) // "." and ".." are always there
+        ++n;
+    closedir(dir);
+    return n < 3;
+}
+
 DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
 {
     Found found;
@@ -127,7 +140,7 @@ DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
     if (wanted.computer)
         add(DeskItem::Computer, "computer", QObject::tr("This PC"), QStringLiteral("computer"));
     if (wanted.bin) {
-        const bool empty = QDir(bin() + QStringLiteral("/files")).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+        const bool empty = isEmpty(QFile::encodeName(bin()) + "/files");
         add(DeskItem::Bin, "bin", QObject::tr("Recycle Bin"), empty ? QStringLiteral("user-trash") : QStringLiteral("user-trash-full"));
     }
 
