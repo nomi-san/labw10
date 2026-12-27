@@ -2,6 +2,7 @@
 #include "thumbs.h"
 
 #include <QCryptographicHash>
+#include <QImageReader>
 #include <QStandardPaths>
 
 namespace Thumbs {
@@ -23,5 +24,19 @@ QString nameOf(const QByteArray &file, int stored)
 }
 
 QString failure(const QByteArray &file) { return place(QStringLiteral("fail/labw10"), file); }
+
+QImage readIn(const QSize &size, QImageReader &reader)
+{
+    const QSize full = reader.size(); // as it lies in the file, not turned
+    const bool turned = reader.autoTransform() && reader.transformation() & QImageIOHandler::TransformationRotate90;
+    const QSize small = turned ? size.transposed() : size;
+    // One with 16 bits for each colour would be read as a whole all the same, and then shrunk with all these bits, which no screen shows.
+    if (full.isValid() && small.width() < full.width() && small.height() < full.height() && QImage::toPixelFormat(reader.imageFormat()).redSize() <= 8)
+        reader.setScaledSize(small);
+    QImage i = reader.read();
+    if (!i.isNull())
+        i.convertTo(i.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32); // in the same memory
+    return i.isNull() || i.size() == size ? i : i.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
 
 } // namespace Thumbs

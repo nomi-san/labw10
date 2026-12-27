@@ -41,14 +41,14 @@ static QImage make(const QByteArray &file, int side, QSize *full)
     QImageReader reader(&f);
     reader.setAutoTransform(true);
     *full = reader.size();
-    if (full->isValid() && (full->width() > side || full->height() > side))
-        reader.setScaledSize(full->scaled(side, side, Qt::KeepAspectRatio).expandedTo({1, 1})); // much less work for photos
     if (full->isValid() && reader.transformation() & QImageIOHandler::TransformationRotate90)
         full->transpose();
-    QImage i = reader.read();
-    if (!full->isValid())
-        *full = i.size();
-    return i.isNull() || (i.width() <= side && i.height() <= side) ? i : i.scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const auto smaller = [side](const QSize &s) { return s.width() > side || s.height() > side ? s.scaled(side, side, Qt::KeepAspectRatio).expandedTo({1, 1}) : s; };
+    if (full->isValid())
+        return Thumbs::readIn(smaller(*full), reader);
+    const QImage i = reader.read(); // some kinds only tell their size after reading
+    *full = i.size();
+    return i.isNull() ? i : i.scaled(smaller(*full), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
 int main(int argc, char **argv)

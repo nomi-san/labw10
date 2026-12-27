@@ -2,6 +2,7 @@
 #include "backdrop.h"
 #include "data.h"
 #include "spotlight.h"
+#include "thumbs.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -97,18 +98,12 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
         want.scale(desk, scene.fit == Contain ? Qt::KeepAspectRatio : Qt::KeepAspectRatioByExpanding);
     const QPointF at = scene.fit == Tile ? QPointF() : QPointF((desk.width() - want.width()) / 2, (desk.height() - want.height()) / 2);
 
-    // Reading it in the size that is needed takes much less time and memory than scaling a large photo afterwards. But one with 16 bits
-    // for each colour would be read as a whole all the same, and then scaled with all these bits, which no screen shows.
     const QSize small = (want * zoom).toSize().expandedTo({1, 1});
-    if (picture.isNull()) {
-        const bool deep = QImage::toPixelFormat(reader.imageFormat()).redSize() > 8;
-        if (!deep && small.width() < size.width() && small.height() < size.height())
-            reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? small.transposed() : small);
-        picture = reader.read();
-    }
+    if (picture.isNull())
+        picture = Thumbs::readIn(small, reader);
     if (picture.isNull())
         return plain();
-    picture.convertTo(picture.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32); // in the same memory
+    picture.convertTo(picture.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     if (picture.size() != small)
         picture = picture.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 
