@@ -19,7 +19,7 @@ fi
 say='Qt was updated, so labw10 is built again for it. This takes a few minutes.'
 echo "$say"
 plymouth display-message --text="$say" 2>/dev/null
-rm -rf "$cache/build"
+mkdir -p "$cache" && rm -rf "$cache/build" || exit 1 # the service has made the folder already
 # One job for each processor, but only as many as the free memory allows. Somebody may be working meanwhile.
 jobs=$(awk -v cpus="$(nproc)" '$1 == "MemAvailable:" { n = int($2 / 900000); print (n < 1 ? 1 : (n > cpus ? cpus : n)) }' /proc/meminfo)
 cmake -S "$prefix/source/src" -B "$cache/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$prefix" >"$cache/log" 2>&1 &&
