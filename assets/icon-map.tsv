@@ -288,3 +288,10 @@ apps/preferences-desktop-wallpaper	themecpl.dll	1
 apps/preferences-desktop-display	display.dll	1
 apps/preferences-system-services	filemgmt.dll	236
 apps/labw10-run	imageres.dll	100
+apps/labw10-progress	shell32.dll	16752
+actions/labw10-replace	shell32.dll	16802
+actions/labw10-skip	shell32.dll	16803
+actions/labw10-compare	shell32.dll	16801
+actions/labw10-delete-file	shell32.dll	16777
+actions/labw10-delete-folder	shell32.dll	16715
+actions/labw10-delete-several	shell32.dll	16710
