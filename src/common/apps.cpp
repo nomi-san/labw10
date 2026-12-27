@@ -66,12 +66,20 @@ Apps::Apps()
     for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
         if (QDir(d).exists())
             w->addPath(d);
+    // The icons of a new program come after it, and last of all the system makes a new list of them in one of these folders.
+    for (const QString &d : QIcon::themeSearchPaths())
+        if (QDir(d + QStringLiteral("/hicolor")).exists())
+            w->addPath(d + QStringLiteral("/hicolor"));
     // installing a package changes many files at once
     auto *t = new QTimer(this);
     t->setSingleShot(true);
     t->setInterval(1000);
     connect(w, &QFileSystemWatcher::directoryChanged, t, qOverload<>(&QTimer::start));
-    connect(t, &QTimer::timeout, this, [this] { reload(); Q_EMIT changed(); });
+    connect(t, &QTimer::timeout, this, [this] {
+        QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()); // Qt still has the old lists, and this makes it read them again
+        reload();
+        Q_EMIT changed();
+    });
 }
 
 void Apps::reload()
