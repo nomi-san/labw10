@@ -61,6 +61,7 @@ Apps *Apps::instance()
 
 Apps::Apps()
 {
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation)); // or nobody would notice when the first program comes there
     reload();
     auto *w = new QFileSystemWatcher(this);
     for (const QString &d : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
