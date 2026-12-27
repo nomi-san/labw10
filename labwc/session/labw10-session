@@ -149,6 +149,15 @@ fi
 # GTK programs ask for their font here. Their other settings for labw10 are in the file labw10.gschema.override.
 old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$old" != "'$font 9'" ] &&
 	gsettings set org.gnome.desktop.interface font-name "$font 9"
+# Those that run over X11 cannot ask there. They look into these files.
+if [ -d "$run" ]; then
+	mkdir "$run/xdg/gtk-3.0" "$run/xdg/gtk-4.0"
+	{
+		printf '[Settings]\ngtk-font-name=%s 9\n' "$font"
+		gsettings list-recursively org.gnome.desktop.interface 2>/dev/null |
+			sed -n "s/^[^ ]* \(icon\|cursor\)-theme '\(.*\)'\$/gtk-\1-theme-name=\2/p; s/^[^ ]* gtk-theme '\(.*\)'\$/gtk-theme-name=\1/p"
+	} | tee "$run/xdg/gtk-3.0/settings.ini" >"$run/xdg/gtk-4.0/settings.ini"
+fi
 # Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
 [ -n "$GTK_THEME" ] || [ "$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)" != "'labw10'" ] || export GTK_THEME=labw10
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
