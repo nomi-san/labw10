@@ -135,6 +135,21 @@ int main(int argc, char **argv)
     check("program for another processor", say(home + "a/other processor") + ", " + (at(home + "a/other processor").start() ? "starts" : "does not start"), "program asks, does not start");
     check("program", at(home + "a/fresh").start() ? "starts" : "does not start", "starts");
 
+    // with files that are dropped on them
+    const QByteArray show = "#!/bin/sh\nprintf '<%s>' \"$@\" > '" + home + "told.new'; mv '" + home + "told.new' '" + home + "told'\n";
+    const auto with = [](const QByteArray &file) { return at(file).start({home + "a/two  words.txt", home + "a/it's \"so\" $HOME.txt"}) ? told() : QByteArray("does not start"); };
+    const QByteArray names = "<~/a/two  words.txt><~/a/it's \"so\" $HOME.txt>";
+    check("files for a script", with(write("a/Show \"them\".sh", show, 0755)), names);
+    write("bin/show", show, 0755);
+    check("files for a starter", with(write("a/f.desktop", "[Desktop Entry]\nType=Application\nName=Show\nExec=show %F\n")), names);
+    check("in a terminal", with(write("a/f2.desktop", "[Desktop Entry]\nType=Application\nName=Show\nExec=show %F\nTerminal=true\n")), names);
+    const auto takes = [](const QByteArray &file) { return at(file).takesFiles() ? "takes files" : "takes nothing"; };
+    check("starter that takes addresses", takes(write("a/f3.desktop", "[Desktop Entry]\nType=Application\nName=Show\nExec=show --new %U\n")), "takes files");
+    check("starter that takes nothing", takes(write("a/f4.desktop", "[Desktop Entry]\nType=Application\nName=Show\nExec=show 100%%f %i\n")), "takes nothing");
+    check("a document", takes(home + "a/notes.txt"), "takes nothing");
+    check("a program", takes(home + "a/fresh"), "takes files");
+    check("a script that lacks its program", takes(home + "a/lost.py"), "takes nothing");
+
     unlink((home + "a/no \xff\xe9 text.sh").constData()); // Qt cannot remove it
     printf(failed ? "%d failed\n" : "all right\n", failed);
     return failed;

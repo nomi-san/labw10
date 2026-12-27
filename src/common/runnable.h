@@ -3,7 +3,7 @@
 // before they do it for the first time. What the user has allowed is written down outside of the file, so an archive cannot bring its
 // own permission. A file that has changed asks again.
 #pragma once
-#include <QByteArray>
+#include <QByteArrayList>
 #include <QString>
 
 struct App;
@@ -33,7 +33,8 @@ struct Runnable {
     bool isSame(const Runnable &other) const { return kind == other.kind && file == other.file && mark == other.mark; }
 
     void allow(); // from now on
-    bool start() const; // whether that worked
+    bool takesFiles() const; // They can be dropped on it.
+    bool start(const QByteArrayList &files = {}) const; // whether that worked
 
     // Gives a file or a shortcut another name. It keeps its permission. Returns 0 or the error, which is EEXIST if the name is taken.
     static int setName(const QByteArray &file, const QString &type, const QString &name);

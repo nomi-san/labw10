@@ -173,8 +173,8 @@ static void undo()
     }
 }
 
-// Whether something was started
-static bool run(const QByteArray &file)
+// Whether something was started. "with": files that were dropped on it
+static bool run(const QByteArray &file, const QByteArrayList &with)
 {
     const QString type = FileType::of(file).name();
     Runnable r = Runnable::of(file, type);
@@ -183,8 +183,8 @@ static bool run(const QByteArray &file)
     while (!r.allowed) {
         const int answer = RunQuestion(r).exec();
         if (answer == RunQuestion::Edit) {
-            const App *with = MimeApps::usual(type);
-            return Apps::open(with ? with : MimeApps::usual(QStringLiteral("text/plain")), {r.file});
+            const App *editor = MimeApps::usual(type);
+            return Apps::open(editor ? editor : MimeApps::usual(QStringLiteral("text/plain")), {r.file});
         }
         if (answer != QDialog::Accepted)
             return false;
@@ -194,7 +194,7 @@ static bool run(const QByteArray &file)
         if (same)
             r.allow();
     }
-    if (r.start())
+    if (r.start(with))
         return true;
     const QString name = Messages::shown(r.isStarter() ? r.name : FileType::nameOf(r.file));
     if (!r.missing.isEmpty())
@@ -242,8 +242,8 @@ int main(int argc, char **argv)
         lost(fileAt(words[1]));
     else if (what == u"failed" && words.size() == 4)
         failed(words[1], words[2].toInt(), words[3]);
-    else if (what == u"run" && words.size() == 2) {
-        if (run(fileAt(words[1]))) {
+    else if (what == u"run" && words.size() > 1) {
+        if (run(fileAt(words[1]), filesOf(words.mid(2)))) {
             QTimer::singleShot(500, &app, &QCoreApplication::quit); // It takes a moment until the new program has its group in systemd.
             return QApplication::exec();
         }
@@ -287,7 +287,7 @@ int main(int argc, char **argv)
     } else if (what == u"undo") {
         undo();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | failed <what> <error> <name> | open-with <address>... | new-shortcut <address> | shortcut <address> | copy|move <address> <address>... | bin|delete <address>... | empty-bin | undo\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> [<address>...] | lost <address> | failed <what> <error> <name> | open-with <address>... | new-shortcut <address> | shortcut <address> | copy|move <address> <address>... | bin|delete <address>... | empty-bin | undo\n");
         return 2;
     }
     return 0;

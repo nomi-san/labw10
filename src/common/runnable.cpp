@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QMimeDatabase>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
@@ -158,7 +159,13 @@ void Runnable::allow()
     }
 }
 
-bool Runnable::start() const
+bool Runnable::takesFiles() const
+{
+    static const QRegularExpression place(QStringLiteral("(^|[^%])(%%)*%[fFuU]"));
+    return missing.isEmpty() && (kind == Program || kind == Script || (kind == Starter && command.contains(place)));
+}
+
+bool Runnable::start(const QByteArrayList &files) const
 {
     if (kind == Guest)
         return Apps::open(MimeApps::usual(type), {file});
@@ -174,14 +181,14 @@ bool Runnable::start() const
         a.icon = icon;
         a.path = QDir(folder).exists() ? folder : QString();
         a.terminal = terminal;
-        return !DesktopFile::splitCommand(command).isEmpty() && Apps::open(&a, {});
+        return !DesktopFile::splitCommand(command).isEmpty() && Apps::open(&a, files);
     }
     a.path = QFile::decodeName(file.left(qMax(qsizetype(1), file.lastIndexOf('/'))));
     if (!QDir(a.path).exists())
         a.path.clear();
     a.terminal = kind == Script;
-    a.exec = kind == Script && plain ? QStringLiteral("/bin/sh %f") : QStringLiteral("%f");
-    return kind != No && missing.isEmpty() && Apps::open(&a, {file});
+    a.exec = kind == Script && plain ? QStringLiteral("/bin/sh %F") : QStringLiteral("%F");
+    return kind != No && missing.isEmpty() && Apps::open(&a, QByteArrayList{file} + files);
 }
 
 int Runnable::setName(const QByteArray &file, const QString &type, const QString &name)
