@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "thumbs.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QStandardPaths>
 
@@ -20,7 +22,19 @@ static QString place(const QString &folder, const QByteArray &file)
 
 QString nameOf(const QByteArray &file, int stored)
 {
-    return place(stored == 128 ? QStringLiteral("normal") : stored == 256 ? QStringLiteral("large") : QStringLiteral("x-large"), file);
+    return place(stored == 128 ? QStringLiteral("normal") : stored == 256 ? QStringLiteral("large") : stored == 512 ? QStringLiteral("x-large") : QStringLiteral("xx-large"), file);
+}
+
+QImage read(const QString &name, qint64 changed)
+{
+    const QImage i(name, "PNG");
+    return i.text(timeKey).toLongLong() == changed ? i : QImage();
+}
+
+QString maker()
+{
+    const QString beside = QCoreApplication::applicationDirPath() + QStringLiteral("/../libexec/labw10-thumbnailer");
+    return QFileInfo::exists(beside) ? beside : QStringLiteral(LABW10_LIBEXEC "/labw10-thumbnailer");
 }
 
 QString failure(const QByteArray &file) { return place(QStringLiteral("fail/labw10"), file); }

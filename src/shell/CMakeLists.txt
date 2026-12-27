@@ -46,5 +46,4 @@ add_executable(labw10-shell
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(labw10-shell PRIVATE screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
-target_compile_definitions(labw10-shell PRIVATE LABW10_LIBEXEC="${CMAKE_INSTALL_PREFIX}/libexec")
 install(TARGETS labw10-shell DESTINATION bin)

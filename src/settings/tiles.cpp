@@ -2,6 +2,7 @@
 #include "tiles.h"
 #include "common/backdrop.h"
 #include "common/ui.h"
+#include "pictures.h"
 
 #include <QFileInfo>
 #include <QMouseEvent>
@@ -136,6 +137,7 @@ void ColorTiles::paintTile(QPainter &p, int i, const QRect &r, bool hot)
 PictureTiles::PictureTiles(const QString &name) : Tiles(name, {76, 76}, {80, 80}, 5)
 {
     connect(this, &Tiles::picked, this, [this](int i) { Q_EMIT chosen(m_files[i]); });
+    connect(Pictures::instance(), &Pictures::arrived, this, qOverload<>(&QWidget::update));
 }
 
 void PictureTiles::setFiles(const QStringList &files)
@@ -151,10 +153,13 @@ void PictureTiles::paintTile(QPainter &p, int i, const QRect &r, bool hot)
     const qreal dpr = devicePixelRatioF();
     const QSize size = (QSizeF(r.size()) * dpr).toSize();
     if (small.size() != size) {
-        small = QPixmap::fromImage(Backdrop::paint({m_files[i], Backdrop::Fill, Ui::theme().side}, size, QRect({}, size)));
+        small = Pictures::instance()->of({m_files[i], Backdrop::Fill, Ui::theme().side}, size, size);
         small.setDevicePixelRatio(dpr);
     }
-    p.drawPixmap(r.topLeft(), small);
+    if (small.isNull())
+        p.fillRect(r, Ui::theme().side);
+    else
+        p.drawPixmap(r.topLeft(), small);
     if (hot) {
         p.setPen(QPen(Ui::ink(40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         p.setBrush(Qt::NoBrush);

@@ -4,7 +4,6 @@
 #include "deskitems.h"
 
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
 #include <QThreadPool>
@@ -70,10 +69,7 @@ void Thumbnails::forgetOthers(const QList<DeskItem> &items)
 
 Thumbnails::Found Thumbnails::look(const Job &job)
 {
-    const auto read = [&job](const QString &file) { // nothing if the photo has changed since
-        const QImage i(file, "PNG");
-        return i.text(Thumbs::timeKey).toLongLong() == job.changed.toMSecsSinceEpoch() / 1000 ? i : QImage();
-    };
+    const auto read = [&job](const QString &file) { return Thumbs::read(file, job.changed.toMSecsSinceEpoch() / 1000); };
     for (int s = Thumbs::stored(job.side); s <= 512; s *= 2)
         if (const QImage i = read(Thumbs::nameOf(job.file, s)); !i.isNull()) {
             const bool large = i.width() > job.side || i.height() > job.side;
@@ -130,6 +126,5 @@ void Thumbnails::make()
         }
     m_done = 0;
     m_stuck.start();
-    const QString beside = QCoreApplication::applicationDirPath() + QStringLiteral("/../libexec/labw10-thumbnailer");
-    m_maker->start(QFileInfo::exists(beside) ? beside : QStringLiteral(LABW10_LIBEXEC "/labw10-thumbnailer"), all);
+    m_maker->start(Thumbs::maker(), all);
 }

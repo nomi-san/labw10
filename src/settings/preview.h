@@ -20,7 +20,8 @@ protected:
 private:
     const bool m_withWindow;
     Backdrop::Scene m_scene;
-    QPixmap m_picture;
+    QPixmap m_picture; // the last one, until the new one is ready
+    bool m_new = false;
 };
 
 class LockPreview : public QWidget
@@ -36,5 +37,6 @@ protected:
 
 private:
     QString m_file;
-    QPixmap m_picture;
+    QPixmap m_picture; // as above
+    bool m_new = false;
 };

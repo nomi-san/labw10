@@ -2,6 +2,7 @@
 #include "preview.h"
 #include "common/data.h"
 #include "common/ui.h"
+#include "pictures.h"
 #include "store.h"
 
 #include <QDateTime>
@@ -11,14 +12,26 @@
 
 static constexpr int longSide = 328, bar = 12;
 
-DesktopPreview::DesktopPreview(bool withWindow) : m_withWindow(withWindow) { setAccessibleName(tr("Desktop preview")); }
+static void draw(QWidget *w, QPainter &p, const QPixmap &picture)
+{
+    if (picture.isNull())
+        p.fillRect(w->rect(), Ui::theme().side);
+    else
+        p.drawPixmap(0, 0, picture);
+}
+
+DesktopPreview::DesktopPreview(bool withWindow) : m_withWindow(withWindow)
+{
+    setAccessibleName(tr("Desktop preview"));
+    connect(Pictures::instance(), &Pictures::arrived, this, qOverload<>(&QWidget::update));
+}
 
 QSize DesktopPreview::sizeHint() const { return screen()->size().scaled(longSide, longSide, Qt::KeepAspectRatio) + QSize(0, screen()->size().width() * 9 == screen()->size().height() * 16); }
 
 void DesktopPreview::show(const Backdrop::Scene &scene)
 {
     m_scene = scene;
-    m_picture = {};
+    m_new = true;
     update();
 }
 
@@ -27,15 +40,18 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     QPainter p(this);
     const qreal dpr = devicePixelRatioF();
     const QSize want = (QSizeF(size()) * dpr).toSize();
-    if (m_picture.size() != want) {
+    if (m_new || m_picture.size() != want) {
         const QSize desk = (QSizeF(screen()->size()) * screen()->devicePixelRatio()).toSize();
         Backdrop::Scene s = m_scene;
         if (s.fit == Backdrop::Span) // one screen shows no more than a filled one
             s.fit = Backdrop::Fill;
-        m_picture = QPixmap::fromImage(Backdrop::paint(s, desk, QRect({}, desk), double(want.width()) / desk.width()).scaled(want));
-        m_picture.setDevicePixelRatio(dpr);
+        if (const QPixmap now = Pictures::instance()->of(s, desk, want); !now.isNull()) {
+            m_picture = now;
+            m_picture.setDevicePixelRatio(dpr);
+            m_new = false;
+        }
     }
-    p.drawPixmap(0, 0, m_picture);
+    draw(this, p, m_picture);
 
     // The taskbar and the start menu, drawn as in Windows
     const QColor accent = Ui::accent(), dark = Store::isOn(QStringLiteral("accentOnTaskbar"), false) ? Ui::accent(-1) : QColor(Qt::black), text(0xcc, 0xcc, 0xcc);
@@ -72,13 +88,17 @@ void DesktopPreview::paintEvent(QPaintEvent *)
     Ui::line(p, w.topLeft() + QPointF(9, 19), tr("Sample Text"));
 }
 
-LockPreview::LockPreview() { setAccessibleName(tr("Lock screen preview")); }
+LockPreview::LockPreview()
+{
+    setAccessibleName(tr("Lock screen preview"));
+    connect(Pictures::instance(), &Pictures::arrived, this, qOverload<>(&QWidget::update));
+}
 
 void LockPreview::show(const QString &file)
 {
     if (std::exchange(m_file, file) == file && !m_picture.isNull())
         return;
-    m_picture = {};
+    m_new = true;
     update();
 }
 
@@ -87,11 +107,13 @@ void LockPreview::paintEvent(QPaintEvent *)
     QPainter p(this);
     const qreal dpr = devicePixelRatioF();
     const QSize want = (QSizeF(size()) * dpr).toSize();
-    if (m_picture.size() != want) {
-        m_picture = QPixmap::fromImage(Backdrop::paint({m_file, Backdrop::Fill, QColor(0x00, 0x4e, 0x8c)}, want, QRect({}, want)));
-        m_picture.setDevicePixelRatio(dpr);
-    }
-    p.drawPixmap(0, 0, m_picture);
+    if (m_new || m_picture.size() != want)
+        if (const QPixmap now = Pictures::instance()->of({m_file, Backdrop::Fill, QColor(0x00, 0x4e, 0x8c)}, want, want); !now.isNull()) {
+            m_picture = now;
+            m_picture.setDevicePixelRatio(dpr);
+            m_new = false;
+        }
+    draw(this, p, m_picture);
     const QDateTime now = QDateTime::currentDateTime();
     p.setPen(Qt::white);
     p.setFont(Ui::font(48, QFont::Light));

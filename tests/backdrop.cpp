@@ -70,6 +70,17 @@ int main(int argc, char **argv)
                 }
     }
 
+    // A copy with fewer pixels in place of the file shows the same in the same place. The edges may differ a little.
+    const QImage large = sample({1200, 700});
+    large.save(at("large.png"));
+    const QImage copy = large.scaled(600, 350, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    for (int fit = Backdrop::Fill; fit <= Backdrop::Span; ++fit) {
+        const Backdrop::Scene scene{at("large.png"), Backdrop::Fit(fit), blue};
+        const QImage a = Backdrop::paint(scene, {1600, 1000}, {0, 0, 1600, 1000}, 0.2), b = Backdrop::paint(scene, {1600, 1000}, {0, 0, 1600, 1000}, 0.2, copy);
+        const int d = difference(a.scaled(80, 50, Qt::IgnoreAspectRatio, Qt::SmoothTransformation), b.scaled(80, 50, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        check(QStringLiteral("a copy, %1: differs by %2").arg(Backdrop::nameOf(scene.fit)).arg(d), a.size() == b.size() && d < 12);
+    }
+
     // The colour can be seen beside a picture, through it, and instead of it.
     const auto isBlue = [&](const QImage &i, int x, int y) { return i.pixelColor(x, y) == blue; };
     sample({100, 100}).save(at("small.png"));
@@ -95,6 +106,7 @@ int main(int argc, char **argv)
     w.write(red);
     const QImage upright = Backdrop::paint({at("upright.jpg"), Backdrop::Contain, blue}, {300, 200}, {0, 0, 300, 200});
     check(QStringLiteral("a photo that was taken upright"), isBlue(upright, 60, 100) && isBlue(upright, 240, 100) && upright.pixelColor(150, 100).red() > 240);
+    check(QStringLiteral("a copy of it"), difference(upright, Backdrop::paint({at("upright.jpg"), Backdrop::Contain, blue}, {300, 200}, {0, 0, 300, 200}, 1, red.scaled(300, 150).transformed(QTransform().rotate(90)))) < 5);
 
     for (const QString &f : dir.entryList({QStringLiteral("backdrop-*")}, QDir::Files))
         QFile::remove(dir.filePath(f));

@@ -26,7 +26,7 @@ bool isPicture(const QString &file);
 QStringList patterns();            // *.jpg and so on
 
 // desk: the size of the screen, or of all screens together for Span. part: what this screen shows of it. Both in pixels.
-// zoom: smaller than 1 for a preview
-QImage paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom = 1);
+// zoom: smaller than 1 for a preview. copy: the same picture with fewer pixels (see Thumbs), which takes the place of a large file
+QImage paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom = 1, const QImage &copy = {});
 
 } // namespace Backdrop

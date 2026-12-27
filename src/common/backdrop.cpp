@@ -68,7 +68,7 @@ QStringList Backdrop::patterns()
 
 bool Backdrop::isPicture(const QString &file) { return QImageReader(file).canRead(); }
 
-QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom)
+QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom, const QImage &copy)
 {
     const auto plain = [&] {
         QImage out((QSizeF(part.size()) * zoom).toSize().expandedTo({1, 1}), QImage::Format_RGB32);
@@ -82,8 +82,10 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
     QSize size = reader.size();
     if (reader.transformation() & QImageIOHandler::TransformationRotate90)
         size.transpose();
-    QImage picture;
-    if (!size.isValid()) { // some kinds only tell their size after reading
+    QImage picture = copy;
+    if (!size.isValid() && !copy.isNull())
+        size = {copy.text(Thumbs::widthKey).toInt(), copy.text(Thumbs::heightKey).toInt()};
+    else if (!size.isValid()) { // some kinds only tell their size after reading
         picture = reader.read();
         size = picture.size();
     }
