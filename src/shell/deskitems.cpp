@@ -45,6 +45,7 @@ static void makeBin()
 }
 
 QString DeskItems::keyOf(const QByteArray &name) { return QStringLiteral("file/") + QString::fromLatin1(name.toPercentEncoding(" !$&'()+,;=@[]{}#")); }
+QByteArray DeskItems::fileOf(const QString &key) { return QFile::encodeName(folder()) + '/' + QByteArray::fromPercentEncoding(key.section(u'/', 1).toLatin1()); }
 
 DeskItems::DeskItems() : QObject(qApp), m_watch(new FolderWatch(this))
 {

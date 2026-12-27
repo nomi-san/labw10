@@ -5,12 +5,15 @@
 #include "common/filemanager.h"
 #include "common/mimeapps.h"
 #include "common/runnable.h"
+#include "common/shortcut.h"
 #include "common/thumbs.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
 #include "look.h"
 #include "shell.h"
+#include "start.h"
+#include "tasklist.h"
 
 #include <QActionGroup>
 #include <QDir>
@@ -19,10 +22,13 @@
 #include <QMenu>
 #include <QMimeDatabase>
 #include <QScreen>
+#include <QSemaphore>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <cerrno>
+#include <memory>
+#include <thread>
 
 // The icons with these keys that are still there. Copies, because the folder can change while a menu is open.
 static QList<DeskItem> items(const QStringList &keys)
@@ -53,6 +59,16 @@ static void beside(Work work, Then then)
         const auto result = work();
         QMetaObject::invokeMethod(qApp, [then, result] { then(result); });
     });
+}
+
+// The answer, or an empty one if it does not come at once: a menu cannot wait for it either.
+template <typename Work>
+static auto soon(Work work)
+{
+    struct Answer { decltype(work()) it; QSemaphore there; };
+    const auto answer = std::make_shared<Answer>();
+    std::thread([answer, work] { answer->it = work(); answer->there.release(); }).detach();
+    return answer->there.tryAcquire(1, 200) ? answer->it : decltype(work())();
 }
 
 // Everything that needs a window happens in another program.
@@ -198,6 +214,30 @@ void DeskActions::properties(const QStringList &keys)
 
 // --- the menus ---
 
+// Folders and programs can be on Start, and programs on the taskbar as well.
+static void addPins(QMenu *m, const DeskItem &i)
+{
+    const auto add = [m](bool pinned, const QString &pin, const QString &unpin, auto set) { m->addAction(pinned ? unpin : pin, [set, pinned] { set(!pinned); }); };
+    const QString toStart = DeskActions::tr("&Pin to Start"), fromStart = DeskActions::tr("Un&pin from Start");
+    const QString place = i.kind == DeskItem::Computer ? QStringLiteral("computer:///") : i.kind == DeskItem::Bin ? QStringLiteral("trash:///")
+        : i.kind == DeskItem::Home ? address(QFile::encodeName(QDir::homePath())) : i.kind == DeskItem::Folder ? address(meant(i)) : QString();
+    if (!place.isEmpty())
+        return add(TileArea::instance()->isPinned(place), toStart, fromStart, [place](bool on) { TileArea::instance()->setPinned(place, on); });
+
+    const Runnable r = i.broken ? Runnable() : soon([file = i.file, type = i.mime] { return Runnable::of(file, type); });
+    if (!r.allowed || (r.kind != Runnable::Starter && r.kind != Runnable::Program)) // The others have to ask first.
+        return;
+    const App *known = Shortcut::installed(r);
+    add(known && TileArea::instance()->isPinned(known->id), toStart, fromStart, [r](bool on) {
+        if (const App *a = Shortcut::install(r))
+            TileArea::instance()->setPinned(a->id, on);
+    });
+    add(known && TaskList::isPinned(known->id), DeskActions::tr("Pin to tas&kbar"), DeskActions::tr("Unpin from tas&kbar"), [r](bool on) {
+        if (const App *a = Shortcut::install(r))
+            TaskList::setPinned(a->id, on);
+    });
+}
+
 static QMenu *part(QMenu *menu, const QString &title)
 {
     QMenu *m = Look::lightMenu(menu);
@@ -290,6 +330,9 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
             m->addAction(tr("Open wit&h..."), [ask] { inWindow(ask); });
         }
     }
+
+    if (one)
+        addPins(m, *one);
 
     if (every([](const DeskItem &i) { return i.isFile(); })) {
         m->addSeparator();

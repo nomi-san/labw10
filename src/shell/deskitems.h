@@ -35,6 +35,7 @@ public:
     static DeskItems *instance();
     static QString folder();
     static QString keyOf(const QByteArray &name); // of a file there
+    static QByteArray fileOf(const QString &key); // the other way round, with the folder
 
     // Sorted by name, the own icons of the desktop and then folders first
     const QList<DeskItem> &all() const { return m_all; }

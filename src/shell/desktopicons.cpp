@@ -3,11 +3,13 @@
 #include "common/apps.h"
 #include "common/data.h"
 #include "common/fileops.h"
+#include "common/thumbs.h"
 #include "deskactions.h"
 #include "deskitems.h"
 #include "deskview.h"
 #include "renamefield.h"
 #include "shell.h"
+#include "start.h"
 #include "thumbnails.h"
 
 #include <QApplication>
@@ -69,6 +71,8 @@ DesktopIcons::DesktopIcons() : QObject(qApp), m_actions(new DeskActions(this)), 
         for (QString *k : {&m_current, &m_anchor})
             if (*k == from)
                 *k = to;
+        const auto address = [](const QString &key) { return QString::fromLatin1(Thumbs::address(DeskItems::fileOf(key))); };
+        TileArea::instance()->follow(address(from), address(to));
     });
     connect(Apps::instance(), &Apps::changed, this, [this] { // perhaps with new icons
         for (DeskView *v : std::as_const(m_views))
