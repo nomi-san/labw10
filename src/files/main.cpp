@@ -3,6 +3,8 @@
 //   labw10-files rename <address> <name>   gives a file another name and asks what has to be asked
 //   labw10-files run <address>             starts a program, a script or a shortcut, and asks before the first time
 //   labw10-files lost <address>            for a shortcut that leads to nothing
+//   labw10-files failed <what> <error> <name>   says that a new folder, file or shortcut, or another name, did not work. The error is
+//                                          a number of the system.
 //   labw10-files open-with <address>...    asks for the program that opens these files, which are all of one kind
 //   labw10-files new-shortcut <address of a folder> [<x>,<y>]   makes a shortcut there. The desktop puts it at this place.
 //   labw10-files shortcut <address>        the properties of a shortcut
@@ -85,6 +87,15 @@ static void lost(const QByteArray &link)
         Messages::tell(tr("Problem with Shortcut"), tr("The shortcut could not be deleted.") + QStringLiteral("\n\n") + Messages::reason(error));
 }
 
+static void failed(const QString &what, int error, const QString &name)
+{
+    const auto [title, text] = what == u"folder" ? std::pair(tr("Unable to create folder"), tr("Unable to create the folder '%1'"))
+        : what == u"file" ? std::pair(tr("Unable to create file"), tr("Unable to create the file '%1'"))
+        : what == u"shortcut" ? std::pair(tr("Create Shortcut"), tr("Unable to create the shortcut '%1'"))
+                              : std::pair(tr("Rename"), tr("\"%1\" could not be renamed."));
+    Messages::tell(title, text.arg(Messages::shown(name)) + QStringLiteral("\n\n") + Messages::reason(error));
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -97,6 +108,8 @@ int main(int argc, char **argv)
         Renaming::rename(fileAt(words[1]), words[2]);
     else if (what == u"lost" && words.size() == 2)
         lost(fileAt(words[1]));
+    else if (what == u"failed" && words.size() == 4)
+        failed(words[1], words[2].toInt(), words[3]);
     else if (what == u"run" && words.size() == 2) {
         if (run(fileAt(words[1]))) {
             QTimer::singleShot(500, &app, &QCoreApplication::quit); // It takes a moment until the new program has its group in systemd.
@@ -126,7 +139,7 @@ int main(int argc, char **argv)
         QTimer::singleShot(500, &app, &QCoreApplication::quit);
         return QApplication::exec();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>... | new-shortcut <address> [<x>,<y>] | shortcut <address>\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | failed <what> <error> <name> | open-with <address>... | new-shortcut <address> [<x>,<y>] | shortcut <address>\n");
         return 2;
     }
     return 0;

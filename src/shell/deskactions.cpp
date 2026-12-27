@@ -75,6 +75,14 @@ static auto soon(Work work)
 static void inWindow(const QStringList &what) { Apps::start(QStringList{QStringLiteral("labw10-files")} + what, DeskItems::folder()); }
 static QString address(const QByteArray &file) { return QString::fromLatin1(Thumbs::address(file)); }
 
+// What did not work, and with which file. No error, no message.
+using Failure = std::pair<int, QString>;
+static void tell(const QString &what, const Failure &f)
+{
+    if (f.first)
+        inWindow({QStringLiteral("failed"), what, QString::number(f.first), f.second});
+}
+
 // Files that run something do so, the others are opened by their usual programs, each of which gets all of its files at once.
 static void open(const QList<DeskItem> &files, const QList<Runnable> &runnable)
 {
@@ -158,17 +166,21 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
     beside([files, name] {
         const QString stem = name.left(FileOps::stem(name, files.first().kind == DeskItem::Folder));
         QHash<QString, int> numbers; // by extension. Each one keeps its own, except for the first one if another was typed.
-        int failed = 0;
+        Failure failed;
         for (const DeskItem &i : files) {
             const QString full = &i == &files.first() ? name : nameOf(i.file), ending = i.kind == DeskItem::File ? full.mid(FileOps::stem(full, false)) : QString();
             for (int error = EEXIST; error == EEXIST;) {
                 const QString next = stem + QStringLiteral(" (%1)").arg(++numbers[ending]);
                 error = Runnable::setName(i.file, i.mime, i.kind == DeskItem::Starter ? next : next + ending);
-                failed = error && error != EEXIST ? error : failed;
+                if (error && error != EEXIST)
+                    failed = {error, i.name};
             }
         }
         return failed;
-    }, [](int) { DeskItems::instance()->reload(); });
+    }, [](const Failure &f) {
+        tell(QStringLiteral("name"), f);
+        DeskItems::instance()->reload();
+    });
 }
 
 void DeskActions::link(const QStringList &keys)
@@ -176,20 +188,24 @@ void DeskActions::link(const QStringList &keys)
     QList<DeskItem> files = items(keys);
     files.removeIf([](const DeskItem &i) { return !i.isFile() || i.kind == DeskItem::Starter; });
     beside([files, folder = QFile::encodeName(DeskItems::folder())] {
-        int failed = 0;
+        Failure failed;
         for (const DeskItem &i : files) {
             // A shortcut to a shortcut leads to the same place, and keeps its name.
             const QString name = nameOf(i.file), wanted = i.target.isEmpty() ? QString(name).insert(FileOps::stem(name, i.kind == DeskItem::Folder), tr(" - Shortcut")) : name;
             if (const int error = FileOps::makeLink(folder, wanted, meant(i)).error)
-                failed = error;
+                failed = {error, wanted};
         }
         return failed;
-    }, [](int) { DeskItems::instance()->reload(); });
+    }, [](const Failure &f) {
+        tell(QStringLiteral("shortcut"), f);
+        DeskItems::instance()->reload();
+    });
 }
 
-void DeskActions::make(const QPoint &at, const std::function<FileOps::Made(const QByteArray &)> &how)
+void DeskActions::make(const QPoint &at, const QString &what, const QString &name, const Making &how)
 {
-    beside([how, folder = QFile::encodeName(DeskItems::folder())] { return how(folder); }, [at](const FileOps::Made &made) {
+    beside([how, name, folder = QFile::encodeName(DeskItems::folder())] { return how(folder, name); }, [at, what, name](const FileOps::Made &made) {
+        tell(what, {made.error, name});
         if (!made.error)
             DesktopIcons::instance()->welcome(DeskItems::keyOf(made.name), at);
     });
@@ -277,7 +293,7 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
         m->addSeparator();
     }
     QMenu *fresh = part(m, tr("Ne&w"));
-    fresh->addAction(QIcon::fromTheme(QStringLiteral("folder")), tr("&Folder"), this, [this, at] { make(at, [](const QByteArray &folder) { return FileOps::makeFolder(folder, tr("New folder")); }); });
+    fresh->addAction(QIcon::fromTheme(QStringLiteral("folder")), tr("&Folder"), this, [this, at] { make(at, QStringLiteral("folder"), tr("New folder"), &FileOps::makeFolder); });
     fresh->addAction(QIcon::fromTheme(QStringLiteral("link"), QIcon::fromTheme(QStringLiteral("emblem-symbolic-link"))), tr("&Shortcut"), [at] {
         inWindow({QStringLiteral("new-shortcut"), address(QFile::encodeName(DeskItems::folder())), QStringLiteral("%1,%2").arg(at.x()).arg(at.y())});
     });
@@ -286,12 +302,14 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
         const QMimeType t = types.mimeTypeForFile(file, QMimeDatabase::MatchExtension);
         return QIcon::fromTheme(t.iconName(), QIcon::fromTheme(t.genericIconName(), QIcon::fromTheme(QStringLiteral("text-x-generic"))));
     };
-    fresh->addAction(iconOf(QStringLiteral("x.txt")), tr("Text Document"), this, [this, at] { make(at, [](const QByteArray &folder) { return FileOps::makeFile(folder, tr("New Text Document.txt")); }); });
+    fresh->addAction(iconOf(QStringLiteral("x.txt")), tr("Text Document"), this, [this, at] {
+        make(at, QStringLiteral("file"), tr("New Text Document.txt"), [](const QByteArray &folder, const QString &name) { return FileOps::makeFile(folder, name); });
+    });
     // Own templates. Without a folder for them the system names the home folder.
     if (const QString dir = QStandardPaths::writableLocation(QStandardPaths::TemplatesLocation); QDir(dir) != QDir::home())
         for (const QString &file : QDir(dir).entryList(QDir::Files, QDir::Name | QDir::IgnoreCase).mid(0, 30))
             fresh->addAction(iconOf(file), Look::menuText(file.left(FileOps::stem(file, false))), this, [this, at, dir, file] {
-                make(at, [dir, file](const QByteArray &folder) { return FileOps::makeFile(folder, file, QFile::encodeName(dir + u'/' + file)); });
+                make(at, QStringLiteral("file"), file, [dir](const QByteArray &folder, const QString &name) { return FileOps::makeFile(folder, name, QFile::encodeName(dir + u'/' + name)); });
             });
     m->addSeparator();
     m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), tr("&Display settings"), [] { Shell::instance()->openSettings(QStringLiteral("display")); });

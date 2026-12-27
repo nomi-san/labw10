@@ -26,7 +26,8 @@ public:
     void menu(DeskView *view, const QPoint &at); // without a place it opens at the chosen icon
 
 private:
-    void make(const QPoint &at, const std::function<FileOps::Made(const QByteArray &)> &how);
+    using Making = std::function<FileOps::Made(const QByteArray &folder, const QString &name)>;
+    void make(const QPoint &at, const QString &what, const QString &name, const Making &how); // what: "folder" or "file"
     void menuOfDesktop(QMenu *m, const QPoint &at);
     void menuOfIcons(QMenu *m, const QStringList &keys);
 };
