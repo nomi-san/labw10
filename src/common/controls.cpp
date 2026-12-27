@@ -4,6 +4,7 @@
 #include "ui.h"
 
 #include <QApplication>
+#include <QDialog>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -597,7 +598,7 @@ void FocusRing::follow()
 {
     QWidget *w = m_keys ? QApplication::focusWidget() : nullptr;
     m_target = w;
-    if (!w || !w->isVisible() || !w->parentWidget() || w->isWindow() || qobject_cast<QLineEdit *>(w) || w->property("noRing").toBool()) {
+    if (!w || !w->isVisible() || !w->parentWidget() || w->isWindow() || qobject_cast<QLineEdit *>(w) || w->property("noRing").toBool() || qobject_cast<QDialog *>(w->window())) { // windows in the old style show the focus themselves
         hide();
         return;
     }
