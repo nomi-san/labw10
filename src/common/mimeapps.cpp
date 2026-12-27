@@ -164,7 +164,7 @@ QList<const App *> all(const QString &type)
 }
 
 // Changes one line and leaves everything else in the file as it is.
-void setUsual(const QString &type, const App *app)
+static void remember(const QString &type, const App *app, bool asUsual)
 {
     const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/mimeapps.list"), id = app->id + ending;
     QStringList lines;
@@ -202,10 +202,11 @@ void setUsual(const QString &type, const App *app)
     };
     const auto types = kinds(type);
     const bool known = associated(places(types), type).contains(id);
-    edit(chosen, [&](const QStringList &) { return QStringList{id}; });
+    if (asUsual)
+        edit(chosen, [&](const QStringList &) { return QStringList{id}; });
     edit(removed, [&](QStringList l) { l.removeAll(id); return l; });
     if (!known)
-        edit(added, [&](QStringList l) { l.removeAll(id); return QStringList{id} + l; });
+        edit(added, [&](QStringList l) { l.removeAll(id); return asUsual ? QStringList{id} + l : l + QStringList{id}; });
     QDir().mkpath(QFileInfo(path).path());
     QSaveFile f(path);
     if (f.open(QIODevice::WriteOnly)) {
@@ -213,5 +214,8 @@ void setUsual(const QString &type, const App *app)
         f.commit();
     }
 }
+
+void setUsual(const QString &type, const App *app) { remember(type, app, true); }
+void add(const QString &type, const App *app) { remember(type, app, false); }
 
 } // namespace MimeApps

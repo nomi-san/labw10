@@ -13,6 +13,8 @@ QString text(const Group &g, const QString &key); // in the user's language
 QStringList list(const QString &value);
 // The parts of a command line. .desktop files have rules of their own for quotes and backslashes.
 QStringList splitCommand(const QString &exec);
+QString joinCommand(const QStringList &parts); // the other way round, for Exec=
+QString escaped(const QString &text); // for any other value
 bool yes(const Group &g, const QString &key);
 
 // Gives a .desktop file another name to show, in all languages. Its file keeps its own name. Returns 0 or the error.

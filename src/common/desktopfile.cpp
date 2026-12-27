@@ -77,6 +77,24 @@ QStringList splitCommand(const QString &exec)
     return parts;
 }
 
+QString escaped(const QString &text) { return QString(text).replace(u'\\', QStringLiteral("\\\\")).replace(u'\n', QStringLiteral("\\n")).replace(u'\t', QStringLiteral("\\t")).replace(u'\r', QStringLiteral("\\r")); }
+
+QString joinCommand(const QStringList &parts)
+{
+    QStringList all;
+    for (QString part : parts) {
+        part.replace(u'%', QStringLiteral("%%"));
+        const bool plain = !part.isEmpty() && std::none_of(part.cbegin(), part.cend(), [](QChar c) { return c.isSpace() || QStringView(u"\"'\\<>~|&;$*?#()`").contains(c); });
+        if (!plain) {
+            for (const QChar c : QStringLiteral("\\\"`$")) // the backslash first
+                part.replace(c, u'\\' + QString(c));
+            part = u'"' + part + u'"';
+        }
+        all << part;
+    }
+    return escaped(all.join(u' '));
+}
+
 QString text(const Group &g, const QString &key)
 {
     static const QString full = QLocale().name(), lang = full.section(u'_', 0, 0);
@@ -95,7 +113,7 @@ int setName(const QByteArray &file, const QString &name)
     if (!f.open(QIODevice::ReadOnly))
         return EACCES;
     QByteArrayList lines = f.readAll().split('\n');
-    const QByteArray wanted = "Name=" + QString(name).replace(u'\\', QStringLiteral("\\\\")).toUtf8();
+    const QByteArray wanted = "Name=" + escaped(name).toUtf8();
     bool inside = false;
     qsizetype start = -1, at = -1;
     for (qsizetype i = 0; i < lines.size(); ++i) {

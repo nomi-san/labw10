@@ -119,6 +119,10 @@ int main(int argc, char **argv)
     write(QStringLiteral("config/mimeapps.list"), "# mine\n[Added Associations]\nimage/png=text.desktop;\n\n[Removed Associations]\nimage/png=photos.desktop;\n");
     check("added and removed by the user", all("image/png"), QStringLiteral("paint text"));
 
+    for (const QStringList &parts : {QStringList{QStringLiteral("a"), QStringLiteral("b c"), QString()}, {QStringLiteral("100% $HOME `x` \"q\" 'r' \\ \\n"), QStringLiteral("~;|&"), QStringLiteral("line\nbreak\ttab")}, {QStringLiteral("/opt/Ü b/x"), QStringLiteral("a=b")}})
+        check("quoted and read again", DesktopFile::splitCommand(DesktopFile::joinCommand(parts)).join(u'|').replace(QStringLiteral("%%"), QStringLiteral("%")), parts.join(u'|'));
+    check("quoted", DesktopFile::joinCommand({QStringLiteral("a/b"), QStringLiteral("c d"), QStringLiteral("$x"), QStringLiteral("5%")}), QStringLiteral("a/b \"c d\" \"\\\\$x\" 5%%"));
+
     MimeApps::setUsual(QStringLiteral("image/png"), Apps::instance()->byId(QStringLiteral("photos")));
     MimeApps::setUsual(QStringLiteral("text/plain"), Apps::instance()->byId(QStringLiteral("text")));
     MimeApps::setUsual(QStringLiteral("text/plain"), Apps::instance()->byId(QStringLiteral("photos")));
@@ -126,6 +130,10 @@ int main(int argc, char **argv)
     QFile list(home.filePath(QStringLiteral("config/mimeapps.list")));
     check("the list of the user", list.open(QIODevice::ReadOnly) ? QString::fromUtf8(list.readAll()).replace(u'\n', u'~') : QString(),
           QStringLiteral("# mine~[Added Associations]~text/plain=photos.desktop;~image/png=photos.desktop;text.desktop;~~[Removed Associations]~~[Default Applications]~text/plain=photos.desktop;~image/png=photos.desktop;~"));
+
+    list.close();
+    MimeApps::add(QStringLiteral("image/png"), Apps::instance()->byId(QStringLiteral("silent")));
+    check("one more program for it", usual("image/png") + u' ' + all("image/png"), QStringLiteral("photos photos text silent paint"));
 
     const auto open = [&](const char *id, const QByteArrayList &files, int starts) {
         Apps::open(Apps::instance()->byId(QString::fromLatin1(id)), files);
