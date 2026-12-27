@@ -1,0 +1,300 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 22:39:26 +0700
+Subject: [PATCH] view: find a parent for modal dialogs that name none
+
+Programs may open a modal dialog without telling which of their windows it
+belongs to, for example Qt programs with QMessageBox::critical(nullptr, ...).
+Such a dialog blocks the whole program, but it could get lost behind the
+windows that it blocks. Let it belong to the one that was used last.
+---
+ include/view.h |  16 +++++++-
+ src/desktop.c  |   7 +++-
+ src/view.c     | 102 +++++++++++++++++++++++++++++++++++++++++++------
+ src/xdg.c      |  10 +++++
+ src/xwayland.c |  12 ++++++
+ 5 files changed, 133 insertions(+), 14 deletions(-)
+
+diff --git a/include/view.h b/include/view.h
+index a25c250..55f1efc 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -120,6 +120,8 @@ struct view_impl {
+ 	void (*maximize)(struct view *view, enum view_axis maximized);
+ 	void (*minimize)(struct view *view, bool minimize);
+ 	struct view *(*get_parent)(struct view *self);
++	/* parent must not belong to self */
++	void (*set_parent)(struct view *self, struct view *parent);
+ 	struct view *(*get_root)(struct view *self);
+ 	void (*append_children)(struct view *self, struct wl_array *children);
+ 	bool (*is_modal_dialog)(struct view *self);
+@@ -193,6 +195,8 @@ struct view {
+ 	bool shaded;
+ 	bool minimized;
+ 	bool was_minimized_by_show_desktop_action;
++	/* The view came as a modal dialog without a parent */
++	bool blocks_program;
+ 	enum view_axis maximized;
+ 	bool fullscreen;
+ 	bool tearing_hint;
+@@ -595,6 +599,16 @@ void view_move_to_back(struct view *view);
+ 
+ bool view_is_modal_dialog(struct view *view);
+ 
++/* returns the most senior parent, or view itself */
++struct view *view_get_root(struct view *view);
++
++/**
++ * view_adopt_modal_dialog() - finds a parent for a modal dialog whose program
++ * did not name one. Such a dialog blocks all windows of its program. It gets
++ * the one that was used last, or else it could be lost behind that one.
++ */
++void view_adopt_modal_dialog(struct view *dialog);
++
+ /**
+  * view_get_modal_dialog() - returns any modal dialog found among this
+  * view's children or siblings (or possibly this view itself). Applies
+@@ -605,7 +619,7 @@ struct view *view_get_modal_dialog(struct view *view);
+ /**
+  * view_get_blocking_dialog() - returns the modal dialog that has to be closed
+  * before view can be used, or NULL. If that dialog has a modal dialog of its
+- * own, that one is returned.
++ * own, that one is returned. It can belong to another window of the program.
+  */
+ struct view *view_get_blocking_dialog(struct view *view);
+ 
+diff --git a/src/desktop.c b/src/desktop.c
+index f71570c..93ce33e 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -165,9 +165,14 @@ desktop_focus_view_internal(struct view *view, bool raise, bool allow_delay)
+ 	/*
+ 	 * If any child/sibling of the view is a modal dialog, focus
+ 	 * the dialog instead. It does not need to be raised separately
+-	 * since view_move_to_front() raises all sibling views together.
++	 * since view_move_to_front() raises all sibling views together,
++	 * unless it blocks the view from another window of the program.
+ 	 */
+ 	struct view *dialog = view_get_modal_dialog(view);
++	if (dialog && view_get_root(dialog) != view_get_root(view)) {
++		desktop_focus_view_internal(dialog, raise, allow_delay);
++		return;
++	}
+ 	set_or_offer_focus(dialog ? dialog : view);
+ 
+ 	show_desktop_reset();
+diff --git a/src/view.c b/src/view.c
+index e2cb0b1..dc191db 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -253,7 +253,7 @@ view_matches_query(struct view *view, struct view_query *query)
+ 	return true;
+ }
+ 
+-static struct view *
++struct view *
+ view_get_root(struct view *view)
+ {
+ 	assert(view);
+@@ -263,6 +263,14 @@ view_get_root(struct view *view)
+ 	return view;
+ }
+ 
++/* X11 dialogs may name a parent that never shows up */
++static bool
++has_mapped_parent(struct view *view)
++{
++	struct view *parent = view->impl->get_parent(view);
++	return parent && parent->mapped;
++}
++
+ bool
+ view_matches_criteria(struct view *view, enum lab_view_criteria criteria)
+ {
+@@ -285,7 +293,8 @@ view_matches_criteria(struct view *view, enum lab_view_criteria criteria)
+ 		}
+ 	}
+ 	if (criteria & LAB_VIEW_CRITERIA_NO_DIALOG) {
+-		if (view_is_modal_dialog(view)) {
++		/* The parent stands for its dialog */
++		if (view_is_modal_dialog(view) && has_mapped_parent(view)) {
+ 			return false;
+ 		}
+ 	}
+@@ -2312,25 +2321,94 @@ view_is_modal_dialog(struct view *view)
+ 	return view->impl->is_modal_dialog(view);
+ }
+ 
++/* returns true if view belongs to ancestor, directly or through others */
++static bool
++view_belongs_to(struct view *view, struct view *ancestor)
++{
++	while ((view = view->impl->get_parent(view))) {
++		if (view == ancestor) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool
++same_program(struct view *a, struct view *b)
++{
++	pid_t pid = a->type == b->type ? a->impl->get_pid(a) : 0;
++	return pid > 0 && pid == b->impl->get_pid(b);
++}
++
++/*
++ * Modal dialogs, and what belongs to them, are only blocked by dialogs of
++ * their own. Which of two others is in use is known to the program alone.
++ */
++static bool
++blocks_as_program(struct view *dialog, struct view *view)
++{
++	if (!dialog->blocks_program || !same_program(dialog, view)) {
++		return false;
++	}
++	for (; view; view = view->impl->get_parent(view)) {
++		if (view_is_modal_dialog(view)) {
++			return false;
++		}
++	}
++	return true;
++}
++
+ struct view *
+ view_get_blocking_dialog(struct view *view)
+ {
+ 	assert(view);
+-	struct view *dialog;
++	struct view *dialog, *found = NULL;
+ 	wl_list_for_each(dialog, &server.views, link) {
+-		if (!dialog->mapped || dialog->minimized
+-				|| !view_is_modal_dialog(dialog)) {
++		if (!dialog->mapped || !view_is_modal_dialog(dialog)) {
+ 			continue;
+ 		}
+-		struct view *parent = dialog;
+-		while ((parent = parent->impl->get_parent(parent))) {
+-			if (parent == view) {
+-				struct view *next = view_get_blocking_dialog(dialog);
+-				return next ? next : dialog;
+-			}
++		if (!dialog->minimized && view_belongs_to(dialog, view)) {
++			found = dialog;
++			break;
++		}
++		if (!found && blocks_as_program(dialog, view)) {
++			found = dialog;
+ 		}
+ 	}
+-	return NULL;
++	struct view *next = found ? view_get_blocking_dialog(found) : NULL;
++	return next ? next : found;
++}
++
++void
++view_adopt_modal_dialog(struct view *dialog)
++{
++	assert(dialog);
++	if (!view_is_modal_dialog(dialog) || has_mapped_parent(dialog)) {
++		return;
++	}
++	dialog->blocks_program = true;
++
++	struct view *view, *parent = NULL;
++	wl_list_for_each(view, &server.views, link) {
++		if (view == dialog || !view->mapped || view->minimized
++				|| view->workspace != dialog->workspace
++				|| !view_is_focusable(view)
++				|| !same_program(view, dialog)
++				|| view_belongs_to(view, dialog)) {
++			continue;
++		}
++		if (view_is_modal_dialog(view)) {
++			/* All others are blocked, so it comes from this one */
++			parent = view;
++			break;
++		}
++		if (!parent) {
++			parent = view;
++		}
++	}
++	if (parent) {
++		dialog->impl->set_parent(dialog, parent);
++	}
+ }
+ 
+ struct view *
+diff --git a/src/xdg.c b/src/xdg.c
+index 3b3cd51..8189c1f 100644
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -65,6 +65,13 @@ xdg_toplevel_view_get_parent(struct view *view)
+ 	return toplevel->parent ? toplevel->parent->base->data : NULL;
+ }
+ 
++static void
++xdg_toplevel_view_set_parent(struct view *view, struct view *parent)
++{
++	wlr_xdg_toplevel_set_parent(xdg_toplevel_from_view(view),
++		xdg_toplevel_from_view(parent));
++}
++
+ static struct view_size_hints
+ xdg_toplevel_view_get_size_hints(struct view *view)
+ {
+@@ -231,6 +238,8 @@ handle_commit(struct wl_listener *listener, void *data)
+ 			| WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE;
+ 		wlr_xdg_toplevel_set_wm_capabilities(toplevel, wm_caps);
+ 
++		view_adopt_modal_dialog(view);
++
+ 		/* Put view on the same output as its parent if possible */
+ 		struct view *parent = xdg_toplevel_view_get_parent(view);
+ 		if (parent && output_is_usable(parent->output)) {
+@@ -906,6 +915,7 @@ static const struct view_impl xdg_toplevel_view_impl = {
+ 	.maximize = xdg_toplevel_view_maximize,
+ 	.minimize = xdg_toplevel_view_minimize,
+ 	.get_parent = xdg_toplevel_view_get_parent,
++	.set_parent = xdg_toplevel_view_set_parent,
+ 	.get_root = xdg_toplevel_view_get_root,
+ 	.append_children = xdg_toplevel_view_append_children,
+ 	.is_modal_dialog = xdg_toplevel_view_is_modal_dialog,
+diff --git a/src/xwayland.c b/src/xwayland.c
+index ea200fc..a229d16 100644
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -189,6 +189,16 @@ xwayland_view_get_parent(struct view *view)
+ 	return xsurface->parent ? (struct view *)xsurface->parent->data : NULL;
+ }
+ 
++static void
++xwayland_view_set_parent(struct view *view, struct view *parent)
++{
++	struct wlr_xwayland_surface *xsurface = xwayland_surface_from_view(view);
++	/* wlroots does the same when it reads WM_TRANSIENT_FOR */
++	wl_list_remove(&xsurface->parent_link);
++	xsurface->parent = xwayland_surface_from_view(parent);
++	wl_list_insert(&xsurface->parent->children, &xsurface->parent_link);
++}
++
+ static struct wlr_xwayland_surface *
+ top_parent_of(struct view *view)
+ {
+@@ -361,6 +371,7 @@ handle_associate(struct wl_listener *listener, void *data)
+ 	 * some trial and error, this seems to be the best place to set
+ 	 * initial view states and compute initial placement.
+ 	 */
++	view_adopt_modal_dialog(view);
+ 	ensure_initial_geometry_and_output(view);
+ 
+ 	/*
+@@ -970,6 +981,7 @@ static const struct view_impl xwayland_view_impl = {
+ 	.maximize = xwayland_view_maximize,
+ 	.minimize = xwayland_view_minimize,
+ 	.get_parent = xwayland_view_get_parent,
++	.set_parent = xwayland_view_set_parent,
+ 	.get_root = xwayland_view_get_root,
+ 	.append_children = xwayland_view_append_children,
+ 	.is_modal_dialog = xwayland_view_is_modal_dialog,
