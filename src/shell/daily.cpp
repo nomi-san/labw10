@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "daily.h"
+#include "common/clockwatch.h"
 #include "common/spotlight.h"
 #include "network.h"
 
@@ -20,6 +21,7 @@ Daily::Daily() : QObject(qApp)
         if (std::any_of(m_tries.cbegin(), m_tries.cend(), [](const Try &t) { return t.failed; }))
             refresh();
     });
+    connect(ClockWatch::instance(), &ClockWatch::set, this, &Daily::refresh); // it may be another day
     m_fetch.setProcessChannelMode(QProcess::ForwardedChannels);
     connect(&m_fetch, &QProcess::finished, this, [this](int code) {
         m_tries[m_source].failed = code == 1; // 2: there is no new picture yet
@@ -42,7 +44,8 @@ void Daily::refresh()
     const QDateTime now = QDateTime::currentDateTime();
     const auto due = std::find_if(wanted.begin(), wanted.end(), [&](const QString &source) {
         const Try last = m_tries.value(source);
-        return Spotlight::picture(source).day != now.date() && (!last.at.isValid() || last.at.secsTo(now) >= (last.failed ? 60 : 3 * 3600));
+        const bool again = !last.at.isValid() || last.at > now /* the clock was set back */ || last.at.secsTo(now) >= (last.failed ? 60 : 3 * 3600);
+        return again && Spotlight::picture(source).day != now.date();
     });
     if (due == wanted.end())
         return;
