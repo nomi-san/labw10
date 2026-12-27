@@ -8,7 +8,13 @@
 //   labw10-files open-with <address>...    asks for the program that opens these files, which are all of one kind
 //   labw10-files new-shortcut <address of a folder> [<x>,<y>]   makes a shortcut there. The desktop puts it at this place.
 //   labw10-files shortcut <address>        the properties of a shortcut
-// An address is like file:///home/anna/A%20photo.jpg, because file names need not be valid text.
+//   labw10-files copy|move <address of a folder> <x>,<y>|- <address>...   copies or moves files there, and tells the desktop
+//   labw10-files bin <address>...          puts files into the Recycle Bin
+//   labw10-files delete <address>...       deletes them for good, after a question
+//   labw10-files empty-bin                 the same with everything in the Recycle Bin
+//   labw10-files undo                      takes back what was done last, also by the desktop
+// An address is like file:///home/anna/A%20photo.jpg, because file names need not be valid text. "@<file>" stands for a list of them, one
+// in each line, because a command cannot be very long. In $XDG_RUNTIME_DIR/labw10 that file is deleted.
 #include "common/apps.h"
 #include "common/appscope.h"
 #include "common/fileops.h"
@@ -16,6 +22,10 @@
 #include "common/frames.h"
 #include "common/mimeapps.h"
 #include "common/runnable.h"
+#include "common/undo.h"
+#include "bins.h"
+#include "deletequestion.h"
+#include "jobwindow.h"
 #include "messages.h"
 #include "openwith.h"
 #include "renaming.h"
@@ -28,6 +38,7 @@
 #include <QDBusMessage>
 #include <QDir>
 #include <QFile>
+#include <QStandardPaths>
 #include <QTimer>
 #include <climits>
 #include <cstdio>
@@ -40,6 +51,106 @@ static QByteArray fileAt(const QString &address)
     if (address.startsWith(u"file://"))
         return QByteArray::fromPercentEncoding(address.mid(7).toLatin1());
     return QFile::encodeName(QDir::current().absoluteFilePath(address));
+}
+
+static QList<QByteArray> filesOf(const QStringList &words)
+{
+    QList<QByteArray> files;
+    for (const QString &w : words) {
+        if (!w.startsWith(u'@')) {
+            files << fileAt(w);
+            continue;
+        }
+        QFile list(w.mid(1));
+        if (list.open(QIODevice::ReadOnly))
+            for (const QByteArray &line : list.readAll().split('\n'))
+                if (!line.isEmpty())
+                    files << fileAt(QString::fromLatin1(line));
+        if (list.fileName().startsWith(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/labw10/")))
+            list.remove();
+    }
+    return files;
+}
+
+static void tellShell(const QString &what)
+{
+    const auto shell = QStringLiteral("org.labw10.Shell");
+    QDBusMessage m = QDBusMessage::createMethodCall(shell, QStringLiteral("/Shell"), shell, QStringLiteral("Run"));
+    m << what;
+    QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
+}
+
+// --- copying, moving and deleting ---
+
+// Returns what has got a new place.
+static QList<FileJob::Task> work(FileJob::Kind kind, const QList<FileJob::Task> &tasks)
+{
+    if (tasks.isEmpty())
+        return {};
+    QGuiApplication::setDesktopFileName(QStringLiteral("labw10-progress"));
+    JobWindow w(kind, tasks);
+    QObject::connect(&w, &JobWindow::finished, qApp, &QCoreApplication::quit);
+    QApplication::exec();
+    return w.job().made();
+}
+
+static void remember(Undo::Kind kind, const QList<FileJob::Task> &tasks)
+{
+    QList<Undo::Step> steps;
+    for (const FileJob::Task &t : tasks)
+        steps << Undo::Step{t.from, t.to};
+    Undo::add(kind, steps);
+}
+
+static void bring(FileJob::Kind kind, const QByteArray &folder, const QString &place, const QList<QByteArray> &files)
+{
+    const QList<FileJob::Task> made = work(kind, FileJob::into(folder, files, kind));
+    remember(kind == FileJob::Copy ? Undo::Copy : Undo::Move, made);
+    QByteArrayList names;
+    for (const FileJob::Task &t : made)
+        if (const qsizetype end = t.to.lastIndexOf('/'); t.to.left(end) == folder && names.size() < 1000)
+            names << t.to.mid(end + 1).toPercentEncoding();
+    if (!names.isEmpty())
+        tellShell(QStringLiteral("arrived %1 %2").arg(place, QString::fromLatin1(names.join('/'))));
+}
+
+static void deleteForGood(const QList<QByteArray> &files)
+{
+    if (files.isEmpty() || DeleteQuestion(files).exec() != QDialog::Accepted)
+        return;
+    QList<FileJob::Task> tasks;
+    for (const QByteArray &file : files)
+        tasks << FileJob::Task{file, {}};
+    work(FileJob::Delete, tasks);
+}
+
+static void undo()
+{
+    const auto last = Undo::take();
+    if (!last)
+        return;
+    QList<FileJob::Task> tasks;
+    const bool back = last->first == Undo::Move || last->first == Undo::Bin;
+    for (auto s = last->second.crbegin(); s != last->second.crend(); ++s) {
+        if (last->first == Undo::Rename) { // "from" is the name that it had
+            if (const QString name = QString::fromUtf8(s->from); name.toUtf8() == s->from)
+                Renaming::rename(s->to, name, true);
+            else
+                FileOps::setName(s->to, s->from);
+            continue;
+        }
+        if (back) // Its folder can be gone as well.
+            QDir().mkpath(QFile::decodeName(s->from.left(s->from.lastIndexOf('/'))));
+        tasks << FileJob::Task{s->to, back ? s->from : QByteArray()};
+    }
+    // New things go to the Recycle Bin, because somebody may have worked with them since.
+    work(back ? FileJob::Move : FileJob::Bin, tasks);
+    if (last->first == Undo::Bin) {
+        QList<QByteArray> files;
+        for (const FileJob::Task &t : std::as_const(tasks))
+            files << t.from;
+        Bins::forget(files);
+    }
 }
 
 // Whether something was started
@@ -101,6 +212,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("labw10-files"));
     QGuiApplication::setDesktopFileName(QStringLiteral("labw10-question")); // labwc keeps these out of the taskbar
+    QApplication::setQuitOnLastWindowClosed(false);
     AppScope::install();
     const QStringList words = QApplication::arguments().mid(1);
     const QString what = words.value(0);
@@ -119,11 +231,10 @@ int main(int argc, char **argv)
         QGuiApplication::setDesktopFileName(QStringLiteral("labw10-files"));
         Wizard w(fileAt(words[1]));
         if (w.exec() == QDialog::Accepted && words.size() > 2) {
-            const auto shell = QStringLiteral("org.labw10.Shell");
-            QDBusMessage m = QDBusMessage::createMethodCall(shell, QStringLiteral("/Shell"), shell, QStringLiteral("Run"));
-            m << QStringLiteral("created ") + words[2] + u' ' + QString::fromLatin1(w.made().toPercentEncoding());
-            QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
+            tellShell(QStringLiteral("created ") + words[2] + u' ' + QString::fromLatin1(w.made().toPercentEncoding()));
         }
+        if (!w.made().isEmpty())
+            Undo::add(Undo::New, {{{}, fileAt(words[1]) + '/' + w.made()}});
     } else if (what == u"shortcut" && words.size() == 2) {
         QGuiApplication::setDesktopFileName(QStringLiteral("labw10-files"));
         ShortcutWindow(fileAt(words[1])).exec();
@@ -133,13 +244,29 @@ int main(int argc, char **argv)
         QByteArrayList files;
         for (const QString &a : words.mid(1))
             files << fileAt(a);
+        QApplication::setQuitOnLastWindowClosed(true);
         OpenWith w(files, FileType::of(files.first()));
         w.show();
         QApplication::exec();
         QTimer::singleShot(500, &app, &QCoreApplication::quit);
         return QApplication::exec();
+    } else if ((what == u"copy" || what == u"move") && words.size() > 3) {
+        bring(what == u"copy" ? FileJob::Copy : FileJob::Move, fileAt(words[1]), words[2], filesOf(words.mid(3)));
+    } else if (what == u"bin" && words.size() > 1) { // without a question, as in Windows
+        QList<FileJob::Task> tasks;
+        for (const QByteArray &file : filesOf(words.mid(1)))
+            tasks << FileJob::Task{file, {}};
+        remember(Undo::Bin, work(FileJob::Bin, tasks));
+    } else if (what == u"delete" && words.size() > 1) {
+        deleteForGood(filesOf(words.mid(1)));
+    } else if (what == u"empty-bin") {
+        const QList<QByteArray> files = Bins::all();
+        deleteForGood(files);
+        Bins::forget(files);
+    } else if (what == u"undo") {
+        undo();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | failed <what> <error> <name> | open-with <address>... | new-shortcut <address> [<x>,<y>] | shortcut <address>\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | failed <what> <error> <name> | open-with <address>... | new-shortcut <address> [<x>,<y>] | shortcut <address> | copy|move <address> <x>,<y>|- <address>... | bin|delete <address>... | empty-bin | undo\n");
         return 2;
     }
     return 0;
