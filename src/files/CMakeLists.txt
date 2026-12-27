@@ -4,6 +4,7 @@ add_executable(labw10-files
 	main.cpp
 	../common/appscope.cpp ../common/appscope.h
 	messages.cpp messages.h
+	openwith.cpp openwith.h
 	renaming.cpp renaming.h
 	runquestion.cpp runquestion.h)
 target_link_libraries(labw10-files PRIVATE controls Qt6::DBus)

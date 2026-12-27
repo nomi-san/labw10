@@ -234,7 +234,7 @@ void Button::paintEvent(QPaintEvent *)
         p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
     }
     p.setPen(ink(isEnabled() ? 100 : 40));
-    p.setFont(Ui::font(Ui::body));
+    p.setFont(m_strong ? Ui::font(15, QFont::DemiBold) : Ui::font(Ui::body));
     Ui::line(p, QPointF((width() - QFontMetricsF(p.font()).horizontalAdvance(text())) / 2, 6), text());
 }
 

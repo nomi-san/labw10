@@ -3,14 +3,17 @@
 //   labw10-files rename <address> <name>   gives a file another name and asks what has to be asked
 //   labw10-files run <address>             starts a program, a script or a shortcut, and asks before the first time
 //   labw10-files lost <address>            for a shortcut that leads to nothing
+//   labw10-files open-with <address>...    asks for the program that opens these files, which are all of one kind
 // An address is like file:///home/anna/A%20photo.jpg, because file names need not be valid text.
 #include "common/apps.h"
 #include "common/appscope.h"
 #include "common/fileops.h"
 #include "common/filetype.h"
+#include "common/frames.h"
 #include "common/mimeapps.h"
 #include "common/runnable.h"
 #include "messages.h"
+#include "openwith.h"
 #include "renaming.h"
 #include "runquestion.h"
 
@@ -93,8 +96,19 @@ int main(int argc, char **argv)
             QTimer::singleShot(500, &app, &QCoreApplication::quit); // It takes a moment until the new program has its group in systemd.
             return QApplication::exec();
         }
+    } else if (what == u"open-with" && words.size() > 1) {
+        QGuiApplication::setDesktopFileName(QStringLiteral("labw10-open-with")); // It draws its own border.
+        Frames::install(&app);
+        QByteArrayList files;
+        for (const QString &a : words.mid(1))
+            files << fileAt(a);
+        OpenWith w(files, FileType::of(files.first()));
+        w.show();
+        QApplication::exec();
+        QTimer::singleShot(500, &app, &QCoreApplication::quit);
+        return QApplication::exec();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address>\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>...\n");
         return 2;
     }
     return 0;

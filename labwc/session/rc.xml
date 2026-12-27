@@ -54,6 +54,9 @@
     </windowRule>
     <!-- Questions about files. As in Windows they are not in the taskbar and have no icon. -->
     <windowRule identifier="labw10-question" dialog="yes" skipTaskbar="yes"><action name="AutoPlace" policy="center"/></windowRule>
+    <windowRule identifier="labw10-open-with" ownBorder="yes" skipTaskbar="yes">
+      <action name="SetDecorations" decorations="border" forceSSD="yes"/><action name="AutoPlace" policy="center"/>
+    </windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>

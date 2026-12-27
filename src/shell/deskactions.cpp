@@ -269,13 +269,20 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
     const QString type = chosen.isEmpty() ? QString() : chosen.first().mime;
     if (!type.isEmpty() && every([&type](const DeskItem &i) { return i.mime == type && !i.broken && (i.kind == DeskItem::File || i.kind == DeskItem::Folder); })) {
         QByteArrayList files;
-        for (const DeskItem &i : chosen)
+        QStringList ask{QStringLiteral("open-with")};
+        for (const DeskItem &i : chosen) {
             files << meant(i);
+            ask << address(files.last());
+        }
         const QList<const App *> able = MimeApps::all(type);
         if (able.size() > (chosen.first().kind == DeskItem::Folder ? 1 : 0)) {
             QMenu *with = part(m, tr("Open wit&h"));
             for (const App *a : able)
                 with->addAction(Apps::icon(a->icon), Look::menuText(a->name), [id = a->id, files] { Apps::open(Apps::instance()->byId(id), files); });
+            with->addSeparator();
+            with->addAction(tr("&Choose another app"), [ask] { inWindow(ask); });
+        } else if (chosen.first().kind != DeskItem::Folder) {
+            m->addAction(tr("Open wit&h..."), [ask] { inWindow(ask); });
         }
     }
 

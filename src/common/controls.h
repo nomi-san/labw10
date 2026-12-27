@@ -105,6 +105,7 @@ class Button : public QPushButton
     Q_OBJECT
 public:
     explicit Button(const QString &text, QWidget *parent = nullptr);
+    void setStrong() { m_strong = true; } // larger and bolder, as in some windows of Windows
     QSize sizeHint() const override;
 
 protected:
@@ -112,6 +113,7 @@ protected:
 
 private:
     QVariantAnimation m_press;
+    bool m_strong = false;
 };
 
 // Blue text that opens something
