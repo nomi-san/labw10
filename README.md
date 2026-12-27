@@ -2,8 +2,8 @@
 
 Your Windows 10 workspace on Linux.
 
-labw10 is a desktop for Debian 13 and Arch Linux that looks and works like Windows 10: the taskbar, the start menu, the tray
-popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland with the
+labw10 is a desktop for Debian 13, Arch Linux and Fedora 45 that looks and works like Windows 10: the taskbar, the start
+menu, the tray popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland with the
 [labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
 
 > **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery and
@@ -33,6 +33,8 @@ You need a 64-bit PC with one of these systems, an internet connection and a use
 - **Debian 13** (trixie). A fresh one without a desktop is best. The installer adds about 500 packages, most of them for
   building labw10.
 - **Arch Linux**, or a system based on it such as CachyOS. Update it first: `sudo pacman -Syu`.
+- **Fedora 45**. The Server edition is best, because it comes without a desktop. The editions with a fixed system, such as
+  Silverblue, do not work.
 
 If the computer already has another desktop, such as KDE Plasma, both can live side by side. See
 [below](#next-to-another-desktop).
@@ -53,7 +55,7 @@ look.
 ### 2. Run the installer
 
 ```sh
-sudo apt install git        # on Arch: sudo pacman -S git
+sudo apt install git        # on Arch: sudo pacman -S git, on Fedora: sudo dnf install git
 git clone https://github.com/nomi-san/labw10.git
 cd labw10
 ./install.sh
@@ -90,10 +92,10 @@ The login screen of the computer stays. Sign out, choose **labw10** in its list 
 keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you chose in Plasma.
 The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.
 
-### After updates of Arch
+### After updates of Arch and Fedora
 
-labw10 uses internal parts of Qt, and Arch gets a new version of Qt every few months. pacman then tells you to build labw10
-again: `./install.sh --only shell`
+labw10 uses internal parts of Qt, and both get a new version of Qt every few months. pacman or dnf then tells you to build
+labw10 again: `./install.sh --only shell`
 
 ## Task Manager
 
@@ -175,8 +177,9 @@ The login screen looks like the desktop of the user who signed in last. For that
 settings and pictures in `/var/lib/labw10/login`. After adding a user to the computer, run `./install.sh --only login`
 once, so that this user gets a folder there too.
 
-The keyboard layout is the one you chose while installing the system. Debian keeps it in `/etc/default/keyboard`, and Arch in
-`/etc/vconsole.conf`. On a sharp screen everything is larger from the first start on. You can change that under Display.
+The keyboard layout is the one you chose while installing the system. Debian keeps it in `/etc/default/keyboard`, Arch in
+`/etc/vconsole.conf`, and Fedora in `/etc/X11/xorg.conf.d/00-keyboard.conf`. On a sharp screen everything is larger from the
+first start on. You can change that under Display.
 
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy. There you can also turn around the direction of scrolling on a touchpad (`naturalScroll` in `rc.xml`).
@@ -190,7 +193,7 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 | Firefox | nothing |
 | programs of GNOME | nothing |
 | Chromium on Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
-| Chromium on Arch, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
+| Chromium on Arch and Fedora, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |
 | VS Code | the setting `"window.titleBarStyle": "native"` |
 
 If you prefer another look for GTK programs, run `gsettings set org.gnome.desktop.interface gtk-theme Adwaita` and log in
