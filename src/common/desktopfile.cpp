@@ -34,7 +34,7 @@ QHash<QString, Group> read(const QString &file)
 }
 
 // The escapes that every value can have
-static QString unescaped(const QString &value)
+QString unescaped(const QString &value)
 {
     QString text;
     for (qsizetype i = 0; i < value.size(); ++i) {
@@ -107,30 +107,47 @@ QString text(const Group &g, const QString &key)
 QStringList list(const QString &value) { return value.split(u';', Qt::SkipEmptyParts); }
 bool yes(const Group &g, const QString &key) { return g.value(key).compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0; }
 
-int setName(const QByteArray &file, const QString &name)
+int setName(const QByteArray &file, const QString &name) { return change(file, {{QStringLiteral("Name"), escaped(name)}}); }
+
+int change(const QByteArray &file, const QList<std::pair<QString, QString>> &values)
 {
     QFile f(QFile::decodeName(file));
     if (!f.open(QIODevice::ReadOnly))
         return EACCES;
     QByteArrayList lines = f.readAll().split('\n');
-    const QByteArray wanted = "Name=" + escaped(name).toUtf8();
-    bool inside = false;
-    qsizetype start = -1, at = -1;
-    for (qsizetype i = 0; i < lines.size(); ++i) {
+    qsizetype start = -1, end = -1; // of the part that counts
+    for (qsizetype i = 0; i < lines.size() && end < 0; ++i) {
         const QByteArray l = lines[i].trimmed();
-        if (l.startsWith('[')) {
-            inside = l == "[Desktop Entry]";
-            start = inside ? i : start;
-        } else if (inside && at < 0 && l.startsWith("Name") && l.mid(4).trimmed().startsWith('=')) {
-            lines[at = i] = wanted;
-        } else if (inside && l.startsWith("Name[")) {
-            lines.removeAt(i--);
-        }
+        if (start < 0 && l == "[Desktop Entry]")
+            start = i;
+        else if (start >= 0 && l.startsWith('['))
+            end = i;
     }
     if (start < 0)
         return EINVAL;
-    if (at < 0)
-        lines.insert(start + 1, wanted);
+    if (end < 0)
+        end = lines.size();
+    for (const auto &[key, value] : values) {
+        const QByteArray name = key.toUtf8(), wanted = name + '=' + value.toUtf8();
+        qsizetype at = -1;
+        for (qsizetype i = start + 1; i < end; ++i) {
+            const QByteArray l = lines[i].trimmed();
+            if (!l.startsWith(name) || !(l.mid(name.size()).trimmed().startsWith('=') || l.mid(name.size()).startsWith('['))) // [ is for one language
+                continue;
+            if (at < 0 && !value.isEmpty() && !l.mid(name.size()).startsWith('[')) {
+                lines[at = i] = wanted;
+            } else {
+                lines.removeAt(i--);
+                --end;
+            }
+        }
+        if (at < 0 && !value.isEmpty()) {
+            for (at = end; at > start + 1 && lines[at - 1].trimmed().isEmpty();)
+                --at;
+            lines.insert(at, wanted);
+            ++end;
+        }
+    }
     // A new file takes its place. So a link to a file of the system becomes a file of the user, and a full disk does no harm.
     QByteArray fresh = file.left(file.lastIndexOf('/') + 1) + ".labw10-XXXXXX";
     const int to = mkostemp(fresh.data(), O_CLOEXEC);

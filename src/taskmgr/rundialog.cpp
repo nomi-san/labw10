@@ -24,18 +24,6 @@
 
 static const auto historyKey = QStringLiteral("run/history");
 
-// "~" and variables such as $HOME
-static QString expanded(QString t)
-{
-    if (t == u"~" || t.startsWith(u"~/"))
-        t.replace(0, 1, QDir::homePath());
-    static const QRegularExpression variable(QStringLiteral("\\$(?:\\{(\\w+)\\}|(\\w+))"));
-    for (auto m = variable.match(t); m.hasMatch(); m = variable.match(t, m.capturedStart() + 1))
-        if (const QString name = m.captured(1) + m.captured(2); qEnvironmentVariableIsSet(name.toLatin1()))
-            t.replace(m.capturedStart(), m.capturedLength(), qEnvironmentVariable(name.toLatin1()));
-    return t;
-}
-
 // With sudo rights nothing counts that another program of the user could have changed: the settings, and programs in folders of
 // the user, unless their whole path was typed.
 static QString findProgram(const QString &name, bool asRoot)
@@ -72,7 +60,7 @@ static bool openInProgram(const QString &address) { return Apps::start({QStringL
 // Whether something of that name exists and was opened
 static bool openTyped(const QString &typed, bool asRoot)
 {
-    const QString t = expanded(typed);
+    const QString t = Labw10::typed(typed);
     static const QRegularExpression address(QStringLiteral("^(?:[a-z][a-z0-9+.-]*://|mailto:|www\\.)"), QRegularExpression::CaseInsensitiveOption);
     if (address.match(t).hasMatch())
         return openInProgram(QUrl::fromUserInput(t).toString(QUrl::FullyEncoded));

@@ -18,6 +18,7 @@ namespace Labw10 {
 QString dataPath(const QString &name = {});
 // ~/Pictures/a.jpg with the home folder written out
 QString expanded(const QString &path);
+QString typed(QString text); // also with variables such as $HOME, as people type them
 
 // ~/.config/labw10/labw10.conf. LABW10_SETTINGS overrides it, for the login screen and for tests.
 QSettings &settings();

@@ -14,6 +14,16 @@ namespace Labw10 {
 
 QString expanded(const QString &path) { return path.startsWith(u"~/") ? QDir::homePath() + path.mid(1) : path; }
 
+QString typed(QString text)
+{
+    text = text == u"~" ? QDir::homePath() : expanded(text);
+    static const QRegularExpression variable(QStringLiteral("\\$(?:\\{(\\w+)\\}|(\\w+))"));
+    for (auto m = variable.match(text); m.hasMatch(); m = variable.match(text, m.capturedStart() + 1))
+        if (const QString name = m.captured(1) + m.captured(2); qEnvironmentVariableIsSet(name.toLatin1()))
+            text.replace(m.capturedStart(), m.capturedLength(), qEnvironmentVariable(name.toLatin1()));
+    return text;
+}
+
 QString dataPath(const QString &name)
 {
     static const QString root = qEnvironmentVariable("LABW10_DATA", QStringLiteral(LABW10_DATA_DIR));
