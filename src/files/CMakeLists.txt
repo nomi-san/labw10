@@ -4,7 +4,10 @@ add_executable(labw10-files
 	main.cpp
 	../common/appscope.cpp ../common/appscope.h
 	../common/filemanager.cpp ../common/filemanager.h
+	about.cpp about.h
+	bins.cpp bins.h
 	browse.cpp browse.h
+	deletequestion.cpp deletequestion.h
 	iconchoice.cpp iconchoice.h
 	messages.cpp messages.h
 	openwith.cpp openwith.h
