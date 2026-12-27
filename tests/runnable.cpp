@@ -124,7 +124,7 @@ int main(int argc, char **argv)
     // they really start
     const auto start = [](const char *file) { return at(home + file).start() ? told() : QByteArray("does not start"); };
     qputenv("PATH", home + "bin:" + qgetenv("PATH"));
-    write("bin/qterminal", "#!/bin/sh\nshift; eval \"exec $*\"\n", 0755); // takes one line, like the real one
+    write("bin/qterminal", "#!/bin/sh\nshift; first=$1; shift; exec $first \"$@\"\n", 0755); // splits the first word, like the real one
     check("starter", start("a/s.desktop"), "~/a/s.desktop ~/a\n");
     check("script", start("a/Übung 1.sh"), "hello\n");
     check("script without its first line", start("a/plain.sh"), "plain\n");

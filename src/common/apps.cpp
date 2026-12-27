@@ -256,10 +256,8 @@ static bool startParts(QByteArrayList command, bool terminal, const QString &dir
         id = QString::fromUtf8(command.first()).section(u'/', -1);
     if (terminal) {
         const QByteArray with = Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString().toUtf8();
-        if (with == "qterminal") // It makes one line of the parts, which it then splits again.
-            for (QByteArray &part : command)
-                if (part.isEmpty() || part.contains(' ') || part.contains('"'))
-                    part = '"' + part.replace('"', "\"\"\"") + '"';
+        if (with == "qterminal") // It splits the first word again, by rules of its own. This one stays as it is.
+            command = QByteArrayList{"/bin/sh", "-c", "exec \"$0\" \"$@\""} + command;
         command = QByteArrayList{with, "-e"} + command;
     }
     QStringList words;
