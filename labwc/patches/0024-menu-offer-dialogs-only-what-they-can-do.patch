@@ -1,0 +1,167 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 21:49:51 +0700
+Subject: [PATCH] menu: offer dialogs only what they can do
+
+---
+ docs/labwc-menu.5.scd |  2 ++
+ include/action.h      |  3 +++
+ include/menu/menu.h   |  8 ++++++++
+ src/action.c          | 25 ++++++++++++++++++++++---
+ src/menu/menu.c       | 20 ++++++++++++++++----
+ src/xdg.c             |  2 +-
+ 6 files changed, 52 insertions(+), 8 deletions(-)
+
+diff --git a/docs/labwc-menu.5.scd b/docs/labwc-menu.5.scd
+index e2c40d8..84de255 100644
+--- a/docs/labwc-menu.5.scd
++++ b/docs/labwc-menu.5.scd
+@@ -56,6 +56,8 @@ The menu file must be entirely enclosed within <openbox_menu> and
+ 	ShowMenu action. Default identifiers are
+ 		- "root-menu" for the root window context menu
+ 		- "client-menu" for a window's titlebar context menu
++		- "dialog-menu" for the one of a dialog that cannot be
++		  resized. Without it, "client-menu" is used.
+ 		- "client-list-combined-menu" for a list of all windows across
+ 		  all workspaces. Will change focus to the app that gets
+ 		  selected or go to workspace without activating any app if
+diff --git a/include/action.h b/include/action.h
+index b09aa35..9b4860d 100644
+--- a/include/action.h
++++ b/include/action.h
+@@ -39,6 +39,9 @@ void action_arg_from_xml_node(struct action *action, const char *nodename, const
+ 
+ bool actions_contain_toggle_keybinds(struct wl_list *action_list);
+ 
++/* Returns false if one of the actions does nothing because of the kind of view */
++bool actions_apply_to_view(struct wl_list *action_list, struct view *view);
++
+ /**
+  * actions_run() - Run actions.
+  * @activator: Target view to apply actions (e.g. Maximize, Focus etc.).
+diff --git a/include/menu/menu.h b/include/menu/menu.h
+index 3763b84..2440b6a 100644
+--- a/include/menu/menu.h
++++ b/include/menu/menu.h
+@@ -108,6 +108,14 @@ void menu_on_view_destroy(struct view *view);
+  */
+ struct menu *menu_get_by_id(const char *id);
+ 
++/**
++ * menu_get_for_view - get the titlebar menu of a window
++ *
++ * That is "client-menu", or "dialog-menu" for a dialog of a fixed size if
++ * there is one in menu.xml.
++ */
++struct menu *menu_get_for_view(struct view *view);
++
+ /**
+  * menu_open_root - open menu on position (x, y)
+  *
+diff --git a/src/action.c b/src/action.c
+index 9a0a470..d0354a7 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -593,6 +593,22 @@ actions_contain_toggle_keybinds(struct wl_list *action_list)
+ 	return false;
+ }
+ 
++bool
++actions_apply_to_view(struct wl_list *action_list, struct view *view)
++{
++	struct action *action;
++	wl_list_for_each(action, action_list, link) {
++		if ((action->type == ACTION_TYPE_RESIZE && view_has_fixed_size(view))
++				|| (action->type == ACTION_TYPE_MAXIMIZE
++					&& !view_is_maximizable(view))
++				|| (action->type == ACTION_TYPE_ICONIFY
++					&& view_is_dialog(view))) {
++			return false;
++		}
++	}
++	return true;
++}
++
+ static bool
+ action_list_is_valid(struct wl_list *actions)
+ {
+@@ -733,8 +749,11 @@ show_menu(struct view *view, struct cursor_context *ctx,
+ 
+ 	/* The client menu needs an active client */
+ 	bool is_client_menu = !strcasecmp(menu_name, "client-menu");
+-	if (is_client_menu && !view) {
+-		return;
++	if (is_client_menu) {
++		if (!view) {
++			return;
++		}
++		menu = menu_get_for_view(view);
+ 	}
+ 	/* Place menu in the view corner if desired (and menu is not root-menu) */
+ 	if (!at_cursor && view) {
+@@ -1249,7 +1268,7 @@ run_action(struct view *view, struct action *action,
+ 		desktop_focus_background();
+ 		break;
+ 	case ACTION_TYPE_ICONIFY:
+-		if (view) {
++		if (view && !view_is_dialog(view)) {
+ 			view_minimize(view, true);
+ 		}
+ 		break;
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 6b75188..2fee222 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -104,6 +104,16 @@ menu_get_by_id(const char *id)
+ 	return NULL;
+ }
+ 
++struct menu *
++menu_get_for_view(struct view *view)
++{
++	struct menu *menu = NULL;
++	if (view_is_dialog(view) && view_has_fixed_size(view)) {
++		menu = menu_get_by_id("dialog-menu");
++	}
++	return menu ? menu : menu_get_by_id("client-menu");
++}
++
+ static void
+ validate_menu(struct menu *menu)
+ {
+@@ -630,16 +640,18 @@ condition_met(enum menuitem_condition condition, bool maximized)
+ static void
+ update_disabled_items(struct menu *menu)
+ {
+-	bool maximized = menu->triggered_by_view
+-		&& menu->triggered_by_view->maximized == VIEW_AXIS_BOTH;
++	struct view *view = menu->triggered_by_view;
++	bool maximized = view && view->maximized == VIEW_AXIS_BOTH;
+ 	bool changed = false;
+ 	struct menuitem *item;
+ 	wl_list_for_each(item, &menu->menuitems, link) {
+ 		if (item->type != LAB_MENU_ITEM) {
+ 			continue;
+ 		}
+-		bool disabled = !condition_met(item->condition, maximized);
+-		bool bold = condition_met(item->bold_condition, maximized);
++		bool disabled = !condition_met(item->condition, maximized)
++			|| (view && !actions_apply_to_view(&item->actions, view));
++		bool bold = !disabled
++			&& condition_met(item->bold_condition, maximized);
+ 		changed |= disabled != item->disabled || bold != item->bold;
+ 		item->disabled = disabled;
+ 		item->selectable = !disabled;
+diff --git a/src/xdg.c b/src/xdg.c
+index 68fc11d..896d56b 100644
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -562,7 +562,7 @@ handle_request_show_window_menu(struct wl_listener *listener, void *data)
+ 	struct xdg_toplevel_view *xdg_toplevel_view = wl_container_of(
+ 		listener, xdg_toplevel_view, request_show_window_menu);
+ 
+-	struct menu *menu = menu_get_by_id("client-menu");
++	struct menu *menu = menu_get_for_view(&xdg_toplevel_view->base);
+ 	assert(menu);
+ 	menu->triggered_by_view = &xdg_toplevel_view->base;
+ 
