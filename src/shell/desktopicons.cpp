@@ -182,6 +182,7 @@ void DesktopIcons::expect(const QPoint &at, bool dropped)
 {
     m_landing = at.isNull() ? std::nullopt : std::optional(at);
     m_between = m_auto && dropped;
+    m_first.reset();
     m_arrived.clear();
     m_brought.clear();
     m_choose = true;
@@ -210,40 +211,41 @@ static QList<QPointF> cellsOf(const DeskView *view, const QStringList &without =
 // The place of the nth icon that goes between the one in this cell and the one before it
 static QPointF inGap(const QPointF &cell, int n) { return cell + QPointF(0, -0.5 + n * 0.0001); }
 
-// Those that have no place yet stand one below the other from there on.
+// The first one that has no place yet goes to the nearest free one, and the others stand below it.
 void DesktopIcons::land(const QStringList &keys)
 {
+    const DeskView *view = viewAt(*m_landing);
+    QStringList fresh;
+    for (const QString &k : keys)
+        if (const DeskItem *i = DeskItems::instance()->find(k); i && i->isFile() && !m_places.knows(k))
+            fresh << k;
+    if (!view || fresh.isEmpty())
+        return;
     const QList<DeskView *> views = viewsInOrder();
     const QList<DeskPlaces::Room> rooms = roomsOf(views);
-    for (qsizetype v = 0; v < views.size(); ++v) {
-        if (!views[v]->onScreen()->geometry().contains(*m_landing))
-            continue;
-        if (const auto gap = m_between ? gapAt(*m_landing) : std::nullopt) {
-            int n = 0;
-            for (const QString &k : keys)
-                if (const DeskItem *i = DeskItems::instance()->find(k); i && i->isFile() && !m_places.knows(k))
-                    m_places.put(k, {int(v), inGap(gap->second, n++)}, rooms);
-            continue;
+    const int room = int(views.indexOf(view));
+    if (const auto gap = m_between ? gapAt(*m_landing) : std::nullopt) {
+        for (int n = 0; n < fresh.size(); ++n)
+            m_places.put(fresh[n], {room, inGap(gap->second, n)}, rooms);
+        return;
+    }
+    QList<QPointF> taken = cellsOf(view);
+    if (!m_first)
+        m_first = DeskPlaces::nearest(view->cellAt(*m_landing), rooms[room], taken, m_align);
+    const QPointF last = rooms[room].last();
+    const double x = m_first->x() - qFloor(m_first->x()), y = m_first->y() - qFloor(m_first->y()); // beside the grid, if they are not aligned to it
+    const int high = qFloor(last.y() - y) + 1, all = (qFloor(last.x() - x) + 1) * high;
+    int n = qFloor(m_first->x()) * high + qFloor(m_first->y()), full = 0;
+    const auto here = [&] { return QPointF(n / high + x, n % high + y); };
+    for (const QString &k : std::as_const(fresh)) {
+        while (full < all && std::any_of(taken.cbegin(), taken.cend(), [&](const QPointF &t) { return DeskPlaces::overlap(t, here()); })) {
+            n = (n + 1) % all;
+            ++full;
         }
-        QList<QPointF> taken = cellsOf(views[v]);
-        const QPointF first = views[v]->cellAt(*m_landing), last = rooms[v].last();
-        const double x = first.x() - qFloor(first.x()), y = first.y() - qFloor(first.y()); // beside the grid, if they are not aligned to it
-        const int high = qFloor(last.y() - y) + 1, all = (qFloor(last.x() - x) + 1) * high;
-        int n = qFloor(first.x()) * high + qFloor(first.y()), full = 0;
-        for (const QString &k : keys) {
-            const DeskItem *i = DeskItems::instance()->find(k);
-            if (!i || !i->isFile() || m_places.knows(k))
-                continue;
-            const auto here = [&] { return QPointF(n / high + x, n % high + y); };
-            while (full < all && std::any_of(taken.cbegin(), taken.cend(), [&](const QPointF &t) { return DeskPlaces::overlap(t, here()); })) {
-                n = (n + 1) % all;
-                ++full;
-            }
-            if (full >= all)
-                break;
-            taken << here();
-            m_places.put(k, {int(v), here()}, rooms);
-        }
+        if (full >= all)
+            break;
+        taken << here();
+        m_places.put(k, {room, here()}, rooms);
     }
 }
 

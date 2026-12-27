@@ -126,6 +126,7 @@ private:
     QPointer<RenameField> m_field;
     QString m_renamed, m_awaited; // awaited: a new file that has not been read yet
     std::optional<QPoint> m_landing; // where new files go
+    std::optional<QPointF> m_first; // the place that the first of them got
     bool m_between = false; // whether they go between the others
     std::optional<Gap> m_gap;
     QSet<QString> m_arrived, m_brought; // arrived: have not been read yet. brought: are there and were chosen
