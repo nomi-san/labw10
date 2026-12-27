@@ -14,8 +14,10 @@ add_executable(labw10-shell
 	calendar.cpp calendar.h
 	canvas.cpp canvas.h
 	daily.cpp daily.h
+	deskitems.cpp deskitems.h
 	desktop.cpp desktop.h
 	flyout.cpp flyout.h
+	folderwatch.cpp folderwatch.h
 	loginshare.cpp loginshare.h
 	look.cpp look.h
 	network.cpp network.h
@@ -28,8 +30,12 @@ add_executable(labw10-shell
 	startup.cpp startup.h
 	taskbar.cpp taskbar.h
 	tasklist.cpp tasklist.h
-	tray.cpp tray.h)
+	thumbnails.cpp thumbnails.h
+	../common/thumbs.cpp ../common/thumbs.h
+	tray.cpp tray.h
+	../common/users.cpp ../common/users.h)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(labw10-shell PRIVATE screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
+target_compile_definitions(labw10-shell PRIVATE LABW10_LIBEXEC="${CMAKE_INSTALL_PREFIX}/libexec")
 install(TARGETS labw10-shell DESTINATION bin)
