@@ -1,0 +1,11 @@
+#%PAM-1.0
+# The login screen of labw10, where greetd is not prepared for the desktops of GNOME and KDE: like greetd itself, and it also opens
+# the store in which these desktops keep passwords. Lines that begin with - are left out if the system does not have that store.
+auth      include   greetd
+-auth     optional  pam_gnome_keyring.so
+-auth     optional  pam_kwallet5.so
+account   include   greetd
+password  include   greetd
+session   include   greetd
+-session  optional  pam_gnome_keyring.so auto_start
+-session  optional  pam_kwallet5.so auto_start

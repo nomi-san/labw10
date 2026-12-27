@@ -96,8 +96,9 @@ password of root.
 The login screen of the computer stays. Sign out, choose **labw10** in its list of desktops, and sign in.
 
 If you prefer the login screen of labw10, run `./install.sh --only login --login-screen`. It has a button for choosing the
-desktop next to the one for the power, and it remembers the last choice of every user. If the old login screen signed you in
-by itself, this one asks for your password, unless you add `--autologin`.
+desktop next to the one for the power, and it remembers the last choice of every user. The stores in which GNOME and KDE keep
+passwords open with your password, as before. If the old login screen signed you in by itself, this one asks for your password,
+unless you add `--autologin`.
 
 The other desktop keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you
 chose in Plasma. The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.

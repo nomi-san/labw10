@@ -336,8 +336,13 @@ step_login() {
 		sudo install -d -o "$name" -g "$group" "/var/lib/labw10/login/$name" </dev/null
 	done
 	"$PREFIX/bin/labw10-shell" share-login
+	local rules=greetd
+	case $SYSTEM in
+	arch | suse) rules=labw10-login; sudo install -m644 "$HERE/src/lock/$rules.pam" /etc/pam.d/$rules; labels /etc/pam.d/$rules ;;
+	esac
 	{
 		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "%s"\n' "$PREFIX" "$greeter"
+		[ $rules = greetd ] || printf 'service = "greetd"\n\n[general]\nservice = "%s"\n' $rules # the first one is for the login screen itself
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
 	sudo systemctl enable greetd >/dev/null 2>&1
@@ -360,7 +365,7 @@ step_uninstall() {
 	fi
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
-	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
+	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-{lock,login}
 	sudo systemctl stop labw10-taskmgr labw10-rebuild 2>/dev/null || true
 	[ ! -e /etc/systemd/system/labw10-rebuild.service ] || sudo systemctl disable labw10-rebuild.service >/dev/null 2>&1
 	sudo rm -f /etc/systemd/system/labw10-{taskmgr,rebuild}.service /usr/lib/zypp/plugins/commit/labw10 /usr/share/dbus-1/{system-services/org.labw10.TaskManager1.service,system.d/org.labw10.TaskManager1.conf} /usr/share/polkit-1/actions/org.labw10.taskmanager.policy
