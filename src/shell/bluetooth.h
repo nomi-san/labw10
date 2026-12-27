@@ -21,8 +21,8 @@ class Bluetooth : public QObject
     Q_OBJECT
 public:
     static Bluetooth *instance();
-    bool available() const { return !m_adapter.isEmpty(); }
-    bool enabled() const { return available() && m_powered; }
+    bool available() const { return !m_adapter.isEmpty() || m_blocked; }
+    bool enabled() const { return m_powered; }
     void setEnabled(bool on);
 
     const QList<BluetoothDevice> &devices() const { return m_devices; } // paired ones first
@@ -47,6 +47,8 @@ private:
     friend class BluetoothAgent;
     Bluetooth();
     void fetch();
+    void start();
+    void setPowered(bool on);
     void registerAgent();
     void ask(const Question &q) { m_question = q; Q_EMIT changed(); }
     void finish(const QString &device, const QString &error = {});
@@ -55,6 +57,8 @@ private:
 
     QString m_adapter; // D-Bus path of the first adapter
     bool m_powered = false, m_search = false, m_searching = false;
+    bool m_blocked = false; // there is no adapter, but only because it was switched off
+    int m_tries = 0;        // how often to try yet to switch it on
     QList<BluetoothDevice> m_devices;
     QSet<QString> m_busy;
     QHash<QString, QString> m_errors;

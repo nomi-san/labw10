@@ -11,6 +11,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QDir>
 #include <QFile>
 #include <QPainter>
 #include <QRandomGenerator>
@@ -158,12 +159,47 @@ void Bluetooth::propertiesChanged(const QString &interface, const QVariantMap &v
                 return refresh();
 }
 
+// The system has a switch for every wireless device and remembers it over a restart. BlueZ does not, it starts each time with all
+// adapters switched on.
+static bool isBlocked()
+{
+    const QDir all(QStringLiteral("/sys/class/rfkill"));
+    for (const QString &name : all.entryList({QStringLiteral("rfkill*")})) {
+        const auto read = [&](const char *what) {
+            QFile f(all.filePath(name) + u'/' + QLatin1StringView(what));
+            return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+        };
+        if (read("type") == "bluetooth" && read("soft") == "1")
+            return true;
+    }
+    return false;
+}
+
+static void setBlocked(bool on, const QString &adapter)
+{
+    rfkill_event e = {};
+    e.type = RFKILL_TYPE_BLUETOOTH;
+    e.op = RFKILL_OP_CHANGE_ALL; // also undoes a key and airplane mode
+    if (on) { // Only the switch of the adapter itself. Some laptops have another one that makes the adapter disappear.
+        const QStringList own = QDir(QStringLiteral("/sys/class/bluetooth/") + adapter.section(u'/', -1)).entryList({QStringLiteral("rfkill*")});
+        if (own.isEmpty())
+            return;
+        e.op = RFKILL_OP_CHANGE;
+        e.idx = QStringView(own.first()).sliced(6).toUInt();
+        e.soft = 1;
+    }
+    if (QFile f(QStringLiteral("/dev/rfkill")); !f.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || f.write(reinterpret_cast<const char *>(&e), RFKILL_EVENT_SIZE_V1) < 0)
+        qWarning("Bluetooth: /dev/rfkill: %s", qPrintable(f.errorString()));
+}
+
 void Bluetooth::fetch()
 {
     QDBusConnection bus = QDBusConnection::systemBus();
     if (!bus.isConnected() || !bus.interface()->isServiceRegistered(bluez)) { // asking would start the service
         m_adapter.clear();
         m_devices.clear();
+        m_powered = false;
+        m_blocked = isBlocked();
         Q_EMIT changed();
         return;
     }
@@ -177,6 +213,7 @@ void Bluetooth::fetch()
                 m_powered = a->value(QStringLiteral("Powered")).toBool();
             }
         }
+        m_blocked = m_adapter.isEmpty() && isBlocked();
         m_devices.clear();
         for (auto it = objects.cbegin(); it != objects.cend() && m_powered; ++it) {
             const auto d = it->constFind(deviceInterface);
@@ -278,16 +315,33 @@ void Bluetooth::setEnabled(bool on)
 {
     if (!available())
         return;
-    // An adapter that was switched off with a key or by airplane mode refuses to start until that is undone.
-    if (QFile f(QStringLiteral("/dev/rfkill")); on && f.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) {
-        rfkill_event e = {};
-        e.op = RFKILL_OP_CHANGE_ALL;
-        e.type = RFKILL_TYPE_BLUETOOTH;
-        f.write(reinterpret_cast<const char *>(&e), RFKILL_EVENT_SIZE_V1);
+    m_tries = on ? 10 : 0;
+    if (!on)
+        return setPowered(false);
+    setBlocked(false, m_adapter);
+    start();
+}
+
+// Right after the block is gone, the adapter may still be away or busy.
+void Bluetooth::start()
+{
+    if (m_powered || !m_tries) {
+        m_tries = 0;
+        return;
     }
-    call(m_adapter, properties, QStringLiteral("Set"), {adapterInterface, QStringLiteral("Powered"), QVariant::fromValue(QDBusVariant(on))}, 10000, [this](const QDBusMessage &m) {
-        if (m.type() == QDBusMessage::ErrorMessage)
+    --m_tries;
+    if (!m_adapter.isEmpty())
+        setPowered(true);
+    QTimer::singleShot(500, this, &Bluetooth::start);
+}
+
+void Bluetooth::setPowered(bool on)
+{
+    call(m_adapter, properties, QStringLiteral("Set"), {adapterInterface, QStringLiteral("Powered"), QVariant::fromValue(QDBusVariant(on))}, 10000, [this, on](const QDBusMessage &m) {
+        if (m.type() == QDBusMessage::ErrorMessage && !m_tries)
             qWarning("Bluetooth: %s", qPrintable(m.errorMessage()));
+        if (!on && !m_tries) // not if it was switched on again meanwhile
+            setBlocked(true, m_adapter);
         fetch();
     });
 }
