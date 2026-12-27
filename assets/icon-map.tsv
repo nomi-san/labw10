@@ -53,6 +53,7 @@ mimetypes/application-vnd.rar	imageres.dll	174
 mimetypes/application-x-archive	imageres.dll	174
 mimetypes/unknown	imageres.dll	2
 mimetypes/application-octet-stream	imageres.dll	2
+mimetypes/application-x-generic	imageres.dll	2
 mimetypes/empty	imageres.dll	2
 mimetypes/text-x-generic	imageres.dll	102
 mimetypes/text-plain	imageres.dll	102
@@ -63,6 +64,8 @@ mimetypes/text-csv	imageres.dll	102
 mimetypes/text-x-script	imageres.dll	68
 mimetypes/application-x-shellscript	imageres.dll	68
 mimetypes/application-x-desktop	imageres.dll	68
+mimetypes/application-x-ms-shortcut	shell32.dll	16769
+mimetypes/application-x-mswinurl	shell32.dll	16769
 mimetypes/text-x-python	imageres.dll	68
 mimetypes/text-x-csrc	imageres.dll	102
 mimetypes/text-x-c++src	imageres.dll	102
@@ -109,8 +112,13 @@ mimetypes/application-vnd.debian.binary-package	imageres.dll	161
 mimetypes/application-x-deb	imageres.dll	161
 apps/system-software-install	imageres.dll	161
 mimetypes/application-x-rpm	imageres.dll	161
+mimetypes/application-x-msi	imageres.dll	161
+mimetypes/application-x-ms-win-installer	imageres.dll	161
+mimetypes/application-vnd.android.package-archive	imageres.dll	161
 mimetypes/application-x-cd-image	imageres.dll	5205
 mimetypes/application-x-iso9660-image	imageres.dll	5205
+mimetypes/application-x-raw-disk-image	imageres.dll	5205
+mimetypes/application-vnd.efi.img	imageres.dll	5205
 devices/drive-harddisk	imageres.dll	32
 devices/drive-harddisk-system	imageres.dll	32
 devices/drive-removable-media	imageres.dll	32
