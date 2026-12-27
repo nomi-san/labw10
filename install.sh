@@ -79,6 +79,7 @@ step_packages() {
 			qt5-wayland qt5-svg
 			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
 			networkmanager upower file
+			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			"${apps[@]}"
 		)
 		# Another desktop has brought sound already.
@@ -100,6 +101,7 @@ step_packages() {
 			qt5-qtwayland qt5-qtsvg
 			mesa-dri-drivers fontconfig open-sans-fonts polkit swaylock grim xdg-utils xdg-user-dirs dbus-tools glib2 gsettings-desktop-schemas dconf
 			ca-certificates NetworkManager-wifi wpa_supplicant upower file
+			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			libdnf5-plugin-actions # tells labw10 about updates, see step_shell
 			"${apps[@]}"
 		)
@@ -114,6 +116,7 @@ step_packages() {
 			libqt5-qtwayland libQt5Svg5
 			Mesa-dri Mesa-libEGL1 fontconfig google-opensans-fonts polkit pkexec swaylock grim xdg-utils xdg-user-dirs dbus-1-tools glib2-tools
 			gsettings-desktop-schemas dconf ca-certificates NetworkManager wpa_supplicant upower file
+			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			gnome-tour-data # has the chameleon for the Start button
 			"${apps[@]/#gvfs/gvfs-backends}" # the trash is in this part
 		)
@@ -139,6 +142,7 @@ step_packages() {
 		qtwayland5 libqt5svg5 # Qt 5 programs that are installed later would not bring these any more
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower file
+		xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 		"${apps[@]}"
 	)
 	! bluetooth || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
