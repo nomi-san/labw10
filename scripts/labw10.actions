@@ -1,2 +1,2 @@
-# dnf checks after an update of Qt whether labw10 still fits.
-post_transaction:qt6-qtbase:in::/opt/labw10/bin/labw10-check-qt
+# After every change of packages, labw10 checks in the background whether it still fits Qt, and builds itself again if not.
+post_transaction::::/usr/bin/systemctl start --no-block labw10-rebuild.service

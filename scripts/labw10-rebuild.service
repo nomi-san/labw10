@@ -1,0 +1,15 @@
+[Unit]
+Description=Build labw10 again after an update of Qt
+Before=display-manager.service display-manager-legacy.service greetd.service
+ConditionPathExists=/opt/labw10/source
+
+[Service]
+Type=oneshot
+ExecStart=/opt/labw10/libexec/labw10-rebuild
+CacheDirectory=labw10
+StandardOutput=journal+console
+TimeoutStartSec=20min
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,9 +1,15 @@
+# After an update of Qt, labw10 checks in the background whether it still fits, and builds itself again if not.
 [Trigger]
 Operation = Upgrade
 Type = Package
 Target = qt6-base
+Target = qt5-base
+Target = layer-shell-qt
+Target = networkmanager-qt
+Target = pulseaudio-qt
+Target = libdbusmenu-lxqt
 
 [Action]
-Description = Checking whether labw10 fits this version of Qt...
+Description = Checking in the background whether labw10 still fits...
 When = PostTransaction
-Exec = /opt/labw10/bin/labw10-check-qt
+Exec = /usr/bin/systemctl start --no-block labw10-rebuild.service

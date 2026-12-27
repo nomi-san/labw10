@@ -86,6 +86,7 @@ password of root.
   work on your computer, a login with text takes its place.
 - Programs that are registered to start at sign-in start here too. [Task Manager](#task-manager) can turn them off.
 - A small service for Task Manager is added. It runs as root, but only while Task Manager is open.
+- On Arch, Fedora and openSUSE, another service builds labw10 again [after updates of Qt](#after-updates-of-qt).
 - On Debian, NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that
   fails, the old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
 
@@ -95,10 +96,14 @@ The login screen of the computer stays. Sign out, choose **labw10** in its list 
 keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you chose in Plasma.
 The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.
 
-### After updates of Arch and Fedora
+### After updates of Qt
 
-labw10 uses internal parts of Qt, and both get a new version of Qt every few months. pacman or dnf then tells you to build
-labw10 again: `./install.sh --only shell`
+labw10 uses internal parts of Qt, and Arch, Fedora and openSUSE get a new version of Qt every few months. labw10 then builds
+itself again in the background, right after the update. That takes a few minutes, and the new version counts from the next
+sign-in on. If the computer restarts before that, it finishes the work before the login screen appears and says so.
+
+If building fails, `journalctl -u labw10-rebuild` tells why. A newer labw10 may already fit: `git pull`, then
+`./install.sh --only shell`.
 
 ## Task Manager
 
@@ -245,7 +250,7 @@ again.
 | `labwc` | build script, small patches, theme and key bindings for labwc |
 | `gtk` | the look of GTK 3 and GTK 4 programs, written in CSS |
 | `assets` | the script for Windows files, and the font Selawik |
-| `scripts` | small helpers for the network and for updates of Qt, which the installer uses |
+| `scripts` | small helpers for the network and for building labw10 again after updates of Qt, which the installer uses |
 | `tests` | small helpers for trying things out |
 
 The labwc patches only add details. If one does not fit a newer labwc, the build skips it and goes on.

@@ -1,0 +1,9 @@
+#!/bin/bash
+# zypper runs this with every change of packages and tells it about each step. Every message ends with a zero byte.
+while IFS= read -r -d '' message; do
+	read -r step <<<"$message"
+	# When everything is in place, labw10 checks in the background whether it still fits.
+	[ "$step" != COMMITEND ] || systemctl start --no-block labw10-rebuild.service </dev/null >/dev/null 2>&1
+	printf 'ACK\n\n\0'
+	[ "$step" != _DISCONNECT ] || exit 0
+done

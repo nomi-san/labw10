@@ -100,7 +100,7 @@ step_packages() {
 			qt5-qtwayland qt5-qtsvg
 			mesa-dri-drivers fontconfig open-sans-fonts polkit swaylock grim xdg-utils xdg-user-dirs dbus-tools glib2 gsettings-desktop-schemas dconf
 			ca-certificates NetworkManager-wifi wpa_supplicant upower file
-			libdnf5-plugin-actions # for the reminder in step_shell
+			libdnf5-plugin-actions # tells labw10 about updates, see step_shell
 			"${apps[@]}"
 		)
 	elif [ $SYSTEM = suse ]; then
@@ -245,15 +245,25 @@ step_shell() {
 	labels "$PREFIX" /etc/pam.d /etc/systemd/system/labw10-taskmgr.service /usr/share/dbus-1 /usr/share/polkit-1/actions
 	sudo systemctl daemon-reload
 	sudo systemctl reload dbus 2>/dev/null || true # it notices new files by itself, but this is quicker
-	[ $SYSTEM = debian ] || {
-		# Arch and Fedora get new versions of Qt all the time. After a larger step, labw10 has to be built again.
-		pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
-		sed "s|@source@|$HERE|" "$HERE/scripts/labw10-check-qt" | sudo install -m755 /dev/stdin "$PREFIX/bin/labw10-check-qt"
-		case $SYSTEM in
-		arch) sudo install -Dm644 "$HERE/scripts/labw10.hook" /etc/pacman.d/hooks/labw10.hook ;;
-		fedora) sudo install -Dm644 "$HERE/scripts/labw10.actions" /etc/dnf/libdnf5-plugins/actions.d/labw10.actions ;;
-		esac
-	}
+	[ $SYSTEM != debian ] || return 0
+	# The other systems get new versions of Qt all the time. labw10 uses parts of Qt that can change with them, and on openSUSE
+	# they fit exactly one version. So labw10 builds itself again when it has to, from a copy of its source that only root can change.
+	pkg-config --modversion Qt6Core | sudo install -Dm644 /dev/stdin "$PREFIX/share/labw10/qt-version"
+	sudo rm -rf "$PREFIX/source" /var/cache/labw10 "$PREFIX/bin/labw10-check-qt" # the last one is from older versions
+	sudo install -d "$PREFIX/source"
+	sudo cp -r "$HERE/src" "$HERE/protocols" "$PREFIX/source/"
+	sudo chown -R root:root "$PREFIX/source"; sudo chmod -R u=rwX,go=rX "$PREFIX/source"
+	sudo install -Dm755 -t "$PREFIX/libexec" "$HERE/scripts/labw10-rebuild"
+	sudo install -Dm644 -t /etc/systemd/system "$HERE/scripts/labw10-rebuild.service"
+	local news # how each system tells labw10 about updates
+	case $SYSTEM in
+	arch) news=/etc/pacman.d/hooks/labw10.hook; sudo install -Dm644 "$HERE/scripts/labw10.hook" $news ;;
+	fedora) news=/etc/dnf/libdnf5-plugins/actions.d/labw10.actions; sudo install -Dm644 "$HERE/scripts/labw10.actions" $news ;;
+	suse) news=/usr/lib/zypp/plugins/commit/labw10; sudo install -Dm755 "$HERE/scripts/labw10-zypp-plugin" $news ;;
+	esac
+	labels "$PREFIX" /etc/systemd/system/labw10-rebuild.service $news
+	sudo systemctl daemon-reload
+	sudo systemctl enable labw10-rebuild.service >/dev/null 2>&1
 }
 
 step_network() {
@@ -343,12 +353,13 @@ step_uninstall() {
 	[ ! -e /etc/network/interfaces.before-labw10 ] ||
 		echo "The network stays with NetworkManager. The old setup is in /etc/network/interfaces.before-labw10."
 	sudo rm -rf "$PREFIX" /opt/labwc /usr/local/bin/labwc /usr/share/wayland-sessions/labw10.desktop /usr/local/share/fonts/{selawik,segoe-ui} /etc/fonts/conf.d/60-labw10.conf /etc/pam.d/labw10-lock
-	sudo systemctl stop labw10-taskmgr 2>/dev/null || true
-	sudo rm -f /etc/systemd/system/labw10-taskmgr.service /usr/share/dbus-1/{system-services/org.labw10.TaskManager1.service,system.d/org.labw10.TaskManager1.conf} /usr/share/polkit-1/actions/org.labw10.taskmanager.policy
+	sudo systemctl stop labw10-taskmgr labw10-rebuild 2>/dev/null || true
+	[ ! -e /etc/systemd/system/labw10-rebuild.service ] || sudo systemctl disable labw10-rebuild.service >/dev/null 2>&1
+	sudo rm -f /etc/systemd/system/labw10-{taskmgr,rebuild}.service /usr/lib/zypp/plugins/commit/labw10 /usr/share/dbus-1/{system-services/org.labw10.TaskManager1.service,system.d/org.labw10.TaskManager1.conf} /usr/share/polkit-1/actions/org.labw10.taskmanager.policy
 	sudo systemctl daemon-reload
 	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook /etc/dnf/libdnf5-plugins/actions.d/labw10.actions
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
-	sudo rm -rf /var/lib/labw10 /var/lib/greetd/.local/state/labw10
+	sudo rm -rf /var/lib/labw10 /var/cache/labw10 /var/lib/greetd/.local/state/labw10
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
 	echo "Your settings in ~/.config/labw10 were kept."
 }

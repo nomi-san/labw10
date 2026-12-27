@@ -1,0 +1,39 @@
+#!/bin/sh
+# Builds labw10 again if it does not fit the installed version of Qt any more. Debian does not need this, see install.sh.
+# labw10-rebuild.service runs it as root: after updates, and before the login screen when the computer starts.
+prefix=/opt/labw10
+cache=${CACHE_DIRECTORY:-/var/cache/labw10}
+version=$prefix/share/labw10/qt-version
+now=$(pkg-config --modversion Qt6Core) || exit 0
+
+# The system itself knows best what could not start: "version `Qt_6.12.1_PRIVATE_API' not found (required by ...)"
+missing() { ldd "$prefix"/bin/labw10-* "$prefix"/libexec/labw10-* "$prefix"/lib/qt*/plugins/*/*.so 2>&1 | grep 'not found'; }
+# After a larger step, such as from 6.12 to 6.13, the inner parts of Qt can be different without any sign of it.
+larger() { [ "${now%.*}" != "$(sed 's/\.[^.]*$//' "$version")" ]; }
+
+[ -n "$(missing)" ] || larger || exit 0
+if [ "$(cat "$cache/failed" 2>/dev/null)" = "$now" ]; then
+	echo "labw10 cannot be built for Qt $now. A newer labw10 may fit: get it and run its install.sh."
+	exit 1
+fi
+say='Qt was updated, so labw10 is built again for it. This takes a few minutes.'
+echo "$say"
+plymouth display-message --text="$say" 2>/dev/null
+rm -rf "$cache/build"
+# One job for each processor, but only as many as the free memory allows. Somebody may be working meanwhile.
+jobs=$(awk -v cpus="$(nproc)" '$1 == "MemAvailable:" { n = int($2 / 900000); print (n < 1 ? 1 : (n > cpus ? cpus : n)) }' /proc/meminfo)
+cmake -S "$prefix/source/src" -B "$cache/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$prefix" >"$cache/log" 2>&1 &&
+	cmake --build "$cache/build" --parallel "${jobs:-1}" >"$cache/log" 2>&1 && cmake --install "$cache/build" >"$cache/log" 2>&1
+result=$?
+plymouth hide-message --text="$say" 2>/dev/null
+rm -rf "$cache/build"
+if [ $result -ne 0 ]; then
+	tail -n 30 "$cache/log"
+	echo "$now" >"$cache/failed" # so that not every start of the computer waits for this
+	echo "That did not work. It is tried again with the next version of Qt."
+	exit 1
+fi
+echo "$now" >"$version"
+rm -f "$cache/log" "$cache/failed"
+restorecon -R "$prefix" 2>/dev/null
+! missing && echo "labw10 fits again."
