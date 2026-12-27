@@ -59,6 +59,24 @@ Made makeLink(const QByteArray &folder, const QString &name, const QByteArray &t
     return make(name, stat(to.constData(), &s) == 0 && S_ISDIR(s.st_mode), [&](const QByteArray &n) { return symlink(to.constData(), (folder + '/' + n).constData()); });
 }
 
+int setLink(const QByteArray &link, const QByteArray &to)
+{
+    struct stat s;
+    if (lstat(link.constData(), &s))
+        return errno;
+    if (!S_ISLNK(s.st_mode))
+        return EINVAL;
+    const Made fresh = makeLink(link.left(link.lastIndexOf('/')), QStringLiteral(".labw10-link"), to);
+    if (fresh.error)
+        return fresh.error;
+    const QByteArray file = link.left(link.lastIndexOf('/') + 1) + fresh.name;
+    if (!::rename(file.constData(), link.constData())) // takes the place of the old one at once
+        return 0;
+    const int error = errno;
+    unlink(file.constData());
+    return error;
+}
+
 static int fill(int from, int to)
 {
     char data[65536];

@@ -13,6 +13,7 @@ struct Made {
 Made makeFolder(const QByteArray &folder, const QString &name);
 Made makeFile(const QByteArray &folder, const QString &name, const QByteArray &like = {}); // empty, or with the content of another one
 Made makeLink(const QByteArray &folder, const QString &name, const QByteArray &to);
+int setLink(const QByteArray &link, const QByteArray &to); // lets it lead to something else. Returns 0 or the error.
 
 // Gives it another name in the same folder. Returns 0 or the error, which is EEXIST if the name is taken.
 int setName(const QByteArray &file, const QByteArray &name);

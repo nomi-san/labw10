@@ -55,6 +55,9 @@ int main(int argc, char **argv)
     check("and nothing is left", QFile::exists(dir.filePath(QStringLiteral("y"))) ? "a file" : "nothing", "nothing");
     check("link", say(makeLink(d, QStringLiteral("Text - Shortcut.txt"), d + "/Text.txt")), "Text - Shortcut.txt");
     check("another one", say(makeLink(d, QStringLiteral("Text - Shortcut.txt"), d + "/Text.txt")), "Text - Shortcut (2).txt");
+    check("another target", say(setLink(d + "/Text - Shortcut (2).txt", d + "/Copy.odt")), "done");
+    check("it leads there", QFile::symLinkTarget(dir.filePath(QStringLiteral("Text - Shortcut (2).txt"))).toUtf8().replace(d, "~"), "~/Copy.odt");
+    check("a file is no link", say(setLink(d + "/Copy.odt", "/x")), "EINVAL");
     check("a folder that is gone", say(makeFolder(d + "/nowhere", QStringLiteral("a"))), "ENOENT");
 
     check("rename", say(setName(d + "/Text.txt", odd)), "done");
