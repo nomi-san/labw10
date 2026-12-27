@@ -3,6 +3,7 @@
 #include "check.h"
 #include "common/backdrop.h"
 #include "common/battery.h"
+#include "common/clockwatch.h"
 #include "common/data.h"
 #include "common/login.h"
 #include "common/screens.h"
@@ -74,6 +75,7 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
     m_move.setDuration(500);
     m_clock.setDuration(300);
     m_minute.setSingleShot(true);
+    connect(ClockWatch::instance(), &ClockWatch::set, &m_minute, [this] { m_minute.start(0); });
     connect(&m_minute, &QTimer::timeout, this, [this] {
         m_minute.start(60000 - QTime::currentTime().msecsSinceStartOfDay() % 60000 + 20);
         updateAll();

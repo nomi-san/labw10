@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "taskbar.h"
 #include "common/apps.h"
+#include "common/clockwatch.h"
 #include "common/data.h"
 #include "common/toplevels.h"
 #include "flyout.h"
@@ -159,9 +160,10 @@ public:
     {
         m_open = 0;
         m_openHover = 0x19;
-        connect(&m_timer, &QTimer::timeout, this, [this] { update(); schedule(); });
         m_timer.setSingleShot(true);
-        schedule();
+        connect(&m_timer, &QTimer::timeout, this, &Clock::tick);
+        connect(ClockWatch::instance(), &ClockWatch::set, this, &Clock::tick);
+        tick();
     }
 
 protected:
@@ -187,7 +189,11 @@ protected:
     }
 
 private:
-    void schedule() { m_timer.start(60000 - QTime::currentTime().msecsSinceStartOfDay() % 60000 + 20); }
+    void tick()
+    {
+        update();
+        m_timer.start(60000 - QTime::currentTime().msecsSinceStartOfDay() % 60000 + 20);
+    }
     QTimer m_timer;
 };
 
