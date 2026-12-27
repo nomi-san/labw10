@@ -2,6 +2,7 @@
 #include "jobwindow.h"
 #include "about.h"
 #include "common/apps.h"
+#include "common/bins.h"
 #include "common/data.h"
 #include "common/filemanager.h"
 #include "common/filetype.h"
@@ -29,7 +30,6 @@
 
 static constexpr int wide = 447, side = 26, inner = 395, foot = 44, low = 133, high = 255;
 static QByteArray folderOf(const QByteArray &file) { return file.left(qMax(qsizetype(1), file.lastIndexOf('/'))); }
-static bool isBin(const QByteArray &folder) { return folder.endsWith("/files") && (folder.endsWith("/Trash/files") || folder.contains("/.Trash")); }
 static QString number(qint64 n) { return QLocale().toString(n); }
 
 // --- parts ---------------------------------------------------------------------------------------
@@ -347,7 +347,7 @@ void JobWindow::setHeadline(const QString &preparing)
         }
     }
     const auto link = [this](const QByteArray &folder, const char *id) {
-        const QString name = isBin(folder) ? tr("Recycle Bin") : folder == "/" ? tr("Computer") : FileType::nameOf(folder);
+        const QString name = Bins::isBin(folder) ? tr("Recycle Bin") : folder == "/" ? tr("Computer") : FileType::nameOf(folder);
         return QStringLiteral("<a href='%1' style='color:#0066cc; text-decoration:none'>%2</a>").arg(QLatin1StringView(id), fontMetrics().elidedText(Messages::shown(name), Qt::ElideMiddle, 130).toHtmlEscaped());
     };
     text.replace(QStringLiteral("%1"), all).replace(QStringLiteral("%2"), link(m_from, "from")).replace(QStringLiteral("%3"), link(m_to, "to"));
@@ -357,7 +357,7 @@ void JobWindow::setHeadline(const QString &preparing)
         m_headline->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
         connect(m_headline, &QLabel::linkActivated, this, [this](const QString &id) {
             const QByteArray folder = id == u"from" ? m_from : m_to;
-            isBin(folder) ? (void)Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")}) : FileManager::open({folder});
+            Bins::isBin(folder) ? (void)Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")}) : FileManager::open({folder});
         });
     }
     if (m_headline->text() != text)
