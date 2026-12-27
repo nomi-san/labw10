@@ -2,6 +2,7 @@
 #include "apps.h"
 #include "data.h"
 #include "desktopfile.h"
+#include "graphics.h"
 #include "thumbs.h"
 
 #include <QCollator>
@@ -300,6 +301,7 @@ bool Apps::start(QStringList command, const QString &dir, const QString &id)
     p.setWorkingDirectory(dir.isEmpty() ? QDir::homePath() : dir);
     p.setStandardOutputFile(QProcess::nullDevice());
     p.setStandardErrorFile(QProcess::nullDevice());
+    Graphics::prepare(p);
     qint64 pid = 0;
     if (!p.startDetached(&pid))
         return false;

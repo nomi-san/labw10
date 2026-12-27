@@ -193,7 +193,7 @@ Win+I opens the Settings app. Changes apply at once.
 
 | Page | What you can change |
 | --- | --- |
-| Display | brightness, scale, resolution, orientation, refresh rate, and how several screens are arranged |
+| Display | brightness, scale, resolution, orientation, refresh rate, how several screens are arranged, and the graphics settings |
 | Background | a picture, a color, a slideshow, or a new picture every day |
 | Colors | the accent color, and whether the taskbar, Start and title bars show it |
 | Lock screen | the picture of the lock screen and the login screen |
@@ -209,10 +209,19 @@ settings are only there:
 | --- | --- | --- |
 | `[General]` | `terminal` | `qterminal`, for programs that run in a terminal |
 | `[clock]` | `time`, `date` | `h:mm AP`, `M/d/yy` |
+| `[graphics]` | `gtk4` | `auto`, after you have used the switch: labw10 decides again |
 | `[start]` | `height` | `605` |
 | `[taskbar]` | `searchPicture` | another SVG picture for the search box, or `off` |
 | `[lock]` | `blur` | `false` keeps the picture sharp while you type the password |
 | `[power]` | `lockOnSleep` | `false` does not lock the screen before sleep |
+
+### Graphics settings
+
+This page is behind a link on the Display page.
+
+- **Hardware-accelerated GTK 4 apps** counts for programs that you open afterwards. Where programs cannot use the graphics
+  card, as in VMware, it is off from the start. There, each of these programs would load a driver that draws with the
+  processor and takes 50 to 120 MB. GTK 3 programs never use the graphics card for their windows.
 
 ### A new picture every day
 

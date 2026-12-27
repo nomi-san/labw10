@@ -79,6 +79,8 @@ int main(int argc, char **argv)
     const QByteArray tell = home.filePath(QStringLiteral("tell")).toUtf8();
     write(QStringLiteral("tell"), "#!/bin/sh\n{ for a; do printf '%s\\n' \"<$a>\"; done; echo end; } >> \"$(dirname \"$0\")/told\"\n");
     QFile::setPermissions(QString::fromUtf8(tell), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    write(QStringLiteral("tell-drawing"), "#!/bin/sh\nprintf '%s\\nend\\n' \"${GSK_RENDERER-nothing}\" >> \"$(dirname \"$0\")/told\"\n");
+    QFile::setPermissions(home.filePath(QStringLiteral("tell-drawing")), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 
     check("plain", split("firefox --new-window  %u"), QStringLiteral("firefox|--new-window|%u"));
     check("quotes", split("\"/opt/My App/run\" --title=\"a b\" '' 'c \"d'"), QStringLiteral("/opt/My App/run|--title=a b||c \"d"));
@@ -97,6 +99,7 @@ int main(int argc, char **argv)
     program("other", tell + " %f", "image/png;", "OnlyShowIn=GNOME;\n");
     program("silent", tell, "application/pdf;");
     program("twice", tell + " %f", "text/csv;");
+    program("gtk", home.filePath(QStringLiteral("tell-drawing")).toUtf8(), "x-test/none;");
     program("twice2", tell + " %f", "text/csv;", "NoDisplay=true\n");
     write(QStringLiteral("data/applications/twice2.desktop"), "[Desktop Entry]\nType=Application\nName=TWICE\nExec=" + tell + " %f\nMimeType=text/csv;\nNoDisplay=true\n");
     QGuiApplication app(argc, argv);
@@ -148,6 +151,20 @@ int main(int argc, char **argv)
     check("without a place for it", open("silent", {"/a/1"}, 1), QStringLiteral("</a/1> end "));
     check("without files", open("text", {}, 1), QStringLiteral("end "));
     check("a name that is no text", open("text", {odd, "/a/2"}, 1), QString::fromLatin1("<" + odd + "> </a/2> end "));
+
+    // The setting for GTK 4 counts for the next program, also when somebody else has changed the file.
+    const auto drawing = [&](const char *set) {
+        write(QStringLiteral("config/labw10/labw10.conf"), QByteArray("[graphics]\ngtk4=") + set + '\n');
+        return open("gtk", {}, 1);
+    };
+    qputenv("WLR_RENDERER", "pixman");
+    check("no card for programs", drawing("auto"), QStringLiteral("cairo end "));
+    check("switched on there", drawing("on"), QStringLiteral("nothing end "));
+    check("switched off", drawing("off"), QStringLiteral("cairo end "));
+    qputenv("GSK_RENDERER", "cairo"); // from the program that started this one
+    check("on again", drawing("on"), QStringLiteral("nothing end "));
+    qputenv("GSK_RENDERER", "vulkan"); // from the user
+    check("another choice of the user", drawing("on"), QStringLiteral("vulkan end "));
 
     printf(failed ? "%d failed\n" : "all right\n", failed);
     return failed;

@@ -20,6 +20,7 @@ add_executable(labw10-settings
 	arrange.cpp arrange.h
 	arrangement.cpp arrangement.h
 	fonts.cpp
+	graphics.cpp
 	lockscreen.cpp
 	search.cpp search.h
 	startmenu.cpp

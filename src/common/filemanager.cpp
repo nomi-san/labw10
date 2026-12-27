@@ -8,7 +8,6 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
-#include <QProcess>
 #include <QTimer>
 
 namespace FileManager {
@@ -33,7 +32,7 @@ static void ask(const QString &what, const QByteArrayList &files, bool again)
         w->deleteLater();
         if (!w->isError())
             return;
-        if (again && QProcess::startDetached(QStringLiteral("pcmanfm-qt"), {QStringLiteral("--daemon-mode")}))
+        if (again && Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("--daemon-mode")}))
             QTimer::singleShot(900, qApp, [what, files] { ask(what, files, false); });
         else if (what == u"ShowItems")
             open({files.first().left(qMax(qsizetype(1), files.first().lastIndexOf('/')))});

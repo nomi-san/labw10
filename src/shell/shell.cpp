@@ -6,9 +6,11 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "calendar.h"
+#include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
 #include "common/fileclip.h"
+#include "common/graphics.h"
 #include "common/screens.h"
 #include "common/spotlight.h"
 #include "common/toplevels.h"
@@ -99,6 +101,7 @@ void Shell::start()
         DesktopIcons::instance()->applySettings();
         applyLook();
         Labw10::setUpScreens();
+        Graphics::share();
     });
     // The settings file lists everything that can be set, also what the Settings app does not show.
     QSettings &cfg = Labw10::settings();
@@ -126,6 +129,7 @@ void Shell::start()
         {"desktop/bin", true},
         {"desktop/home", false},
         {"terminal", QStringLiteral("qterminal")},
+        {"graphics/gtk4", QStringLiteral("auto")}, // auto, on, off: whether programs made with GTK 4 draw with the graphics card
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
         {"startup/disabled", QString()}, // programs that do not start at sign-in here, although they are registered
@@ -165,6 +169,7 @@ void Shell::start()
             cfg.setValue(QLatin1StringView(key), value);
     cfg.remove(QStringLiteral("spotlight/source"));
     cfg.sync();
+    Graphics::share();
     // Editors often replace the file instead of changing it, so watch the folder as well.
     auto *w = new QFileSystemWatcher({cfg.fileName(), QFileInfo(cfg.fileName()).path()}, this);
     auto *later = new QTimer(this);
@@ -382,6 +387,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
     else if (c == u"settings") openSettings();
+    else if (c == u"files") Apps::start({QStringLiteral("pcmanfm-qt")});
     else if (c == u"lock") Power::lock();
     else if (c.startsWith(u"activate ")) { // brings the windows of a program to the front
         for (Toplevel *w : Toplevels::instance()->windows())

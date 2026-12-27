@@ -28,6 +28,7 @@ Page *newDisplayPage();
 Page *newBackgroundPage();
 Page *newColorsPage();
 Page *newFontsPage();
+Page *newGraphicsPage();
 Page *newLockScreenPage();
 Page *newStartMenuPage();
 Page *newStartFoldersPage();

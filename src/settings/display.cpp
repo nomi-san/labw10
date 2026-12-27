@@ -279,6 +279,7 @@ public:
         m_main = add(new Check(tr("Make this my main display")), 12);
         m_several << m_use << m_main;
         link(tr("Advanced display settings"), QStringLiteral("display-advanced"), 28);
+        link(tr("Graphics settings"), QStringLiteral("display-graphics"), 20);
 
         connect(m_use, &Combo::chosen, this, [this](int i) { change(this, m_uses.value(i)(), m_screen, true, [this] { refresh(); }); });
         connect(m_main, &QCheckBox::clicked, this, [this] {
