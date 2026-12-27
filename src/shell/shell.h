@@ -7,11 +7,11 @@
 #include <QTimer>
 #include <QVariantList>
 
+class DeskView;
 class Flyout;
 class QKeyEvent;
 class QScreen;
 class Taskbar;
-class Wallpaper;
 class Watermark;
 
 class Shell : public QObject
@@ -29,6 +29,7 @@ public:
     bool anyOpen(const QScreen *screen) const;
     // The screen with the main taskbar, where the key bindings open popups and notifications appear.
     QScreen *mainScreen() const { return m_main; }
+    QRect deskArea(QScreen *screen) const; // where icons can stand
 
     // While the start menu is open, the search box has the caret. Text that arrives there opens the search. Returns false for
     // any other key.
@@ -66,7 +67,7 @@ private:
     void createPopups();
     void prepareSearch(QScreen *screen);
 
-    struct Desk { Taskbar *bar = nullptr; Wallpaper *wallpaper = nullptr; Watermark *watermark = nullptr; };
+    struct Desk { Taskbar *bar = nullptr; DeskView *wallpaper = nullptr; Watermark *watermark = nullptr; };
     QHash<QScreen *, Desk> m_desks;
     QScreen *m_main = nullptr;
     Flyout *m_popups[PopupCount] = {};

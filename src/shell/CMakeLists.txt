@@ -14,8 +14,12 @@ add_executable(labw10-shell
 	calendar.cpp calendar.h
 	canvas.cpp canvas.h
 	daily.cpp daily.h
+	deskgrid.cpp deskgrid.h
 	deskitems.cpp deskitems.h
+	deskplaces.cpp deskplaces.h
 	desktop.cpp desktop.h
+	desktopicons.cpp desktopicons.h
+	deskview.cpp deskview.h
 	flyout.cpp flyout.h
 	folderwatch.cpp folderwatch.h
 	loginshare.cpp loginshare.h

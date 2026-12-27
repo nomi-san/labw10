@@ -11,7 +11,8 @@
 #include "common/screens.h"
 #include "common/spotlight.h"
 #include "common/toplevels.h"
-#include "desktop.h"
+#include "desktopicons.h"
+#include "deskview.h"
 #include "flyout.h"
 #include "loginshare.h"
 #include "look.h"
@@ -93,6 +94,7 @@ void Shell::start()
                 delete std::exchange(d.bar, nullptr);
         }
         pickMain();
+        DesktopIcons::instance()->applySettings();
         applyLook();
         Labw10::setUpScreens();
     });
@@ -114,6 +116,11 @@ void Shell::start()
         {"background/shuffle", false},
         {"background/onBattery", false},
         {"background/source", Spotlight::source(Spotlight::Desktop)}, // of a new picture every day: bing, wikimedia
+        {"desktop/icons", true},
+        {"desktop/iconSize", 48}, // 16 to 256
+        {"desktop/computer", true}, // This PC
+        {"desktop/bin", true},
+        {"desktop/home", false},
         {"terminal", QStringLiteral("qterminal")},
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
@@ -209,7 +216,7 @@ void Shell::updateScreens()
             removeScreen(s);
     for (QScreen *s : std::as_const(own))
         if (!m_desks.contains(s)) {
-            m_desks.insert(s, {nullptr, new Wallpaper(s), new Watermark(s)});
+            m_desks.insert(s, {nullptr, new DeskView(s), new Watermark(s)});
             m_desks[s].wallpaper->show();
         }
     for (const Desk &d : std::as_const(m_desks))
@@ -249,7 +256,11 @@ void Shell::pickMain()
             continue;
         delete std::exchange(it->bar, wanted ? new Taskbar(it.key(), main) : nullptr);
     }
+    DesktopIcons::instance()->arrange();
 }
+
+// A taskbar that hides itself leaves the whole screen.
+QRect Shell::deskArea(QScreen *s) const { return m_desks.value(s).bar && !Look::dock.autoHide ? Look::dock.beside(s->geometry()) : s->geometry(); }
 
 // All popups are built at the start, so that they open without delay.
 void Shell::createPopups()

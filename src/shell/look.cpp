@@ -359,6 +359,13 @@ QMenu *darkMenu(QWidget *parent, bool jumpList)
     return m;
 }
 
+QMenu *lightMenu(QWidget *parent)
+{
+    auto *m = new ShellMenu(parent);
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    return m;
+}
+
 static QPoint besideBar(const QWidget *bar, const QSize &s, int along)
 {
     const auto fit = [along](int size, int room) { return qBound(0, along, qMax(0, room - size)); };
@@ -411,7 +418,7 @@ namespace {
 class Tip : public QLabel
 {
 public:
-    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text) : QLabel(text, w, Qt::ToolTip), m_on(on)
+    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below) : QLabel(text, w, Qt::ToolTip), m_on(on)
     {
         setForegroundRole(QPalette::ToolTipText);
         setBackgroundRole(QPalette::ToolTipBase);
@@ -424,11 +431,14 @@ public:
         const QWidget *window = w->window();
         const QPoint at = w->mapTo(window, pointer);
         QPoint corner(qBound(0, at.x(), qMax(0, window->width() - width())), at.y() - height());
-        if (qobject_cast<const Taskbar *>(window)) {
+        constexpr int arrow = 20; // of the pointer
+        if (below)
+            corner.setY(at.y() + arrow + height() <= window->height() ? at.y() + arrow : corner.y());
+        else if (qobject_cast<const Taskbar *>(window)) {
             if (dock.upright())
                 corner = besideBar(window, size(), w->mapTo(window, on.topLeft()).y() - height());
             else if (dock.edge == Edge::Top)
-                corner.setY(at.y() + 20); // below the arrow of the pointer
+                corner.setY(at.y() + arrow);
         }
         move(window->mapToGlobal(corner));
         qApp->installEventFilter(this);
@@ -460,13 +470,13 @@ private:
 };
 } // namespace
 
-void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text)
+void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below)
 {
     static QPointer<Tip> now;
     delete now;
     if (text.isEmpty())
         return;
-    now = new Tip(w, pointer, on, text);
+    now = new Tip(w, pointer, on, text, below);
     now->show();
 }
 

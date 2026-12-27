@@ -10,7 +10,7 @@
   <separator/>
   <item label="_Close" icon="labw10-close" shortcut="Alt+F4"><action name="Close"/></item>
 </menu>
-<!-- Right-click on the desktop -->
+<!-- Right-click on the desktop while labw10-shell is not running, which has a menu of its own -->
 <menu id="root-menu">
   <item label="File manager" icon="system-file-manager"><action name="Execute" command="pcmanfm-qt"/></item>
   <item label="Terminal" icon="utilities-terminal"><action name="Execute" command="qterminal"/></item>

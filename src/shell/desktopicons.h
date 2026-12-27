@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The icons on the desktop of all screens: where they are, which ones are chosen, and what the mouse and the keys do with them.
+#pragma once
+#include "deskplaces.h"
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QRect>
+#include <QSet>
+#include <QTimer>
+
+class DeskView;
+class QKeyEvent;
+class QWindow;
+class Thumbnails;
+
+class DesktopIcons : public QObject
+{
+    Q_OBJECT
+public:
+    static DesktopIcons *instance();
+
+    void add(DeskView *view);
+    void remove(DeskView *view);
+    void arrange(); // the icons, the screens or the taskbar have changed
+    void applySettings();
+    static bool isDesktop(const QWindow *w);
+
+    int size() const { return m_size; } // of the icons
+    void changeSize(bool larger);
+    Thumbnails *thumbnails() const { return m_thumbnails; }
+
+    // How an icon looks now
+    bool isChosen(const QString &key) const { return m_active && m_chosen.contains(key); }
+    bool isCurrent(const QString &key) const { return m_active && m_current == key; }
+    bool isHot(const QString &key) const { return m_hot == key; }
+    bool withKeys() const { return m_keys; } // the current one gets a dotted line
+    QRect frame() const { return m_frame; }  // that the mouse draws
+
+    // From the views. All places are in the coordinates of all screens.
+    void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
+    void move(const QPoint &at, Qt::MouseButtons buttons, Qt::KeyboardModifiers keys);
+    void release(const QPoint &at, Qt::MouseButton button);
+    void doubleClick(const QPoint &at, Qt::MouseButton button);
+    void leave();
+    bool key(QKeyEvent *e);
+    void contextMenu(DeskView *view, const QPoint &at);
+    QString noteAt(const QPoint &at) const; // what is shown when the pointer rests there
+
+private:
+    DesktopIcons();
+    QString iconAt(const QPoint &p) const;
+    DeskView *viewOf(const QString &key) const;
+    QPointF middleOf(const QString &key) const;
+    void choose(const QSet<QString> &keys);
+    void setCurrent(const QString &key);
+    void setHot(const QString &key);
+    void setFrame(const QRect &r);
+    void drawFrame(const QPoint &to, Qt::KeyboardModifiers keys);
+    void setActive(bool on);
+    QSet<QString> between(const QString &a, const QString &b) const;
+    QString nextOne(int key) const;
+    QString typed(const QString &letters);
+    QStringList inOrder() const; // as they stand, column by column
+    QStringList chosen() const;  // the same way
+    void open(const QStringList &keys);
+
+    QList<DeskView *> m_views;
+    DeskPlaces m_places;
+    Thumbnails *m_thumbnails;
+    QTimer m_save, m_saveSize;
+    int m_size = 48;
+    bool m_shown = true;
+    QString m_font;
+
+    QSet<QString> m_chosen, m_before; // before: when the frame was begun
+    QString m_current, m_anchor, m_hot, m_pressed;
+    enum { Nothing, OnlyThis, LeaveOut } m_onRelease = Nothing;
+    bool m_active = false, m_keys = false, m_framing = false;
+    QPoint m_from; // of the frame, or of the click
+    QRect m_frame;
+    QString m_typed;
+    QElapsedTimer m_typedAt;
+};

@@ -5,7 +5,9 @@
 #include "common/data.h"
 #include "look.h"
 
+#include <QBackingStore>
 #include <QCoreApplication>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QSettings>
 #include <QThreadPool>
@@ -16,38 +18,45 @@ using W = LayerShellQt::Window;
 Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
-    setWindowFlag(Qt::WindowTransparentForInput);
     setScreen(screen);
     resize(screen->size());
-    auto *ls = Look::panel(this, QStringLiteral("labw10-wallpaper"), W::LayerBackground,
-                           W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), -1);
-    Q_UNUSED(ls)
+    Look::panel(this, QStringLiteral("labw10-wallpaper"), W::LayerBackground, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight),
+                -1, W::KeyboardInteractivityOnDemand);
     windowHandle()->setScreen(screen);
     if (Canvas::possible()) {
         setUpdatesEnabled(false); // Qt then takes no buffers for this window
-        m_canvas = new Canvas(windowHandle(), [this](QPainter &p, const QRegion &) { paint(p); }, this);
+        m_canvas = new Canvas(windowHandle(), [this](QPainter &p, const QRegion &dirty) { paint(p, dirty); }, this);
         connect(m_canvas, &Canvas::failed, this, [this] {
             m_canvas->deleteLater();
             m_canvas = nullptr;
+            m_complete = false;
             setUpdatesEnabled(true);
         });
     }
-    // The canvas still holds what was painted, and it is rarely painted again.
+    // Wayland does not tell a window where it is, but menus are placed relative to it.
+    const auto takePlace = [this, screen] { setGeometry(screen->geometry()); };
+    takePlace();
+    connect(screen, &QScreen::geometryChanged, this, takePlace);
     m_forget.setSingleShot(true);
     m_forget.setInterval(5000);
-    connect(&m_forget, &QTimer::timeout, this, [this] { m_now = {}; });
+    connect(&m_forget, &QTimer::timeout, this, [this] {
+        if (drawsElsewhere() || !m_next.isNull())
+            return m_forget.start();
+        keepPatches();
+        m_now = {};
+    });
     m_fade.setDuration(600);
     m_fade.setStartValue(0.0);
     m_fade.setEndValue(1.0);
     connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
         if (v.toDouble() - m_part >= 0.08) { // a dozen steps
             m_part = v.toDouble();
-            paintAgain();
+            paintAgain(rect());
         }
     });
     connect(&m_fade, &QVariantAnimation::finished, this, [this] {
         m_now = std::exchange(m_next, {});
-        paintAgain();
+        paintAgain(rect());
     });
     m_scene = Background::instance()->scene();
     connect(Background::instance(), &Background::changed, this, &Wallpaper::change);
@@ -88,44 +97,108 @@ void Wallpaper::screensMoved()
 {
     if (m_scene.fit == Backdrop::Span) {
         m_now = {};
-        paintAgain();
+        m_complete = false;
+        paintAgain(rect());
     }
 }
 
-void Wallpaper::paintAgain()
+QRect Wallpaper::pixels(const QRect &r) const
 {
-    if (m_canvas)
-        m_canvas->update(QRect({}, (QSizeF(size()) * devicePixelRatioF()).toSize()));
-    else
-        update();
+    const qreal d = devicePixelRatioF();
+    return QRectF(r.x() * d, r.y() * d, r.width() * d, r.height() * d).toAlignedRect();
+}
+
+QRect Wallpaper::part(const QRect &r) const
+{
+    const qreal d = devicePixelRatioF();
+    return QRectF(r.x() / d, r.y() / d, r.width() / d, r.height() / d).toAlignedRect();
+}
+
+void Wallpaper::keepPatches()
+{
+    m_patches.clear();
+    m_patched = {};
+    if (m_now.isNull())
+        return;
+    for (const QRect &r : iconAreas()) {
+        const QRect at = pixels(part(r)) & QRect(QPoint(), m_now.size());
+        m_patches.append({at, m_now.copy(at).toImage()});
+        m_patched += at;
+    }
+}
+
+void Wallpaper::paintAgain(const QRegion &r)
+{
+    QRegion parts;
+    for (const QRect &p : r)
+        parts += pixels(p);
+    if (m_now.isNull() && m_next.isNull() && !(parts - m_patched).isEmpty())
+        m_now = recall(); // before Qt begins to paint, because it empties that part of the window first
+    m_canvas ? m_canvas->update(parts) : update(r);
+}
+
+// The background without icons, from what the window shows and the patches behind the icons. That is much faster than reading the photo.
+QPixmap Wallpaper::recall() const
+{
+    const QBackingStore *store = m_canvas ? nullptr : backingStore();
+    const QImage *shown = !m_complete ? nullptr : m_canvas ? m_canvas->shown() : store ? dynamic_cast<const QImage *>(const_cast<QBackingStore *>(store)->paintDevice()) : nullptr;
+    if (!shown || shown->size() != (QSizeF(size()) * devicePixelRatioF()).toSize())
+        return {};
+    QImage whole = shown->copy();
+    whole.setDevicePixelRatio(1);
+    whole.reinterpretAsFormat(QImage::Format_RGB32);
+    QPainter p(&whole);
+    for (const Patch &k : m_patches)
+        p.drawImage(k.at.topLeft(), k.picture);
+    p.end();
+    return QPixmap::fromImage(std::move(whole));
 }
 
 bool Wallpaper::event(QEvent *e)
 {
-    if (m_canvas && (e->type() == QEvent::Resize || e->type() == QEvent::DevicePixelRatioChange))
-        paintAgain();
+    if (e->type() == QEvent::Resize || e->type() == QEvent::Hide || e->type() == QEvent::DevicePixelRatioChange || e->type() == QEvent::ScreenChangeInternal) {
+        m_complete = false;
+        if (m_canvas)
+            m_canvas->update(pixels(rect()));
+    }
     return QWidget::event(e);
 }
 
-void Wallpaper::paintEvent(QPaintEvent *)
+void Wallpaper::paintEvent(QPaintEvent *e)
 {
+    QRegion dirty;
+    for (const QRect &r : e->region())
+        dirty += pixels(r);
     QPainter p(this);
     p.scale(1 / devicePixelRatioF(), 1 / devicePixelRatioF());
-    paint(p);
+    paint(p, dirty);
 }
 
-void Wallpaper::paint(QPainter &p)
+void Wallpaper::paint(QPainter &p, const QRegion &dirty)
 {
     const Shot s = shot(m_scene);
-    if (m_next.isNull() && m_now.size() != s.part.size())
-        m_now = QPixmap::fromImage(Backdrop::paint(s.scene, s.desk, s.part));
-    p.drawPixmap(0, 0, m_now);
-    if (!m_next.isNull()) {
-        p.setOpacity(m_part);
-        p.drawPixmap(0, 0, m_next);
+    if (m_next.isNull() && m_now.size() != s.part.size() && m_complete && (dirty - m_patched).isEmpty()) {
+        for (const Patch &k : std::as_const(m_patches))
+            if (dirty.intersects(k.at))
+                p.drawImage(k.at.topLeft(), k.picture);
     } else {
-        m_forget.start();
+        if (m_next.isNull() && m_now.size() != s.part.size())
+            m_now = QPixmap::fromImage(Backdrop::paint(s.scene, s.desk, s.part));
+        const auto draw = [&](const QPixmap &whole) {
+            for (const QRect &r : dirty)
+                p.drawPixmap(r.topLeft(), whole, r);
+        };
+        draw(m_now);
+        if (!m_next.isNull()) {
+            p.setOpacity(m_part);
+            draw(m_next);
+            p.setOpacity(1);
+        } else {
+            m_forget.start();
+        }
     }
+    m_complete |= (QRegion(pixels(rect())) - dirty).isEmpty();
+    paintIcons(p, dirty);
 }
 
 Watermark::Watermark(QScreen *screen)

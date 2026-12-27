@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "flyout.h"
+#include "desktopicons.h"
 #include "look.h"
 
 #include <QBackingStore>
@@ -40,7 +41,7 @@ Flyout::Flyout(QWidget *content, Place place, const QString &scope)
 }
 
 // The previous popup stays until the next one has the keyboard, so that no window gets it in between.
-// While a window of ours has it, such as the taskbar or a menu, that window decides what happens.
+// While another window of ours has it, such as the taskbar or a menu, that window decides what happens. The desktop is like a program.
 void Flyout::focusMoved(QWindow *to)
 {
     if (!m_open)
@@ -48,7 +49,7 @@ void Flyout::focusMoved(QWindow *to)
     if (to && to == windowHandle()) {
         if (!std::exchange(m_hadFocus, true)) // not when a menu gives it back, which may just have opened the next popup
             dismissAll(this);
-    } else if (!to && m_hadFocus) {
+    } else if ((!to || DesktopIcons::isDesktop(to)) && m_hadFocus) {
         dismiss();
     }
 }

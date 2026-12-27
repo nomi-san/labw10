@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "desktopicons.h"
+#include "common/apps.h"
+#include "common/data.h"
+#include "common/thumbs.h"
+#include "deskitems.h"
+#include "deskview.h"
+#include "look.h"
+#include "shell.h"
+#include "thumbnails.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QScreen>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QWindow>
+#include <cstdlib>
+
+DesktopIcons *DesktopIcons::instance()
+{
+    static auto *d = new DesktopIcons;
+    return d;
+}
+
+DesktopIcons::DesktopIcons() : QObject(qApp), m_thumbnails(new Thumbnails(this))
+{
+    m_places.load(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/desktop.json"));
+    m_save.setSingleShot(true);
+    m_save.setInterval(400);
+    connect(&m_save, &QTimer::timeout, this, [this] { m_places.save(); });
+    m_saveSize.setSingleShot(true);
+    m_saveSize.setInterval(700); // the mouse wheel changes it many times
+    connect(&m_saveSize, &QTimer::timeout, this, [this] {
+        Labw10::settings().setValue(QStringLiteral("desktop/iconSize"), m_size);
+        Labw10::settings().sync();
+    });
+    QTimer::singleShot(3000, this, [this] {
+        m_places.settle();
+        arrange();
+    });
+    applySettings();
+    connect(DeskItems::instance(), &DeskItems::changed, this, [this] {
+        m_thumbnails->forgetOthers(DeskItems::instance()->all());
+        arrange();
+    });
+    connect(DeskItems::instance(), &DeskItems::renamed, this, [this](const QString &from, const QString &to) {
+        m_places.rename(from, to);
+        if (m_chosen.contains(from))
+            m_chosen << to;
+        for (QString *k : {&m_current, &m_anchor})
+            if (*k == from)
+                *k = to;
+    });
+    connect(Apps::instance(), &Apps::changed, this, [this] { // perhaps with new icons
+        for (DeskView *v : std::as_const(m_views))
+            v->rebuild();
+    });
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *w) {
+        while (w && !isDesktop(w))
+            w = w->transientParent(); // a menu of the desktop
+        setActive(w);
+    });
+}
+
+void DesktopIcons::add(DeskView *view) { m_views << view; }
+void DesktopIcons::remove(DeskView *view) { m_views.removeOne(view); }
+
+bool DesktopIcons::isDesktop(const QWindow *w)
+{
+    const QList<DeskView *> &all = instance()->m_views;
+    return w && std::any_of(all.cbegin(), all.cend(), [w](const DeskView *v) { return v->windowHandle() == w; });
+}
+
+void DesktopIcons::applySettings()
+{
+    const QSettings &s = Labw10::settings();
+    const int size = qBound(DeskGrid::smallest, s.value(QStringLiteral("desktop/iconSize"), 48).toInt(), DeskGrid::largest);
+    if (!m_saveSize.isActive() && std::exchange(m_size, size) != size | std::exchange(m_font, Labw10::fontName()) != Labw10::fontName())
+        for (DeskView *v : std::as_const(m_views))
+            v->rebuild();
+    m_shown = s.value(QStringLiteral("desktop/icons"), true).toBool();
+    DeskItems::instance()->reload(); // the settings also name the own icons of the desktop
+    arrange();
+}
+
+void DesktopIcons::arrange()
+{
+    const QList<DeskItem> &items = DeskItems::instance()->all();
+    if (!DeskItems::instance()->isRead()) // nothing is known yet
+        return;
+    QList<DeskView *> views;
+    for (DeskView *v : std::as_const(m_views))
+        v->onScreen() == Shell::instance()->mainScreen() ? views.prepend(v) : views.append(v);
+    if (views.isEmpty())
+        return;
+    QList<DeskPlaces::Room> rooms;
+    for (const DeskView *v : std::as_const(views))
+        rooms << v->room();
+    QStringList keys;
+    for (const DeskItem &i : items)
+        keys << i.key;
+    const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, rooms, DeskItems::instance()->isComplete());
+    QList<QList<DeskView::Placed>> placed(views.size());
+    for (qsizetype i = 0; i < keys.size() && m_shown; ++i)
+        if (spots[i].room >= 0)
+            placed[spots[i].room].append({keys[i], spots[i].cell});
+    const QSet<QString> there(keys.cbegin(), keys.cend());
+    m_chosen &= there;
+    for (QString *k : {&m_current, &m_anchor, &m_hot, &m_pressed})
+        if (!there.contains(*k))
+            k->clear();
+    for (qsizetype v = 0; v < views.size(); ++v)
+        views[v]->setIcons(placed[v]);
+    if (m_places.isFresh())
+        m_save.start();
+}
+
+void DesktopIcons::changeSize(bool larger)
+{
+    const int size = DeskGrid::next(m_size, larger);
+    if (std::exchange(m_size, size) == size)
+        return;
+    for (DeskView *v : std::as_const(m_views))
+        v->rebuild();
+    arrange();
+    m_saveSize.start();
+}
+
+DeskView *DesktopIcons::viewOf(const QString &key) const
+{
+    for (DeskView *v : m_views)
+        if (!v->areaOf(key).isNull())
+            return v;
+    return nullptr;
+}
+
+QPointF DesktopIcons::middleOf(const QString &key) const
+{
+    const DeskView *v = viewOf(key);
+    return v ? QPointF(v->areaOf(key).topLeft()) + QPointF(v->cellSize().width() / 2, v->cellSize().height() / 2) : QPointF();
+}
+
+QString DesktopIcons::iconAt(const QPoint &p) const
+{
+    for (const DeskView *v : m_views)
+        if (v->onScreen()->geometry().contains(p))
+            return v->at(p);
+    return {};
+}
+
+// --- how they look ---
+
+static void refresh(const QList<DeskView *> &views, const QString &key)
+{
+    for (DeskView *v : views)
+        v->refresh(key);
+}
+
+void DesktopIcons::choose(const QSet<QString> &keys)
+{
+    const QSet<QString> before = std::exchange(m_chosen, keys);
+    for (const QString &k : (before - keys) + (keys - before))
+        refresh(m_views, k);
+}
+
+// The current icon shows its complete name, so its size changes.
+void DesktopIcons::setCurrent(const QString &key)
+{
+    if (m_current == key)
+        return;
+    refresh(m_views, m_current);
+    const QString before = std::exchange(m_current, key);
+    refresh(m_views, before);
+    refresh(m_views, key);
+}
+
+void DesktopIcons::setActive(bool on)
+{
+    if (m_active == on)
+        return;
+    refresh(m_views, m_current); // with its present size
+    m_active = on;
+    for (const QString &k : std::as_const(m_chosen))
+        refresh(m_views, k);
+    refresh(m_views, m_current);
+    if (!on)
+        setFrame({});
+}
+
+void DesktopIcons::setHot(const QString &key)
+{
+    if (m_hot == key)
+        return;
+    const QString before = std::exchange(m_hot, key);
+    refresh(m_views, before);
+    refresh(m_views, key);
+}
+
+void DesktopIcons::setFrame(const QRect &r)
+{
+    const QRect before = std::exchange(m_frame, r);
+    if (before != r)
+        for (DeskView *v : std::as_const(m_views))
+            v->moveFrame(before, r);
+}
+
+// --- the mouse ---
+
+void DesktopIcons::press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys)
+{
+    if (m_framing) // another button in between
+        return;
+    const bool many = keys & (Qt::ControlModifier | Qt::ShiftModifier);
+    if (std::exchange(m_keys, false))
+        refresh(m_views, m_current);
+    m_onRelease = Nothing;
+    m_pressed = iconAt(at);
+    m_from = at;
+    if (m_pressed.isEmpty()) {
+        m_framing = button == Qt::LeftButton;
+        m_before = many ? m_chosen : QSet<QString>();
+        choose(m_before);
+        if (!many)
+            setCurrent({});
+        return;
+    }
+    if (button == Qt::LeftButton && keys & Qt::ShiftModifier) {
+        const QSet<QString> range = between(m_anchor.isEmpty() ? m_pressed : m_anchor, m_pressed);
+        choose(keys & Qt::ControlModifier ? m_chosen + range : range);
+        setCurrent(m_pressed);
+        return;
+    }
+    if (m_chosen.contains(m_pressed)) { // it may become a drag of all of them, so the rest waits
+        if (button == Qt::LeftButton)
+            m_onRelease = keys & Qt::ControlModifier ? LeaveOut : OnlyThis;
+    } else {
+        choose(many ? m_chosen + QSet<QString>{m_pressed} : QSet<QString>{m_pressed});
+    }
+    setCurrent(m_pressed);
+    m_anchor = m_pressed;
+}
+
+void DesktopIcons::move(const QPoint &at, Qt::MouseButtons buttons, Qt::KeyboardModifiers keys)
+{
+    if (m_framing && !(buttons & Qt::LeftButton)) // let go where nobody has noticed it
+        release(at, Qt::LeftButton);
+    if (m_framing) {
+        if (m_frame.isNull() && (at - m_from).manhattanLength() < 4)
+            return;
+        setHot({});
+        drawFrame(at, keys);
+    } else if (!buttons) {
+        setHot(iconAt(at));
+    }
+}
+
+void DesktopIcons::drawFrame(const QPoint &to, Qt::KeyboardModifiers keys)
+{
+    QRect all;
+    for (const DeskView *v : std::as_const(m_views))
+        all |= v->onScreen()->geometry();
+    const QPoint end(qBound(all.left(), to.x(), all.right()), qBound(all.top(), to.y(), all.bottom()));
+    const QRect r = QRect(QPoint(qMin(m_from.x(), end.x()), qMin(m_from.y(), end.y())), QPoint(qMax(m_from.x(), end.x()), qMax(m_from.y(), end.y())));
+    QSet<QString> touched;
+    for (const DeskView *v : std::as_const(m_views))
+        for (const QString &k : v->touchedBy(r))
+            touched << k;
+    setFrame(r);
+    choose(keys & Qt::ControlModifier ? (m_before - touched) + (touched - m_before) : m_before + touched);
+}
+
+void DesktopIcons::release(const QPoint &at, Qt::MouseButton button)
+{
+    if (button == Qt::LeftButton && std::exchange(m_framing, false)) {
+        setFrame({});
+        setHot(iconAt(at));
+        return;
+    }
+    if (button == Qt::LeftButton && m_onRelease != Nothing && iconAt(at) == m_pressed)
+        choose(m_onRelease == OnlyThis ? QSet<QString>{m_pressed} : m_chosen - QSet<QString>{m_pressed});
+    m_onRelease = Nothing;
+}
+
+void DesktopIcons::doubleClick(const QPoint &at, Qt::MouseButton button)
+{
+    const QString key = iconAt(at);
+    if (button != Qt::LeftButton || key.isEmpty())
+        return press(at, button, Qt::NoModifier);
+    m_onRelease = Nothing;
+    open(m_chosen.contains(key) ? chosen() : QStringList{key});
+}
+
+void DesktopIcons::leave() { setHot({}); }
+
+// All icons in the rectangle from one to the other
+QSet<QString> DesktopIcons::between(const QString &a, const QString &b) const
+{
+    QSet<QString> all{a, b};
+    const DeskView *v = viewOf(a);
+    const QPointF p = middleOf(a), q = middleOf(b);
+    if (!v || viewOf(b) != v)
+        return all;
+    const QRectF area = QRectF(QPointF(qMin(p.x(), q.x()), qMin(p.y(), q.y())), QPointF(qMax(p.x(), q.x()), qMax(p.y(), q.y()))).adjusted(-1, -1, 1, 1);
+    for (const QString &k : inOrder())
+        if (viewOf(k) == v && area.contains(middleOf(k)))
+            all << k;
+    return all;
+}
+
+// --- the keys ---
+
+QStringList DesktopIcons::inOrder() const
+{
+    QList<std::tuple<qsizetype, double, double, QString>> all;
+    for (const DeskItem &i : DeskItems::instance()->all())
+        if (DeskView *v = viewOf(i.key)) {
+            const QPointF m = middleOf(i.key);
+            all.append({m_views.indexOf(v), m.x(), m.y(), i.key});
+        }
+    std::sort(all.begin(), all.end());
+    QStringList keys;
+    for (const auto &a : std::as_const(all))
+        keys << std::get<3>(a);
+    return keys;
+}
+
+QStringList DesktopIcons::chosen() const
+{
+    QStringList all = inOrder();
+    all.removeIf([this](const QString &k) { return !m_chosen.contains(k); });
+    return all;
+}
+
+// The nearest one in the direction of an arrow key, not further to the side than it is ahead
+QString DesktopIcons::nextOne(int key) const
+{
+    const QStringList all = inOrder();
+    if (all.isEmpty() || m_current.isEmpty() || key == Qt::Key_Home)
+        return all.value(0);
+    if (key == Qt::Key_End)
+        return all.constLast();
+    const DeskView *v = viewOf(m_current);
+    const QPointF from = middleOf(m_current);
+    QString best;
+    double least = 1e9;
+    for (const QString &k : all) {
+        const QPointF d = middleOf(k) - from;
+        const double x = d.x() / v->cellSize().width(), y = d.y() / v->cellSize().height();
+        const double ahead = key == Qt::Key_Right ? x : key == Qt::Key_Left ? -x : key == Qt::Key_Down ? y : -y;
+        const double aside = qAbs(key == Qt::Key_Right || key == Qt::Key_Left ? y : x), far = ahead * ahead + aside * aside;
+        if (ahead > 0.1 && aside <= ahead + 0.01 && far < least) {
+            least = far;
+            best = k;
+        }
+    }
+    return best;
+}
+
+// The next icon whose name begins with what is typed. The same letter again goes on to the next one.
+QString DesktopIcons::typed(const QString &letters)
+{
+    const bool on = m_typedAt.isValid() && m_typedAt.elapsed() < 1000;
+    m_typed = on ? m_typed + letters : letters;
+    m_typedAt.start();
+    const bool same = m_typed.count(m_typed.at(0), Qt::CaseInsensitive) == m_typed.size();
+    const QString wanted = same ? m_typed.left(1) : m_typed;
+    const QStringList all = inOrder();
+    const qsizetype from = qMax(qsizetype(0), all.indexOf(m_current)) + (same && all.contains(m_current) ? 1 : 0);
+    for (qsizetype n = 0; n < all.size(); ++n) {
+        const QString &k = all[(from + n) % all.size()];
+        if (DeskItems::instance()->find(k)->name.startsWith(wanted, Qt::CaseInsensitive))
+            return k;
+    }
+    return {};
+}
+
+bool DesktopIcons::key(QKeyEvent *e)
+{
+    const Qt::KeyboardModifiers held = e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);
+    const bool ctrl = held & Qt::ControlModifier, shift = held & Qt::ShiftModifier;
+    const auto go = [&](const QString &to) {
+        if (to.isEmpty())
+            return;
+        m_keys = true;
+        refresh(m_views, m_current);
+        if (shift)
+            choose(between(m_anchor.isEmpty() ? to : m_anchor, to));
+        else if (!ctrl)
+            choose({to});
+        if (!shift)
+            m_anchor = to;
+        setCurrent(to);
+        refresh(m_views, to);
+    };
+    switch (e->key()) {
+    case Qt::Key_Up:
+    case Qt::Key_Down:
+    case Qt::Key_Left:
+    case Qt::Key_Right:
+    case Qt::Key_Home:
+    case Qt::Key_End:
+        if (held & (Qt::AltModifier | Qt::MetaModifier))
+            return false;
+        go(nextOne(e->key()));
+        return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        if (held)
+            return false;
+        open(chosen());
+        return true;
+    case Qt::Key_Escape:
+        if (m_framing) {
+            m_framing = false;
+            setFrame({});
+            choose(m_before);
+        } else {
+            choose({});
+        }
+        return true;
+    case Qt::Key_F5:
+        DeskItems::instance()->reload();
+        return true;
+    case Qt::Key_Space:
+        if (m_current.isEmpty() || (m_typedAt.isValid() && m_typedAt.elapsed() < 1000 && !ctrl))
+            break; // a part of the typed name
+        choose(ctrl && m_chosen.contains(m_current) ? m_chosen - QSet<QString>{m_current} : m_chosen + QSet<QString>{m_current});
+        return true;
+    default:
+        break;
+    }
+    if (e->matches(QKeySequence::SelectAll)) {
+        const QStringList all = inOrder();
+        choose({all.cbegin(), all.cend()});
+        return true;
+    }
+    if (e->text().isEmpty() || !e->text().at(0).isPrint() || held & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+        return false;
+    if (const QString to = typed(e->text()); !to.isEmpty()) {
+        m_keys = true;
+        choose({to});
+        m_anchor = to;
+        setCurrent(to);
+        refresh(m_views, to);
+    }
+    return true;
+}
+
+// --- what they do ---
+
+static QString inWords(qint64 bytes)
+{
+    if (bytes < 1000)
+        return QObject::tr("%n bytes", nullptr, int(bytes));
+    double n = bytes;
+    int unit = -1;
+    while (n >= 1000 && unit < 4) {
+        n /= 1024;
+        ++unit;
+    }
+    const int digits = n >= 100 ? 0 : n >= 10 ? 1 : 2, whole = digits == 0 ? 1 : digits == 1 ? 10 : 100; // Windows shows three and leaves out the rest
+    return QLocale().toString(double(qint64(n * whole)) / whole, 'f', digits) + u' ' + QStringLiteral("KMGTP").at(unit) + u'B';
+}
+
+QString DesktopIcons::noteAt(const QPoint &at) const
+{
+    const DeskItem *i = DeskItems::instance()->find(iconAt(at));
+    if (!i)
+        return {};
+    const auto when = [](const QDateTime &t) {
+        const auto format = [](const char *key, const char *usual) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(usual)).toString(); };
+        return t.toString(format("clock/date", "M/d/yy")) + u' ' + t.toString(format("clock/time", "h:mm AP"));
+    };
+    switch (i->kind) {
+    case DeskItem::Computer: return tr("Shows the disk drives and hardware connected to this computer.");
+    case DeskItem::Bin: return tr("Contains the files and folders that you have deleted.");
+    case DeskItem::Home: return {};
+    case DeskItem::Starter: return i->note;
+    default: break;
+    }
+    if (!i->target.isEmpty()) {
+        const QFileInfo to(QFile::decodeName(i->target));
+        return tr("Location: %1 (%2)").arg(to.fileName(), QDir::cleanPath(to.path()));
+    }
+    if (i->kind == DeskItem::Folder)
+        return i->created.isValid() ? tr("Date created: %1").arg(when(i->created)) : tr("Date modified: %1").arg(when(i->changed));
+    if (const QSize full = m_thumbnails->fullSize(i->key); i->picture && full.isValid() && !full.isEmpty())
+        return tr("Item type: %1\nDimensions: %2 x %3\nSize: %4").arg(i->type).arg(full.width()).arg(full.height()).arg(inWords(i->size));
+    return tr("Type: %1\nSize: %2\nDate modified: %3").arg(i->type, inWords(i->size), when(i->changed));
+}
+
+void DesktopIcons::open(const QStringList &keys)
+{
+    for (const QString &key : keys) {
+        const DeskItem *i = DeskItems::instance()->find(key);
+        if (!i)
+            continue;
+        switch (i->kind) {
+        case DeskItem::Computer: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("computer:///")}); break;
+        case DeskItem::Bin: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")}); break;
+        case DeskItem::Home: Apps::start({QStringLiteral("pcmanfm-qt"), QDir::homePath()}); break;
+        case DeskItem::Starter: break; // comes with the question before running
+        default: {
+            QByteArray file = i->file;
+            if (char *real = i->target.isEmpty() ? nullptr : realpath(file.constData(), nullptr)) { // a shortcut leads to the place itself
+                file = real;
+                free(real);
+            }
+            Apps::start({QStringLiteral("xdg-open"), QString::fromLatin1(Thumbs::address(file))});
+        }
+        }
+    }
+}
+
+void DesktopIcons::contextMenu(DeskView *view, const QPoint &at)
+{
+    QMenu *m = Look::lightMenu(view);
+    if (m_chosen.isEmpty()) {
+        m->addAction(tr("Refresh"), DeskItems::instance(), &DeskItems::reload);
+        m->addSeparator();
+        m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), tr("Display settings"), [] { Shell::instance()->openSettings(QStringLiteral("display")); });
+        m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), tr("Personalize"), [] { Shell::instance()->openSettings(QStringLiteral("background")); });
+    } else {
+        m->addAction(tr("Open"), this, [this] { open(chosen()); });
+    }
+    const QRect icon = view->areaOf(m_current);
+    Look::popUpAt(m, view, !at.isNull() ? at : !icon.isNull() ? icon.center() : view->onScreen()->geometry().topLeft());
+}
