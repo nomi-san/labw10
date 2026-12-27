@@ -415,6 +415,7 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
     };
     view->addSeparator();
     turn(view, tr("&Auto arrange icons"), desk->isAutoArranged(), &DesktopIcons::setAutoArranged);
+    turn(view, tr("Al&ign icons to grid"), desk->isAligned(), &DesktopIcons::setAligned);
     view->addSeparator();
     turn(view, tr("Show &desktop icons"), desk->isShown(), &DesktopIcons::setShown);
     QMenu *sort = part(m, tr("S&ort by"));

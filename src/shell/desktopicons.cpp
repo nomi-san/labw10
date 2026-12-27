@@ -24,6 +24,7 @@
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QWindow>
+#include <QtMath>
 
 static void refresh(const QList<DeskView *> &views, const QString &key)
 {
@@ -103,6 +104,7 @@ void DesktopIcons::applySettings()
             v->rebuild();
     m_shown = s.value(QStringLiteral("desktop/icons"), true).toBool();
     m_auto = s.value(QStringLiteral("desktop/autoArrange"), false).toBool();
+    m_align = s.value(QStringLiteral("desktop/align"), true).toBool();
     DeskItems::instance()->reload(); // the settings also name the own icons of the desktop
     arrange();
 }
@@ -136,7 +138,7 @@ void DesktopIcons::arrange()
         keys << i.key;
     if (m_landing)
         land(keys);
-    const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, roomsOf(views), DeskItems::instance()->isComplete(), m_auto);
+    const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, roomsOf(views), DeskItems::instance()->isComplete(), m_auto ? DeskPlaces::Close : m_align ? DeskPlaces::Aligned : DeskPlaces::Free);
     QList<QList<DeskView::Placed>> placed(views.size());
     for (qsizetype i = 0; i < keys.size() && m_shown; ++i)
         if (spots[i].room >= 0)
@@ -194,6 +196,15 @@ void DesktopIcons::arrived(const QByteArrayList &names)
         DeskItems::instance()->reload();
 }
 
+static QList<QPointF> cellsOf(const DeskView *view, const QStringList &without = {})
+{
+    QList<QPointF> all;
+    for (const DeskView::Placed &p : view->placed())
+        if (!without.contains(p.key))
+            all << p.cell;
+    return all;
+}
+
 // Those that have no place yet stand one below the other from there on.
 void DesktopIcons::land(const QStringList &keys)
 {
@@ -202,20 +213,24 @@ void DesktopIcons::land(const QStringList &keys)
     for (qsizetype v = 0; v < views.size(); ++v) {
         if (!views[v]->onScreen()->geometry().contains(*m_landing))
             continue;
-        const int high = rooms[v].cells.height(), all = rooms[v].cells.width() * high;
-        QSet<QPoint> taken;
-        for (const DeskView::Placed &p : views[v]->placed())
-            taken << p.cell;
-        const QPoint first = views[v]->cellAt(*m_landing);
-        int n = first.x() * high + first.y();
+        QList<QPointF> taken = cellsOf(views[v]);
+        const QPointF first = views[v]->cellAt(*m_landing), last = rooms[v].last();
+        const double x = first.x() - qFloor(first.x()), y = first.y() - qFloor(first.y()); // beside the grid, if they are not aligned to it
+        const int high = qFloor(last.y() - y) + 1, all = (qFloor(last.x() - x) + 1) * high;
+        int n = qFloor(first.x()) * high + qFloor(first.y()), full = 0;
         for (const QString &k : keys) {
             const DeskItem *i = DeskItems::instance()->find(k);
-            if (!i || !i->isFile() || m_places.knows(k) || taken.size() >= all)
+            if (!i || !i->isFile() || m_places.knows(k))
                 continue;
-            while (taken.contains({n / high, n % high}))
+            const auto here = [&] { return QPointF(n / high + x, n % high + y); };
+            while (full < all && std::any_of(taken.cbegin(), taken.cend(), [&](const QPointF &t) { return DeskPlaces::overlap(t, here()); })) {
                 n = (n + 1) % all;
-            taken << QPoint(n / high, n % high);
-            m_places.put(k, {int(v), {n / high, n % high}}, rooms);
+                ++full;
+            }
+            if (full >= all)
+                break;
+            taken << here();
+            m_places.put(k, {int(v), here()}, rooms);
         }
     }
 }
@@ -225,7 +240,7 @@ void DesktopIcons::welcome(const QString &key, const QPoint &at)
     const QList<DeskView *> views = viewsInOrder();
     for (qsizetype v = 0; v < views.size(); ++v)
         if (views[v]->onScreen()->geometry().contains(at))
-            m_places.put(key, {int(v), views[v]->freeCell(at, key)}, roomsOf(views));
+            m_places.put(key, {int(v), DeskPlaces::nearest(views[v]->cellAt(at), views[v]->room(), cellsOf(views[v], {key}), m_align)}, roomsOf(views));
     m_awaited = key;
     DeskItems::instance()->find(key) ? arrange() : DeskItems::instance()->reload();
 }
@@ -294,6 +309,13 @@ void DesktopIcons::setAutoArranged(bool on)
 {
     m_auto = on;
     keep(QStringLiteral("desktop/autoArrange"), on);
+    arrange();
+}
+
+void DesktopIcons::setAligned(bool on)
+{
+    m_align = on;
+    keep(QStringLiteral("desktop/align"), on);
     arrange();
 }
 
@@ -531,12 +553,10 @@ QSet<QString> DesktopIcons::between(const QString &a, const QString &b) const
 
 QStringList DesktopIcons::inOrder() const
 {
-    QList<std::tuple<qsizetype, double, double, QString>> all;
-    for (const DeskItem &i : DeskItems::instance()->all())
-        if (DeskView *v = viewOf(i.key)) {
-            const QPointF m = middleOf(i.key);
-            all.append({m_views.indexOf(v), m.x(), m.y(), i.key});
-        }
+    QList<std::tuple<qsizetype, int, double, QString>> all;
+    for (const DeskView *v : m_views)
+        for (const DeskView::Placed &p : v->placed())
+            all.append({m_views.indexOf(v), qRound(p.cell.x()), p.cell.y(), p.key});
     std::sort(all.begin(), all.end());
     QStringList keys;
     for (const auto &a : std::as_const(all))

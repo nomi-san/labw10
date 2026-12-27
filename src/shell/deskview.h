@@ -16,7 +16,7 @@ public:
     explicit DeskView(QScreen *screen);
     ~DeskView();
 
-    struct Placed { QString key; QPoint cell; bool operator==(const Placed &) const = default; };
+    struct Placed { QString key; QPointF cell; bool operator==(const Placed &) const = default; };
     void setIcons(const QList<Placed> &icons);
     DeskPlaces::Room room() const;
 
@@ -26,8 +26,8 @@ public:
     QRect areaOf(const QString &key) const; // the icon with its name
     QRect nameArea(const QString &key) const; // its cell from left to right, and the line above its name
     bool isOnName(const QString &key, const QPoint &pointer) const;
-    QPoint cellAt(const QPoint &pointer) const;
-    QPoint freeCell(const QPoint &near, const QString &key) const; // for this icon
+    QPointF cellAt(const QPoint &pointer) const; // where an icon goes that is put there
+    QPointF cellOf(const QPointF &corner) const; // of an icon whose upper left corner is there, also between the cells
     const QList<Placed> &placed() const { return m_placed; }
     QSizeF cellSize() const;
     void refresh(const QString &key);       // it looks different now

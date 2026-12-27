@@ -38,6 +38,8 @@ public:
     void setShown(bool on);
     bool isAutoArranged() const { return m_auto; } // without gaps
     void setAutoArranged(bool on);
+    bool isAligned() const { return m_align; } // to the grid
+    void setAligned(bool on);
     enum Order { Name, Size, Type, Date };
     void sortBy(Order order); // The same one again turns it round.
     Thumbnails *thumbnails() const { return m_thumbnails; }
@@ -96,7 +98,7 @@ private:
     Thumbnails *m_thumbnails;
     QTimer m_save, m_saveSize, m_renameSoon;
     int m_size = 48;
-    bool m_shown = true, m_auto = false;
+    bool m_shown = true, m_auto = false, m_align = true;
     int m_order = -1;
     bool m_turned = false;
     QString m_font;

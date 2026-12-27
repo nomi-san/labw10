@@ -33,8 +33,10 @@ QRect DeskView::everywhere(const QRect &r) const { return part(r).translated(onS
 
 DeskPlaces::Room DeskView::room() const
 {
-    const QSize cell = DeskGrid(DesktopIcons::instance()->size(), devicePixelRatioF()).cell, all = pixels(Shell::instance()->deskArea(onScreen())).size();
-    return {onScreen()->name(), QSize(all.width() / cell.width(), all.height() / cell.height()).expandedTo({1, 1})};
+    const DeskGrid grid(DesktopIcons::instance()->size(), devicePixelRatioF());
+    const QSize all = pixels(Shell::instance()->deskArea(onScreen())).size(), cells = QSize(all.width() / grid.cell.width(), all.height() / grid.cell.height()).expandedTo({1, 1});
+    const QSizeF used(double(all.width()) / grid.cell.width(), double(all.height() - grid.top) / grid.cell.height());
+    return {onScreen()->name(), cells, (used - cells).expandedTo({0, 0})};
 }
 
 QPoint DeskView::corner() const { return toPixels(Shell::instance()->deskArea(onScreen()).topLeft()) + QPoint(0, m_grid.top); }
@@ -69,7 +71,7 @@ void DeskView::layOut()
         const DeskItem *item = DeskItems::instance()->find(p.key);
         if (!item)
             continue;
-        const QPoint at(p.cell.x() * m_grid.cell.width(), p.cell.y() * m_grid.cell.height());
+        const QPoint at(qRound(p.cell.x() * m_grid.cell.width()), qRound(p.cell.y() * m_grid.cell.height()));
         m_icons.append({p.key, corner + at, m_grid.parts(item->name, metrics, false), m_grid.parts(item->name, metrics, true)});
         paintAgain(part(painted(m_icons.constLast(), partsNow(m_icons.constLast()))));
     }
@@ -130,28 +132,21 @@ bool DeskView::isOnName(const QString &key, const QPoint &pointer) const
     return i && partsNow(*i).name.contains(toPixels(pointer) - i->corner);
 }
 
-QPoint DeskView::cellAt(const QPoint &pointer) const
+QPointF DeskView::cellOf(const QPointF &corner) const
 {
-    const QSize cells = room().cells;
-    const QPoint p = toPixels(pointer) - corner();
-    return {qBound(0, p.x() / m_grid.cell.width(), cells.width() - 1), qBound(0, p.y() / m_grid.cell.height(), cells.height() - 1)};
+    const QPointF p = (corner - onScreen()->geometry().topLeft()) * m_grid.scale - this->corner(), last = room().last();
+    return {qBound(0.0, p.x() / m_grid.cell.width(), last.x()), qBound(0.0, p.y() / m_grid.cell.height(), last.y())};
 }
 
-QPoint DeskView::freeCell(const QPoint &near, const QString &key) const
+// The middle of its picture comes to the pointer, or it goes to the cell that is there.
+QPointF DeskView::cellAt(const QPoint &pointer) const
 {
+    const QPointF middle = QPointF(m_grid.width, m_grid.icon + 2 * m_grid.above) / 2 / m_grid.scale;
+    if (!DesktopIcons::instance()->isAligned())
+        return cellOf(pointer - middle);
+    const QPoint p = toPixels(pointer) - corner();
     const QSize cells = room().cells;
-    const QPoint wanted = cellAt(near);
-    QPoint best = wanted;
-    int way = INT_MAX;
-    for (int x = 0; x < cells.width(); ++x)
-        for (int y = 0; y < cells.height(); ++y) {
-            const QPoint d = QPoint(x, y) - wanted;
-            if (const int far = QPoint::dotProduct(d, d); far < way && std::none_of(m_placed.cbegin(), m_placed.cend(), [&](const Placed &o) { return o.cell == QPoint(x, y) && o.key != key; })) {
-                way = far;
-                best = {x, y};
-            }
-        }
-    return best;
+    return QPointF(qBound(0, p.x() / m_grid.cell.width(), cells.width() - 1), qBound(0, p.y() / m_grid.cell.height(), cells.height() - 1));
 }
 
 QSizeF DeskView::cellSize() const { return QSizeF(m_grid.cell) / devicePixelRatioF(); }

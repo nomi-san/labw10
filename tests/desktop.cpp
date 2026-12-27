@@ -22,7 +22,7 @@ static QString said(const QList<DeskPlaces::Spot> &spots)
 {
     QStringList all;
     for (const DeskPlaces::Spot &s : spots)
-        all << (s.room < 0 ? QStringLiteral("-") : QStringLiteral("%1:%2,%3").arg(s.room).arg(s.cell.x()).arg(s.cell.y()));
+        all << (s.room < 0 ? QStringLiteral("-") : QStringLiteral("%1:%2,%3").arg(s.room).arg(s.cell.x(), 0, 'g', 4).arg(s.cell.y(), 0, 'g', 4));
     return all.join(u' ');
 }
 
@@ -57,6 +57,45 @@ static void places()
     check("after signing in again", said(again.arrange(names("a b c e x"), both)), QStringLiteral("0:0,0 1:1,1 0:0,2 0:0,1 0:2,2"));
 }
 
+// Between the cells of the grid
+static void anywhere()
+{
+    using Rooms = QList<DeskPlaces::Room>;
+    const Rooms one{{QStringLiteral("A"), {3, 3}, {0.4, 0.2}}}, small{{QStringLiteral("A"), {2, 2}}}, both{one[0], {QStringLiteral("B"), {2, 2}}};
+    const auto names = [](const char *s) { return QString::fromLatin1(s).split(u' ', Qt::SkipEmptyParts); };
+    const QTemporaryDir dir;
+    DeskPlaces p;
+    p.load(dir.filePath(QStringLiteral("x.json")));
+    p.settle();
+    const auto all = [&](const Rooms &r, const char *icons = "a b c d") { return said(p.arrange(names(icons), r, true, DeskPlaces::Free)); };
+    check("new ones stand in the grid", all(one), QStringLiteral("0:0,0 0:0,1 0:0,2 0:1,0"));
+    p.put(QStringLiteral("a"), {0, {1.25, 0.5}}, one);
+    p.put(QStringLiteral("b"), {0, {1.5, 0.75}}, one);
+    p.put(QStringLiteral("c"), {0, {2.4, 2.2}}, one);
+    check("on top of each other, and in the last corner", all(one), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 0:1,0"));
+    check("new ones keep clear of them", all(one, "a b c d e f g h"), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 0:1,0 0:0,0 0:0,1 0:0,2 0:1,2"));
+    check("larger icons", all(small), QStringLiteral("0:0,0 0:0,1 0:1,1 0:1,0"));
+    check("and small ones again", all(one), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 0:1,0"));
+    p.put(QStringLiteral("d"), {1, {0.5, 0.5}}, both);
+    check("another screen", all(both), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 1:0.5,0.5"));
+    check("it is gone", all(one), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 0:0,0"));
+    p.save();
+    DeskPlaces again;
+    again.load(dir.filePath(QStringLiteral("x.json")));
+    check("after signing in again", said(again.arrange(names("a b c d"), both, true, DeskPlaces::Free)), QStringLiteral("0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 1:0.5,0.5"));
+    check("before it settles the grid changes nothing", said(again.arrange(names("a b c d"), both)) + u' ' + said(again.arrange(names("a b c d"), both, true, DeskPlaces::Free)),
+        QStringLiteral("0:1,0 0:1,1 0:2,2 1:0,0 0:1.25,0.5 0:1.5,0.75 0:2.4,2.2 1:0.5,0.5"));
+    check("the grid is switched on", said(p.arrange(names("a b c d"), one)), QStringLiteral("0:1,0 0:1,1 0:2,2 0:0,0"));
+    check("which is for good, but not for a guest", all(both), QStringLiteral("0:1,0 0:1,1 0:2,2 1:0.5,0.5"));
+
+    const QList<QPointF> taken{{0, 0}, {0.5, 1.5}};
+    const auto near = [&](double x, double y, bool aligned) { return said({{0, DeskPlaces::nearest({x, y}, one[0], taken, aligned)}}); };
+    check("a free place", near(1.5, 0.25, false), QStringLiteral("0:1.5,0.25"));
+    check("in the grid", near(1.6, 0.25, true), QStringLiteral("0:2,0"));
+    check("not free", near(0.5, 0.25, false), QStringLiteral("0:1,0"));
+    check("everything is full", said({{0, DeskPlaces::nearest({0.2, 0.2}, {QStringLiteral("A"), {1, 1}}, taken, true)}}), QStringLiteral("0:0.2,0.2"));
+}
+
 // Without gaps, and in a chosen order
 static void inOrder()
 {
@@ -68,13 +107,13 @@ static void inOrder()
     p.arrange(names("a b c d"), both);
     p.put(QStringLiteral("b"), {1, {1, 1}}, both);
     p.put(QStringLiteral("d"), {0, {2, 2}}, both);
-    check("gaps are closed", said(p.arrange(names("a b c d"), both, true, true)), QStringLiteral("0:0,0 1:0,0 0:0,1 0:0,2"));
-    check("new ones at the end", said(p.arrange(names("a aa b c d"), both, true, true)), QStringLiteral("0:0,0 0:1,0 1:0,0 0:0,1 0:0,2"));
-    check("one less", said(p.arrange(names("aa b c d"), both, true, true)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
-    check("larger icons keep the order", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {3, 2}}, both[1]}, true, true)), QStringLiteral("0:1,0 1:0,0 0:0,0 0:0,1"));
-    check("a guest comes last", said(p.arrange(names("aa b c d"), one, true, true)), QStringLiteral("0:0,2 0:1,0 0:0,0 0:0,1"));
-    check("and goes home", said(p.arrange(names("aa b c d"), both, true, true)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
-    check("no room", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {1, 2}}, {QStringLiteral("B"), {1, 1}}}, true, true)), QStringLiteral("- 1:0,0 0:0,0 0:0,1"));
+    check("gaps are closed", said(p.arrange(names("a b c d"), both, true, DeskPlaces::Close)), QStringLiteral("0:0,0 1:0,0 0:0,1 0:0,2"));
+    check("new ones at the end", said(p.arrange(names("a aa b c d"), both, true, DeskPlaces::Close)), QStringLiteral("0:0,0 0:1,0 1:0,0 0:0,1 0:0,2"));
+    check("one less", said(p.arrange(names("aa b c d"), both, true, DeskPlaces::Close)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
+    check("larger icons keep the order", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {3, 2}}, both[1]}, true, DeskPlaces::Close)), QStringLiteral("0:1,0 1:0,0 0:0,0 0:0,1"));
+    check("a guest comes last", said(p.arrange(names("aa b c d"), one, true, DeskPlaces::Close)), QStringLiteral("0:0,2 0:1,0 0:0,0 0:0,1"));
+    check("and goes home", said(p.arrange(names("aa b c d"), both, true, DeskPlaces::Close)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
+    check("no room", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {1, 2}}, {QStringLiteral("B"), {1, 1}}}, true, DeskPlaces::Close)), QStringLiteral("- 1:0,0 0:0,0 0:0,1"));
     p.sort(names("d c b aa"), both);
     check("sorted", said(p.arrange(names("aa b c d"), both)), QStringLiteral("0:0,2 1:0,0 0:0,1 0:0,0"));
     p.put(QStringLiteral("aa"), {1, {0, 1}}, both);
@@ -96,6 +135,7 @@ int main(int argc, char **argv)
     check("mouse wheel up", up.first(6).join(u' '), QStringLiteral("53 59 66 73 81 90"));
     check("mouse wheel down", down.first(6).join(u' '), QStringLiteral("43 39 35 32 29 26"));
     places();
+    anywhere();
     inOrder();
 
     QFont font;

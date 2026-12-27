@@ -121,6 +121,7 @@ void Shell::start()
         {"desktop/icons", true},
         {"desktop/iconSize", 48}, // 16 to 256
         {"desktop/autoArrange", false},
+        {"desktop/align", true}, // to the grid
         {"desktop/computer", true}, // This PC
         {"desktop/bin", true},
         {"desktop/home", false},
