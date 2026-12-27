@@ -58,7 +58,8 @@ bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
 
 step_packages() {
 	say "Packages"
-	local pk
+	local pk apps=(pcmanfm-qt gvfs qterminal featherpad) # without gvfs, the file manager cannot open the trash
+	[ $APPS = yes ] || apps=()
 	if [ $SYSTEM = arch ]; then
 		pk=(
 			# to build the shell and the style
@@ -68,8 +69,8 @@ step_packages() {
 			qt5-wayland qt5-svg
 			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
 			networkmanager upower file
+			"${apps[@]}"
 		)
-		[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 		# Another desktop has brought sound already.
 		[ -n "$(pacman -Qq pipewire-pulse pulseaudio 2>/dev/null)" ] || pk+=(pipewire pipewire-pulse pipewire-alsa wireplumber rtkit)
 		local start=
@@ -90,8 +91,8 @@ step_packages() {
 		qtwayland5 libqt5svg5 # Qt 5 programs that are installed later would not bring these any more
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower file
+		"${apps[@]}"
 	)
-	[ $APPS = no ] || pk+=(pcmanfm-qt qterminal featherpad)
 	! bluetooth || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
 	sudo apt-get update
 	packages "${pk[@]}"
