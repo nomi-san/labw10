@@ -52,8 +52,8 @@ public:
     QStringList chosen() const; // as they stand, column by column
 
     void rename(const QString &key); // opens the field for its name
-    // A new file: it goes to the place next to the pointer, is chosen, and gets the field for its name.
-    void welcome(const QString &key, const QPoint &at);
+    // A new file: it goes to the place next to the pointer, is chosen, and gets the field for its name if nobody has asked for one yet.
+    void welcome(const QString &key, const QPoint &at, bool named = false);
 
     // From the views. All places are in the coordinates of all screens.
     void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
@@ -103,6 +103,7 @@ private:
     QRect m_frame;
     QPointer<RenameField> m_field;
     QString m_renamed, m_awaited; // awaited: a new file that has not been read yet
+    bool m_awaitedNamed = false;
     QString m_typed;
     QElapsedTimer m_typedAt;
 };

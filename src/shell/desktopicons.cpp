@@ -146,15 +146,24 @@ void DesktopIcons::arrange()
         m_save.start();
     if (m_field && !there.contains(m_renamed)) // somebody else has deleted it
         m_field->close();
-    if (there.contains(m_awaited))
-        rename(std::exchange(m_awaited, {}));
+    if (const QString key = m_awaited; there.contains(key)) {
+        m_awaited.clear();
+        if (m_awaitedNamed) {
+            choose({key});
+            setCurrent(key);
+            m_anchor = key;
+        } else {
+            rename(key);
+        }
+    }
 }
 
 bool DesktopIcons::isChosen(const QString &key) const { return m_active && !m_field && m_chosen.contains(key); }
 bool DesktopIcons::isRenamed(const QString &key) const { return m_field && m_renamed == key; }
 
-void DesktopIcons::welcome(const QString &key, const QPoint &at)
+void DesktopIcons::welcome(const QString &key, const QPoint &at, bool named)
 {
+    m_awaitedNamed = named;
     const QList<DeskView *> views = viewsInOrder();
     for (qsizetype v = 0; v < views.size(); ++v)
         if (views[v]->onScreen()->geometry().contains(at))

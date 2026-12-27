@@ -4,6 +4,7 @@
 //   labw10-files run <address>             starts a program, a script or a shortcut, and asks before the first time
 //   labw10-files lost <address>            for a shortcut that leads to nothing
 //   labw10-files open-with <address>...    asks for the program that opens these files, which are all of one kind
+//   labw10-files new-shortcut <address of a folder> [<x>,<y>]   makes a shortcut there. The desktop puts it at this place.
 // An address is like file:///home/anna/A%20photo.jpg, because file names need not be valid text.
 #include "common/apps.h"
 #include "common/appscope.h"
@@ -16,8 +17,11 @@
 #include "openwith.h"
 #include "renaming.h"
 #include "runquestion.h"
+#include "wizard.h"
 
 #include <QApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QFile>
 #include <QTimer>
@@ -96,6 +100,15 @@ int main(int argc, char **argv)
             QTimer::singleShot(500, &app, &QCoreApplication::quit); // It takes a moment until the new program has its group in systemd.
             return QApplication::exec();
         }
+    } else if (what == u"new-shortcut" && words.size() > 1) {
+        QGuiApplication::setDesktopFileName(QStringLiteral("labw10-files"));
+        Wizard w(fileAt(words[1]));
+        if (w.exec() == QDialog::Accepted && words.size() > 2) {
+            const auto shell = QStringLiteral("org.labw10.Shell");
+            QDBusMessage m = QDBusMessage::createMethodCall(shell, QStringLiteral("/Shell"), shell, QStringLiteral("Run"));
+            m << QStringLiteral("created ") + words[2] + u' ' + QString::fromLatin1(w.made().toPercentEncoding());
+            QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
+        }
     } else if (what == u"open-with" && words.size() > 1) {
         QGuiApplication::setDesktopFileName(QStringLiteral("labw10-open-with")); // It draws its own border.
         Frames::install(&app);
@@ -108,7 +121,7 @@ int main(int argc, char **argv)
         QTimer::singleShot(500, &app, &QCoreApplication::quit);
         return QApplication::exec();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>...\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>... | new-shortcut <address> [<x>,<y>]\n");
         return 2;
     }
     return 0;

@@ -52,6 +52,8 @@
     <windowRule identifier="labw10-security" ownBorder="yes">
       <action name="SetDecorations" decorations="border" forceSSD="yes"/><action name="AutoPlace" policy="center"/><action name="ToggleAlwaysOnTop"/>
     </windowRule>
+    <!-- windows for files and shortcuts -->
+    <windowRule identifier="labw10-files" dialog="yes"><action name="AutoPlace" policy="center"/></windowRule>
     <!-- Questions about files. As in Windows they are not in the taskbar and have no icon. -->
     <windowRule identifier="labw10-question" dialog="yes" skipTaskbar="yes"><action name="AutoPlace" policy="center"/></windowRule>
     <windowRule identifier="labw10-open-with" ownBorder="yes" skipTaskbar="yes">

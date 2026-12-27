@@ -11,6 +11,7 @@
 #include "common/screens.h"
 #include "common/spotlight.h"
 #include "common/toplevels.h"
+#include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
 #include "flyout.h"
@@ -385,6 +386,11 @@ bool Shell::Run(const QString &c)
         for (Toplevel *w : Toplevels::instance()->windows())
             if (w->appId == c.section(u' ', 1))
                 w->activate();
+    } else if (c.startsWith(u"created ")) { // a new file on the desktop, with its place and its name
+        const QStringList at = c.section(u' ', 1, 1).split(u',');
+        const QByteArray name = QByteArray::fromPercentEncoding(c.section(u' ', 2).toLatin1());
+        if (at.size() == 2 && !name.isEmpty())
+            DesktopIcons::instance()->welcome(DeskItems::keyOf(name), {at[0].toInt(), at[1].toInt()}, true);
     } else if (c == u"screenshot") {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
         QDir().mkpath(dir);
