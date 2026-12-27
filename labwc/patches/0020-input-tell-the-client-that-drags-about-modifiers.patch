@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 03:48:51 -0800
+Subject: [PATCH] input: tell the client that drags about modifiers
+
+wlroots swallows the modifiers of the focused client while something is
+dragged. Other clients get them from the broadcast, but the one where the
+drag began did not notice that Ctrl, Shift or Alt is pressed, so it could
+not copy or link within its own windows.
+
+The broadcast left out virtual keyboards because of their layout. The keys
+come from one while an input method is in use, so it takes them now too,
+with the layout of the real keyboard.
+---
+ src/input/keyboard.c | 22 +++++++++++++---------
+ 1 file changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index 78dfbb4..6b9f15d 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -101,8 +101,9 @@ broadcast_modifiers_to_unfocused_clients(struct wlr_seat *wlr_seat,
+ 		const struct wlr_keyboard_modifiers *modifiers)
+ {
+ 	/* Prevent overwriting the group modifier by a virtual keyboard */
++	struct wlr_keyboard_modifiers own = *modifiers;
+ 	if (keyboard->is_virtual) {
+-		return;
++		own.group = keyboard->base.seat->keyboard_group->keyboard.modifiers.group;
+ 	}
+ 
+ 	struct wlr_seat_client *client;
+@@ -120,14 +121,8 @@ broadcast_modifiers_to_unfocused_clients(struct wlr_seat *wlr_seat,
+ 			if (!seat_client_from_keyboard_resource(resource)) {
+ 				continue;
+ 			}
+-			if (!modifiers) {
+-				wl_keyboard_send_modifiers(resource, serial, 0,
+-					0, 0, 0);
+-			} else {
+-				wl_keyboard_send_modifiers(resource, serial,
+-					modifiers->depressed, modifiers->latched,
+-					modifiers->locked, modifiers->group);
+-			}
++			wl_keyboard_send_modifiers(resource, serial,
++				own.depressed, own.latched, own.locked, own.group);
+ 		}
+ 	}
+ }
+@@ -169,6 +164,15 @@ handle_modifiers(struct wl_listener *listener, void *data)
+ 		/* Send modifiers to focused client */
+ 		wlr_seat_keyboard_notify_modifiers(seat->wlr_seat,
+ 			&wlr_keyboard->modifiers);
++		if (seat->drag.active) {
++			/*
++			 * wlroots holds them back during drag and drop. A
++			 * client that drags something within its own windows
++			 * needs them to choose between copy, move and link.
++			 */
++			wlr_seat_keyboard_send_modifiers(seat->wlr_seat,
++				&wlr_keyboard->modifiers);
++		}
+ 
+ 		/*
+ 		 * Also broadcast them to non-keyboard-focused clients.
+-- 
+2.47.3
+
