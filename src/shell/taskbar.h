@@ -41,7 +41,6 @@ public:
     Taskbar(QScreen *screen, bool main);
     bool isMain() const { return m_main; }
     bool hasSearchBox() const { return !m_search->isHidden(); }
-    int searchBoxStart() const; // its place along the edge
 
 protected:
     void paintEvent(QPaintEvent *) override;

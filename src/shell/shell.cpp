@@ -305,13 +305,12 @@ bool Shell::anyOpen(const QScreen *screen) const
     return false;
 }
 
-// The search stands above the search box. If the taskbar has none, it brings one along and begins at the start button.
+// The search begins after the start button, where the taskbar has the search box or its icon. Without a box there it brings one along.
 void Shell::prepareSearch(QScreen *screen)
 {
     const Taskbar *bar = m_desks.value(screen).bar;
-    const bool box = bar && bar->hasSearchBox();
-    m_popups[Search]->setAnchor(box ? bar->searchBoxStart() : 0);
-    static_cast<SearchPanel *>(m_popups[Search]->content())->reset(!box);
+    m_popups[Search]->setAnchor(Look::dock.start);
+    static_cast<SearchPanel *>(m_popups[Search]->content())->reset(!bar || !bar->hasSearchBox());
 }
 
 void Shell::toggle(Popup p, QScreen *screen, int along)

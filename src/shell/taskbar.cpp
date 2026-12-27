@@ -399,8 +399,6 @@ void Taskbar::place()
     m_tasks->resize(dock.size(qMax(0, to - from)));
 }
 
-int Taskbar::searchBoxStart() const { return Look::dock.along(m_search->pos()); }
-
 // While the taskbar is hidden, a line of two pixels stays.
 void Taskbar::slide(bool in)
 {
