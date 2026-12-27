@@ -64,7 +64,7 @@ private:
     QWidget *m_strip; // holds everything. It moves out of the window while the taskbar hides itself.
     class QPropertyAnimation *m_slide = nullptr;
     QTimer m_watch;
-    bool m_in = true, m_entered = false;
+    bool m_in = true, m_entered = false, m_dragged = false;
     BarButton *m_start, *m_clock, *m_action, *m_peek, *m_searchIcon;
     QWidget *m_search, *m_tray = nullptr;
     class TaskList *m_tasks;

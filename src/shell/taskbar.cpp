@@ -230,14 +230,29 @@ protected:
 class PeekButton : public BarButton
 {
 public:
-    explicit PeekButton(QWidget *parent) : BarButton(Look::peekLength, parent) { setToolTip(QStringLiteral("Show desktop")); }
+    explicit PeekButton(QWidget *parent) : BarButton(Look::peekLength, parent)
+    {
+        setToolTip(QStringLiteral("Show desktop"));
+        setAcceptDrops(true);
+        m_rest.setSingleShot(true);
+        m_rest.setInterval(Preview::rest);
+        connect(&m_rest, &QTimer::timeout, this, [] {
+            if (auto *windows = Toplevels::instance(); !windows->isDesktopShown())
+                windows->toggleShowDesktop();
+        });
+    }
 
 protected:
+    void dragEnterEvent(QDragEnterEvent *) override { m_rest.start(); } // Files are dropped on the desktop then.
+    void dragLeaveEvent(QDragLeaveEvent *) override { m_rest.stop(); }
     void paintContent(QPainter &p) override
     {
         const QColor line(0x70, 0x70, 0x70);
         Look::dock.upright() ? p.fillRect(0, 0, width(), 1, line) : p.fillRect(0, 0, 1, height(), line);
     }
+
+private:
+    QTimer m_rest;
 };
 
 class Strip : public QWidget
@@ -324,6 +339,7 @@ Taskbar::Taskbar(QScreen *screen, bool main)
         m_watch.setInterval(400);
         connect(&m_watch, &QTimer::timeout, this, [this] { if (!inUse()) slide(false); });
         m_watch.start();
+        windowHandle()->installEventFilter(this);
     }
     show();
     // Wayland does not tell a panel where it is, but menus are placed relative to it.
@@ -402,7 +418,7 @@ void Taskbar::slide(bool in)
 // The taskbar stays as long as the pointer or the keyboard is there, or something that belongs to it is open.
 bool Taskbar::inUse() const
 {
-    return underMouse() || isActiveWindow() || QApplication::activePopupWidget() || Preview::instance()->isVisible() || Shell::instance()->anyOpen(m_screen);
+    return underMouse() || m_dragged || isActiveWindow() || QApplication::activePopupWidget() || Preview::instance()->isVisible() || Shell::instance()->anyOpen(m_screen);
 }
 
 // A click on the taskbar takes the keyboard away from the active window. The taskbar asks for that only now, because
@@ -428,10 +444,16 @@ void Taskbar::askForKeyboard()
     update(0, 0, 1, 1); // sends the change
 }
 
-bool Taskbar::eventFilter(QObject *, QEvent *e)
+bool Taskbar::eventFilter(QObject *o, QEvent *e)
 {
-    if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) // the search box
+    if (o == windowHandle()) { // Files are dragged to a taskbar that hides itself.
+        if (e->type() == QEvent::DragEnter)
+            slide(m_dragged = true);
+        else if (e->type() == QEvent::DragLeave)
+            m_dragged = false;
+    } else if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) { // the search box
         askForKeyboard();
+    }
     return false;
 }
 

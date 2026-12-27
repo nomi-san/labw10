@@ -14,7 +14,18 @@
 #include <QStandardPaths>
 #include <functional>
 
-TaskButton::TaskButton(const QString &k, QWidget *parent) : QWidget(parent), key(k) {}
+TaskButton::TaskButton(const QString &k, QWidget *parent) : QWidget(parent), key(k)
+{
+    setAcceptDrops(true);
+    m_rest.setSingleShot(true);
+    m_rest.setInterval(Preview::rest);
+    connect(&m_rest, &QTimer::timeout, this, [this] {
+        if (windows.size() == 1)
+            windows.first()->activate();
+        else
+            Preview::instance()->showFor(windows, screen(), middle(), true);
+    });
+}
 
 const App *TaskButton::app() const { return Apps::instance()->byAppId(key); }
 QString TaskButton::name() const { return app() ? app()->name : windows.isEmpty() ? key : windows.first()->title; }
@@ -97,6 +108,15 @@ void TaskButton::mouseReleaseEvent(QMouseEvent *e)
         Apps::launch(app());
     else if (e->button() == Qt::LeftButton)
         click();
+}
+
+// A button takes no files. But if they rest here, the window comes to the front, and they can be dropped there.
+void TaskButton::dragEnterEvent(QDragEnterEvent *) { m_rest.start(); }
+
+void TaskButton::dragLeaveEvent(QDragLeaveEvent *)
+{
+    m_rest.stop();
+    Preview::instance()->hideSoon();
 }
 
 void TaskButton::click()

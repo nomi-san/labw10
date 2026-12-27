@@ -18,6 +18,7 @@ public:
     void showFor(const QList<Toplevel *> &windows, QScreen *screen, int along, bool now = false);
     void hideSoon();
     void hideNow();
+    static constexpr int rest = 500; // ms until a window comes to the front, when something is dragged there
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -25,6 +26,9 @@ protected:
     void leaveEvent(QEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragMoveEvent(QDragMoveEvent *) override;
+    void dragLeaveEvent(QDragLeaveEvent *) override;
 
 private:
     Preview();
@@ -39,5 +43,5 @@ private:
     QPointer<QScreen> m_screen;
     int m_anchor = 0, m_hover = -1;
     bool m_hoverClose = false;
-    QTimer m_open, m_close, m_live;
+    QTimer m_open, m_close, m_live, m_rest;
 };

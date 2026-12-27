@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QTimer>
 #include <QWidget>
 
 class Toplevel;
@@ -26,12 +27,15 @@ protected:
     void leaveEvent(QEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragLeaveEvent(QDragLeaveEvent *) override;
 
 private:
     void click();
     void jumpList();
     int middle() const; // its place on the taskbar
     bool m_hover = false, m_down = false, m_wasActive = false;
+    QTimer m_rest;
 };
 
 class TaskList : public QWidget

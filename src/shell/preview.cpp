@@ -5,6 +5,7 @@
 #include "common/toplevels.h"
 #include "look.h"
 
+#include <QDropEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScreen>
@@ -26,14 +27,22 @@ Preview::Preview()
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
     Look::panel(this, QStringLiteral("labw10-preview"), W::LayerOverlay, W::Anchors(W::AnchorBottom | W::AnchorLeft), 0);
-    for (QTimer *t : {&m_open, &m_close})
+    setAcceptDrops(true);
+    for (QTimer *t : {&m_open, &m_close, &m_rest})
         t->setSingleShot(true);
     m_open.setInterval(400);
     m_close.setInterval(300);
+    m_rest.setInterval(rest);
     m_live.setInterval(1000);
     connect(&m_open, &QTimer::timeout, this, &Preview::popUp);
     connect(&m_close, &QTimer::timeout, this, &Preview::hideNow);
     connect(&m_live, &QTimer::timeout, this, &Preview::refresh);
+    connect(&m_rest, &QTimer::timeout, this, [this] {
+        if (m_hover < 0 || m_hover >= m_items.size() || !m_items[m_hover].window)
+            return;
+        m_items[m_hover].window->activate();
+        hideNow();
+    });
     connect(Toplevels::instance(), &Toplevels::removed, this, [this](Toplevel *t) {
         for (qsizetype i = 0; i < m_items.size(); ++i) {
             if (m_items[i].window == t) {
@@ -212,4 +221,29 @@ void Preview::mousePressEvent(QMouseEvent *e)
         m_items[i].window->activate();
         hideNow();
     }
+}
+
+// The pictures take no files either, see TaskButton.
+void Preview::dragEnterEvent(QDragEnterEvent *e)
+{
+    m_close.stop();
+    dragMoveEvent(e);
+}
+
+void Preview::dragMoveEvent(QDragMoveEvent *e)
+{
+    if (const int i = at(e->position().toPoint()); i != m_hover) {
+        m_hover = i;
+        m_hoverClose = false;
+        m_rest.start();
+        update();
+    }
+}
+
+void Preview::dragLeaveEvent(QDragLeaveEvent *)
+{
+    m_rest.stop();
+    m_hover = -1;
+    update();
+    hideSoon();
 }
