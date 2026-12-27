@@ -97,10 +97,18 @@ void DeskActions::menuOfDesktop(QMenu *m)
         a->setChecked(desk->size() == size);
         sizes->addAction(a);
     }
+    const auto turn = [desk](QMenu *in, const QString &text, bool on, void (DesktopIcons::*set)(bool)) {
+        QAction *a = in->addAction(text, desk, [desk, on, set] { (desk->*set)(!on); });
+        a->setCheckable(true);
+        a->setChecked(on);
+    };
     view->addSeparator();
-    QAction *shown = view->addAction(tr("Show &desktop icons"), desk, [desk] { desk->setShown(!desk->isShown()); });
-    shown->setCheckable(true);
-    shown->setChecked(desk->isShown());
+    turn(view, tr("&Auto arrange icons"), desk->isAutoArranged(), &DesktopIcons::setAutoArranged);
+    view->addSeparator();
+    turn(view, tr("Show &desktop icons"), desk->isShown(), &DesktopIcons::setShown);
+    QMenu *sort = part(m, tr("S&ort by"));
+    for (const auto &[order, text] : {std::pair(DesktopIcons::Name, tr("Name")), std::pair(DesktopIcons::Size, tr("Size")), std::pair(DesktopIcons::Type, tr("Item type")), std::pair(DesktopIcons::Date, tr("Date modified"))})
+        sort->addAction(text, desk, [desk, order] { desk->sortBy(order); });
     m->addAction(tr("R&efresh"), DeskItems::instance(), &DeskItems::reload);
     m->addSeparator();
     if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier) {

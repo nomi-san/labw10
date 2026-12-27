@@ -33,6 +33,10 @@ public:
     void changeSize(bool larger) { setSize(DeskGrid::next(m_size, larger)); }
     bool isShown() const { return m_shown; }
     void setShown(bool on);
+    bool isAutoArranged() const { return m_auto; } // without gaps
+    void setAutoArranged(bool on);
+    enum Order { Name, Size, Type, Date };
+    void sortBy(Order order); // The same one again turns it round.
     Thumbnails *thumbnails() const { return m_thumbnails; }
 
     // How an icon looks now
@@ -56,6 +60,8 @@ public:
 
 private:
     DesktopIcons();
+    QList<DeskView *> viewsInOrder() const; // the one of the main screen first
+    static QList<DeskPlaces::Room> roomsOf(const QList<DeskView *> &views);
     QString iconAt(const QPoint &p) const;
     DeskView *viewOf(const QString &key) const;
     QPointF middleOf(const QString &key) const;
@@ -76,7 +82,9 @@ private:
     Thumbnails *m_thumbnails;
     QTimer m_save, m_saveSize;
     int m_size = 48;
-    bool m_shown = true;
+    bool m_shown = true, m_auto = false;
+    int m_order = -1;
+    bool m_turned = false;
     QString m_font;
 
     QSet<QString> m_chosen, m_before; // before: when the frame was begun

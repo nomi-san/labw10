@@ -42,7 +42,15 @@ bool DeskPlaces::save()
     return true;
 }
 
-QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QList<Room> &rooms, bool complete)
+static int roomNamed(const QString &screen, const QList<DeskPlaces::Room> &rooms)
+{
+    for (int r = 1; r < rooms.size(); ++r)
+        if (rooms[r].screen == screen)
+            return r;
+    return 0;
+}
+
+QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QList<Room> &rooms, bool complete, bool close)
 {
     QList<Spot> spots(icons.size());
     if (rooms.isEmpty())
@@ -57,13 +65,15 @@ QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QLis
         it = m_places.erase(it);
         m_fresh = true;
     }
+    for (const QString &i : icons)
+        if (const auto before = m_gone.constFind(i); before != m_gone.cend() && !m_places.contains(i)) {
+            m_places.insert(i, *before);
+            m_gone.erase(before);
+            m_fresh = true;
+        }
+    if (close)
+        return flow(icons, rooms);
 
-    const auto roomOf = [&](const Place &p) {
-        for (int r = 1; r < rooms.size(); ++r)
-            if (rooms[r].screen == p.screen)
-                return r;
-        return 0;
-    };
     QSet<std::pair<int, QPoint>> taken;
     QList<qsizetype> homeless, fresh;
     const auto fits = [&](const Spot &s) { return QRect(QPoint(), rooms[s.room].cells).contains(s.cell) && !taken.contains({s.room, s.cell}); };
@@ -72,18 +82,12 @@ QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QLis
         taken.insert({s.room, s.cell});
     };
     for (qsizetype i = 0; i < icons.size(); ++i) {
-        auto known = m_places.constFind(icons[i]);
+        const auto known = m_places.constFind(icons[i]);
         if (known == m_places.cend()) {
-            const auto before = m_gone.constFind(icons[i]);
-            if (before == m_gone.cend()) {
-                fresh << i;
-                continue;
-            }
-            known = m_places.insert(icons[i], *before);
-            m_gone.erase(before);
-            m_fresh = true;
+            fresh << i;
+            continue;
         }
-        const Spot s{roomOf(*known), known->cell};
+        const Spot s{roomNamed(known->screen, rooms), known->cell};
         // On another screen than its own it is a guest, and those who live there come first.
         const bool home = known->screen.isEmpty() || rooms[s.room].screen == known->screen;
         if (home && fits(s))
@@ -94,7 +98,7 @@ QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QLis
     // Those without their place go as near to it as possible, first on the same screen.
     for (qsizetype i : std::as_const(homeless)) {
         const Place &p = m_places[icons[i]];
-        const int own = roomOf(p);
+        const int own = roomNamed(p.screen, rooms);
         Spot best;
         int way = INT_MAX;
         for (int n = 0; n < rooms.size() && best.room < 0; ++n) {
@@ -126,6 +130,47 @@ QList<DeskPlaces::Spot> DeskPlaces::arrange(const QStringList &icons, const QLis
             put(icons[i], s, rooms);
     }
     return spots;
+}
+
+// In the order in which they stand. Behind those who live on a screen come the guests, and then the new ones.
+QList<DeskPlaces::Spot> DeskPlaces::flow(const QStringList &icons, const QList<Room> &rooms)
+{
+    enum { Lives, Guest, New };
+    QList<std::tuple<int, int, int, int, qsizetype>> order; // room, kind, column, row, and which one
+    for (qsizetype i = 0; i < icons.size(); ++i) {
+        const auto known = m_places.constFind(icons[i]);
+        const int r = known == m_places.cend() ? 0 : roomNamed(known->screen, rooms);
+        const int kind = known == m_places.cend() ? New : known->screen.isEmpty() || rooms[r].screen == known->screen ? Lives : Guest;
+        order.append({r, kind, kind == New ? 0 : known->cell.x(), kind == New ? 0 : known->cell.y(), i});
+    }
+    std::sort(order.begin(), order.end());
+    QList<Spot> spots(icons.size());
+    QList<int> used(rooms.size());
+    for (int full = 0; full < 2; ++full) // Those without room on their screen go to another one that still has some.
+        for (const auto &[r, kind, x, y, i] : std::as_const(order)) {
+            int to = r;
+            const auto free = [&](int n) { return used[n] < rooms[n].cells.width() * rooms[n].cells.height(); };
+            for (int n = 0; full && n < rooms.size() && !free(to); ++n)
+                to = n;
+            if (spots[i].room >= 0 || !free(to))
+                continue;
+            spots[i] = {to, {used[to] / rooms[to].cells.height(), used[to] % rooms[to].cells.height()}};
+            ++used[to];
+            if (m_settled && kind != Guest && to == r)
+                put(icons[i], spots[i], rooms);
+        }
+    return spots;
+}
+
+void DeskPlaces::sort(const QStringList &icons, const QList<Room> &rooms)
+{
+    const QList<Spot> now = arrange(icons, rooms, false);
+    QList<int> used(rooms.size());
+    for (qsizetype i = 0; i < icons.size(); ++i)
+        if (const int r = now[i].room; r >= 0) {
+            put(icons[i], {r, {used[r] / rooms[r].cells.height(), used[r] % rooms[r].cells.height()}}, rooms);
+            ++used[r];
+        }
 }
 
 void DeskPlaces::put(const QString &icon, const Spot &spot, const QList<Room> &rooms)

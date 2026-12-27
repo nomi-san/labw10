@@ -9,6 +9,7 @@
 #include "shell.h"
 #include "thumbnails.h"
 
+#include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -82,8 +83,25 @@ void DesktopIcons::applySettings()
         for (DeskView *v : std::as_const(m_views))
             v->rebuild();
     m_shown = s.value(QStringLiteral("desktop/icons"), true).toBool();
+    m_auto = s.value(QStringLiteral("desktop/autoArrange"), false).toBool();
     DeskItems::instance()->reload(); // the settings also name the own icons of the desktop
     arrange();
+}
+
+QList<DeskView *> DesktopIcons::viewsInOrder() const
+{
+    QList<DeskView *> views;
+    for (DeskView *v : m_views)
+        v->onScreen() == Shell::instance()->mainScreen() ? views.prepend(v) : views.append(v);
+    return views;
+}
+
+QList<DeskPlaces::Room> DesktopIcons::roomsOf(const QList<DeskView *> &views)
+{
+    QList<DeskPlaces::Room> rooms;
+    for (const DeskView *v : views)
+        rooms << v->room();
+    return rooms;
 }
 
 void DesktopIcons::arrange()
@@ -91,18 +109,13 @@ void DesktopIcons::arrange()
     const QList<DeskItem> &items = DeskItems::instance()->all();
     if (!DeskItems::instance()->isRead()) // nothing is known yet
         return;
-    QList<DeskView *> views;
-    for (DeskView *v : std::as_const(m_views))
-        v->onScreen() == Shell::instance()->mainScreen() ? views.prepend(v) : views.append(v);
+    const QList<DeskView *> views = viewsInOrder();
     if (views.isEmpty())
         return;
-    QList<DeskPlaces::Room> rooms;
-    for (const DeskView *v : std::as_const(views))
-        rooms << v->room();
     QStringList keys;
     for (const DeskItem &i : items)
         keys << i.key;
-    const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, rooms, DeskItems::instance()->isComplete());
+    const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, roomsOf(views), DeskItems::instance()->isComplete(), m_auto);
     QList<QList<DeskView::Placed>> placed(views.size());
     for (qsizetype i = 0; i < keys.size() && m_shown; ++i)
         if (spots[i].room >= 0)
@@ -128,11 +141,63 @@ void DesktopIcons::setSize(int size)
     m_saveSize.start();
 }
 
+static void keep(const QString &key, bool on)
+{
+    Labw10::settings().setValue(key, on);
+    Labw10::settings().sync();
+}
+
 void DesktopIcons::setShown(bool on)
 {
     m_shown = on;
-    Labw10::settings().setValue(QStringLiteral("desktop/icons"), on);
-    Labw10::settings().sync();
+    keep(QStringLiteral("desktop/icons"), on);
+    arrange();
+}
+
+void DesktopIcons::setAutoArranged(bool on)
+{
+    m_auto = on;
+    keep(QStringLiteral("desktop/autoArrange"), on);
+    arrange();
+}
+
+// The rules of Windows, found out with sample files. Size and date begin with the largest and the newest one. Turned round, folders
+// change to the other end too, except for the type. The own icons of the desktop always come first.
+void DesktopIcons::sortBy(Order order)
+{
+    m_turned = m_order == order && !m_turned;
+    m_order = order;
+    const bool down = m_turned != (order == Size || order == Date), foldersFirst = order == Type || !down, nameDown = down && order != Size;
+    QCollator names;
+    names.setCaseSensitivity(Qt::CaseInsensitive);
+    names.setNumericMode(true);
+    const auto compare = [&](const DeskItem &a, const DeskItem &b) { // below 0: a comes first
+        if (a.isFile() != b.isFile())
+            return a.isFile() ? 1 : -1;
+        const bool fa = a.kind == DeskItem::Folder, fb = b.kind == DeskItem::Folder;
+        if (!a.isFile())
+            return 0;
+        if (fa != fb)
+            return fa == foldersFirst ? -1 : 1;
+        int way = 0;
+        if (order == Size && !fa)
+            way = a.size < b.size ? -1 : a.size > b.size;
+        else if (order == Type)
+            way = names.compare(a.type, b.type);
+        else if (order == Date)
+            way = a.changed < b.changed ? -1 : a.changed > b.changed;
+        if (way)
+            return down ? -way : way;
+        way = names.compare(a.name, b.name);
+        return nameDown ? -way : way;
+    };
+    QList<DeskItem> all = DeskItems::instance()->all();
+    std::stable_sort(all.begin(), all.end(), [&compare](const DeskItem &a, const DeskItem &b) { return compare(a, b) < 0; });
+    QStringList keys;
+    for (const DeskItem &i : std::as_const(all))
+        keys << i.key;
+    if (const QList<DeskView *> views = viewsInOrder(); !views.isEmpty())
+        m_places.sort(keys, roomsOf(views));
     arrange();
 }
 

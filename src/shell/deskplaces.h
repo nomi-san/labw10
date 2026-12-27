@@ -23,13 +23,15 @@ public:
 
     // The spots of these icons, in the same order. The first room is the main screen. An icon whose screen is gone, or whose place
     // is too far out now, stands somewhere else for that time and still keeps its place.
-    // "complete": those that are not among them are gone for good.
-    QList<Spot> arrange(const QStringList &icons, const QList<Room> &rooms, bool complete = true);
+    // "complete": those that are not among them are gone for good. "close": without gaps, and new ones come last.
+    QList<Spot> arrange(const QStringList &icons, const QList<Room> &rooms, bool complete = true, bool close = false);
     void put(const QString &icon, const Spot &spot, const QList<Room> &rooms);
+    void sort(const QStringList &icons, const QList<Room> &rooms); // puts them in this order, each on the screen where it stands
     void rename(const QString &from, const QString &to);
     void settle() { m_settled = true; } // Until then new icons get no lasting place. Screens still change while the desktop starts.
 
 private:
+    QList<Spot> flow(const QStringList &icons, const QList<Room> &rooms);
     struct Place {
         QString screen; // empty: the main one, whichever that is
         QPoint cell;

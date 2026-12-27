@@ -57,6 +57,31 @@ static void places()
     check("after signing in again", said(again.arrange(names("a b c e x"), both)), QStringLiteral("0:0,0 1:1,1 0:0,2 0:0,1 0:2,2"));
 }
 
+// Without gaps, and in a chosen order
+static void inOrder()
+{
+    using Rooms = QList<DeskPlaces::Room>;
+    const Rooms both{{QStringLiteral("A"), {3, 3}}, {QStringLiteral("B"), {2, 2}}}, one{{QStringLiteral("A"), {3, 3}}};
+    const auto names = [](const char *s) { return QString::fromLatin1(s).split(u' ', Qt::SkipEmptyParts); };
+    DeskPlaces p;
+    p.settle();
+    p.arrange(names("a b c d"), both);
+    p.put(QStringLiteral("b"), {1, {1, 1}}, both);
+    p.put(QStringLiteral("d"), {0, {2, 2}}, both);
+    check("gaps are closed", said(p.arrange(names("a b c d"), both, true, true)), QStringLiteral("0:0,0 1:0,0 0:0,1 0:0,2"));
+    check("new ones at the end", said(p.arrange(names("a aa b c d"), both, true, true)), QStringLiteral("0:0,0 0:1,0 1:0,0 0:0,1 0:0,2"));
+    check("one less", said(p.arrange(names("aa b c d"), both, true, true)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
+    check("larger icons keep the order", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {3, 2}}, both[1]}, true, true)), QStringLiteral("0:1,0 1:0,0 0:0,0 0:0,1"));
+    check("a guest comes last", said(p.arrange(names("aa b c d"), one, true, true)), QStringLiteral("0:0,2 0:1,0 0:0,0 0:0,1"));
+    check("and goes home", said(p.arrange(names("aa b c d"), both, true, true)), QStringLiteral("0:0,2 1:0,0 0:0,0 0:0,1"));
+    check("no room", said(p.arrange(names("aa b c d"), Rooms{{QStringLiteral("A"), {1, 2}}, {QStringLiteral("B"), {1, 1}}}, true, true)), QStringLiteral("- 1:0,0 0:0,0 0:0,1"));
+    p.sort(names("d c b aa"), both);
+    check("sorted", said(p.arrange(names("aa b c d"), both)), QStringLiteral("0:0,2 1:0,0 0:0,1 0:0,0"));
+    p.put(QStringLiteral("aa"), {1, {0, 1}}, both);
+    p.sort(names("aa b c d"), both);
+    check("each on its screen", said(p.arrange(names("aa b c d"), both)), QStringLiteral("1:0,0 1:0,1 0:0,0 0:0,1"));
+}
+
 int main(int argc, char **argv)
 {
     const QGuiApplication app(argc, argv);
@@ -71,6 +96,7 @@ int main(int argc, char **argv)
     check("mouse wheel up", up.first(6).join(u' '), QStringLiteral("53 59 66 73 81 90"));
     check("mouse wheel down", down.first(6).join(u' '), QStringLiteral("43 39 35 32 29 26"));
     places();
+    inOrder();
 
     QFont font;
     font.setPixelSize(12);

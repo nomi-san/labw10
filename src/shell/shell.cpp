@@ -118,6 +118,7 @@ void Shell::start()
         {"background/source", Spotlight::source(Spotlight::Desktop)}, // of a new picture every day: bing, wikimedia
         {"desktop/icons", true},
         {"desktop/iconSize", 48}, // 16 to 256
+        {"desktop/autoArrange", false},
         {"desktop/computer", true}, // This PC
         {"desktop/bin", true},
         {"desktop/home", false},
