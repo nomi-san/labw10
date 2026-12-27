@@ -52,11 +52,16 @@ static const QDBusArgument &operator>>(const QDBusArgument &a, Further &f)
 
 namespace AppScope {
 
-static void make(const QString &id, qint64 pid)
+QString nameFor(const QString &id, qint64 pid)
 {
     QString name; // only letters, digits, dots and the like are allowed
     for (const char c : id.toUtf8())
         name += QChar::isLetterOrNumber(uchar(c)) && uchar(c) < 128 || c == '.' || c == '_' ? QString(QLatin1Char(c)) : QStringLiteral("\\x%1").arg(uchar(c), 2, 16, QLatin1Char('0'));
+    return QStringLiteral("app-labw10-%1-%2.scope").arg(name).arg(pid);
+}
+
+static void make(const QString &id, qint64 pid)
+{
     auto m = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
                                             QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
     const QList<Property> properties{
@@ -64,7 +69,7 @@ static void make(const QString &id, qint64 pid)
         {QStringLiteral("Slice"), QDBusVariant(QStringLiteral("app.slice"))},
         {QStringLiteral("CollectMode"), QDBusVariant(QStringLiteral("inactive-or-failed"))},
     };
-    m << QStringLiteral("app-labw10-%1-%2.scope").arg(name).arg(pid) << QStringLiteral("fail") << QVariant::fromValue(properties) << QVariant::fromValue(QList<Further>());
+    m << nameFor(id, pid) << QStringLiteral("fail") << QVariant::fromValue(properties) << QVariant::fromValue(QList<Further>());
     QDBusConnection::sessionBus().asyncCall(m); // without systemd nothing happens, and the program runs as before
 }
 

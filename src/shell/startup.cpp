@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "startup.h"
 #include "common/apps.h"
+#include "common/appscope.h"
 
 #include <QFile>
 
 #include <unistd.h>
 
 static constexpr int gap = 250, period = 15000; // ms: between two programs, and how long each is measured
+
+// Goes before each command and lets it wait until it has its group (AppScope). What a program starts earlier would not belong to
+// the group and would run on after signing out.
+static const auto waiting = QStringLiteral(R"(/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9; do grep -q /app-labw10- /proc/self/cgroup && break; sleep .05; done; exec \"\$@\"" sh )");
 
 static QByteArray textOf(const QString &file)
 {
@@ -20,10 +25,12 @@ static qint64 numberIn(const QByteArray &text, const char *key)
     return at < 0 ? 0 : text.mid(at + qsizetype(qstrlen(key)), 24).simplified().split(' ').first().toLongLong();
 }
 
+// The groups of the programs that were started, for the script "shutdown". labw10-session makes this folder anew each time.
+static QString listFile() { return qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-labwc/started"); }
+
 void Startup::begin(QObject *parent)
 {
-    // labw10-session makes this folder anew each time.
-    QFile once(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-labwc/started"));
+    QFile once(listFile());
     if (once.open(QFile::WriteOnly | QFile::NewOnly))
         new Startup(parent);
 }
@@ -48,10 +55,12 @@ void Startup::next()
     const StartupItem i = m_waiting.takeFirst();
     qint64 pid = 0;
     const auto heard = connect(Apps::instance(), &Apps::started, this, [&pid](const QString &, qint64 p) { pid = p; });
-    if (Apps::run(i.exec, i.terminal, i.path, i.id)) {
+    if (Apps::run(waiting + i.exec, i.terminal, i.path, i.id)) {
         m_running << Program{i.id, {}, pid, 0, 0, {}};
         m_running.last().since.start();
         m_measuring.start();
+        if (QFile list(listFile()); list.open(QFile::WriteOnly | QFile::Append))
+            list.write(AppScope::nameFor(i.id, pid).toLatin1() + '\n');
     }
     disconnect(heard);
     QTimer::singleShot(gap, this, &Startup::next);
