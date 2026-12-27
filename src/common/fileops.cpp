@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fileops.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 #include <QMimeDatabase>
+#include <QStandardPaths>
 #include <functional>
 
 #include <cerrno>
+#include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -95,11 +101,9 @@ Made makeFile(const QByteArray &folder, const QString &name, const QByteArray &l
     return made;
 }
 
-int setName(const QByteArray &file, const QByteArray &name)
+// To another place on the same drive
+static int move(const QByteArray &file, const QByteArray &to)
 {
-    const QByteArray to = file.left(file.lastIndexOf('/') + 1) + name;
-    if (to == file)
-        return 0;
     if (!renameat2(AT_FDCWD, file.constData(), AT_FDCWD, to.constData(), RENAME_NOREPLACE))
         return 0;
     const int error = errno;
@@ -114,6 +118,94 @@ int setName(const QByteArray &file, const QByteArray &name)
     if (errno != ENOENT)
         return errno;
     return ::rename(file.constData(), to.constData()) ? errno : 0;
+}
+
+int setName(const QByteArray &file, const QByteArray &name)
+{
+    const QByteArray to = file.left(file.lastIndexOf('/') + 1) + name;
+    return to == file ? 0 : move(file, to);
+}
+
+// --- the Recycle Bin, as all Linux desktops share it (freedesktop.org, "The Desktop Trash") ---
+
+static bool isFolder(const QByteArray &path, struct stat &s) { return !lstat(path.constData(), &s) && S_ISDIR(s.st_mode); }
+
+// Moves it into the bin in this folder. "path" is what the bin remembers about where it was.
+static Made intoBin(const QByteArray &file, const QByteArray &bin, const QByteArray &path)
+{
+    for (const char *part : {"/files", "/info"})
+        if (mkdir((bin + part).constData(), 0700) && errno != EEXIST)
+            return {{}, errno};
+    QByteArray name = file.mid(file.lastIndexOf('/') + 1);
+    if (name.size() > 235) { // The note about it has a longer name. It is not cut in the middle of a letter.
+        name.truncate(235);
+        while (name.size() > 1 && (uchar(name.back()) & 0xc0) == 0x80)
+            name.chop(1);
+        name.chop(uchar(name.back()) >= 0xc0);
+    }
+    struct stat s;
+    const bool folder = isFolder(file, s);
+    const QString text = QString::fromUtf8(name);
+    const QByteArray note = "[Trash Info]\nPath=" + path.toPercentEncoding("/") + "\nDeletionDate=" + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")).toLatin1() + '\n';
+    for (int n = 1; n < 100000; ++n) {
+        const QByteArray now = n == 1 ? name : text.toUtf8() == name ? numbered(text, n, folder).toUtf8() : name + " (" + QByteArray::number(n) + ')', info = bin + "/info/" + now + ".trashinfo", to = bin + "/files/" + now;
+        const int fd = open(info.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd < 0 && errno == EEXIST)
+            continue;
+        if (fd < 0)
+            return {{}, errno};
+        errno = 0;
+        int error = write(fd, note.constData(), note.size()) == note.size() ? 0 : errno ? errno : ENOSPC;
+        if (close(fd) && !error)
+            error = errno;
+        if (!error && !(error = move(file, to)))
+            return {to, 0};
+        unlink(info.constData());
+        if (error != EEXIST)
+            return {{}, error};
+    }
+    return {{}, EEXIST};
+}
+
+Made toBin(const QByteArray &file)
+{
+    const QByteArray folder = file.left(qMax(qsizetype(1), file.lastIndexOf('/')));
+    char real[PATH_MAX];
+    struct stat here, s;
+    if (lstat(file.constData(), &s) || !realpath(folder.constData(), real) || stat(real, &here))
+        return {{}, errno};
+    const QByteArray path = QByteArray(real) + (real[1] ? "/" : "") + file.mid(file.lastIndexOf('/') + 1);
+
+    const QString own = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash");
+    const QByteArray home = QFile::encodeName(own);
+    QDir().mkpath(QFileInfo(own).path());
+    mkdir(home.constData(), 0700);
+    if (!stat(home.constData(), &s) && s.st_dev == here.st_dev)
+        if (const Made m = intoBin(path, home, path); m.error != EXDEV)
+            return m;
+
+    // Another drive has its own, at the top: a common one that somebody has prepared for all users, or one for this user.
+    QByteArray top = real;
+    while (top != "/") {
+        const QByteArray above = top.left(qMax(qsizetype(1), top.lastIndexOf('/')));
+        if (stat(above.constData(), &s) || s.st_dev != here.st_dev)
+            break;
+        top = above;
+    }
+    const QByteArray before = top == "/" ? top : top + '/', user = QByteArray::number(getuid()), within = path.mid(before.size());
+    if (isFolder(before + ".Trash", s) && s.st_mode & S_ISVTX) {
+        const QByteArray bin = before + ".Trash/" + user;
+        mkdir(bin.constData(), 0700);
+        if (isFolder(bin, s) && s.st_uid == getuid())
+            if (const Made m = intoBin(path, bin, within); !m.error)
+                return m;
+    }
+    const QByteArray bin = before + ".Trash-" + user;
+    if (mkdir(bin.constData(), 0700) && errno != EEXIST)
+        return {{}, errno};
+    if (!isFolder(bin, s) || s.st_uid != getuid()) // somebody else has made it
+        return {{}, EACCES};
+    return intoBin(path, bin, within);
 }
 
 } // namespace FileOps

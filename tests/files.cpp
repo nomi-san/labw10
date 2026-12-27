@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,8 +34,9 @@ int main(int argc, char **argv)
     const QTemporaryDir dir;
     const QByteArray d = dir.path().toUtf8(), odd = "odd \xff\xe9.txt";
     const auto text = [&](const QByteArray &name) {
-        QFile f(QFile::decodeName(d + '/' + name));
-        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(cannot be read)");
+        QFile f;
+        FILE *from = fopen((d + '/' + name).constData(), "rb");
+        return from && f.open(from, QIODevice::ReadOnly, QFile::AutoCloseHandle) ? f.readAll() : QByteArray("(cannot be read)");
     };
     check("folder", say(makeFolder(d, QStringLiteral("New folder"))), "New folder");
     check("another one", say(makeFolder(d, QStringLiteral("New folder"))), "New folder (2)");
@@ -64,11 +66,56 @@ int main(int argc, char **argv)
     check("a file that is gone", say(setName(d + "/gone", "x")), "ENOENT");
     check("too long", say(setName(d + "/Text.txt", QByteArray(300, 'x'))), "ENAMETOOLONG");
     check("a link itself, not its target", (setName(d + "/Text - Shortcut.txt", "L"), QFileInfo(dir.filePath(QStringLiteral("L"))).isSymLink() && QFile::exists(dir.filePath(QStringLiteral("Text.txt"))) ? "both" : "?"), "both");
+    // the Recycle Bin
+    qputenv("XDG_DATA_HOME", d + "/data");
+    const auto files = [](const QByteArray &folder) {
+        QByteArray all;
+        for (const auto &e : std::filesystem::directory_iterator(folder.toStdString())) // Qt stops at a name that is no text.
+            all += QByteArray::fromStdString(e.path().filename().string()) + ' ';
+        return all;
+    };
+    const auto put = [&](const QByteArray &name) { const Made m = toBin(name); return m.error ? say(m) : QByteArray(m.name).replace(d, "~"); };
+    check("into the bin", put(d + "/Text.txt"), "~/data/Trash/files/Text.txt");
+    check("it is gone", QFile::exists(dir.filePath(QStringLiteral("Text.txt"))) ? "there" : "gone", "gone");
+    const QByteArrayList note = text("data/Trash/info/Text.txt.trashinfo").split('\n');
+    check("its note", note.value(0) + ' ' + note.value(1), "[Trash Info] Path=" + d + "/Text.txt");
+    check("its date", QDateTime::fromString(QString::fromLatin1(note.value(2)), QStringLiteral("'DeletionDate='yyyy-MM-ddTHH:mm:ss")).secsTo(QDateTime::currentDateTime()) < 60 ? "now" : note.value(2), "now");
+    check("again", (makeFile(d, QStringLiteral("Text.txt")), put(d + "/Text.txt")), "~/data/Trash/files/Text (2).txt");
+    check("a link to nothing", put(d + "/lost"), "~/data/Trash/files/lost");
+    check("a folder", put(d + "/New folder (2)"), "~/data/Trash/files/New folder (2)");
+    check("a name that is no text", (setName(d + "/Copy.odt", odd), put(d + '/' + odd)), "~/data/Trash/files/" + odd);
+    check("its note", text("data/Trash/info/" + odd + ".trashinfo").split('\n').value(1), "Path=" + d + "/odd%20%FF%E9.txt");
+    const QByteArray large = QByteArray("\xc3\xbc").repeated(125);
+    check("a long name", (makeFolder(d, QString::fromUtf8(large)), put(d + '/' + large)), "~/data/Trash/files/" + large.left(234));
+    check("a file that is gone", put(d + "/gone"), "ENOENT");
+    check("as many notes as files", QByteArray::number(files(d + "/data/Trash/info").count("trashinfo")), "6");
+    // on another drive
+    const QByteArray other = "/dev/shm/labw10-test-" + QByteArray::number(getpid()), bin = "/dev/shm/.Trash-" + QByteArray::number(getuid());
+    struct stat a, b;
+    if (!mkdir(other.constData(), 0700) && !stat(other.constData(), &a) && !stat(d.constData(), &b) && a.st_dev != b.st_dev) {
+        const bool before = QFile::exists(QFile::decodeName(bin));
+        const QByteArray name = other.mid(9) + " x";
+        makeFile(other, QString::fromUtf8(name));
+        check("another drive", put(other + '/' + name), bin + "/files/" + name);
+        QFile n(QFile::decodeName(bin + "/info/" + name + ".trashinfo"));
+        check("its note", n.open(QIODevice::ReadOnly) ? n.readAll().split('\n').value(1) : "?", "Path=" + other.mid(9) + '/' + QByteArray(name).replace(' ', "%20"));
+        unlink((bin + "/files/" + name).constData());
+        n.remove();
+        if (!before)
+            rmdir((bin + "/files").constData()), rmdir((bin + "/info").constData()), rmdir(bin.constData());
+    }
+    rmdir(other.constData());
     if (getuid()) {
+        chmod((d + "/New folder").constData(), 0700);
+        makeFile(d + "/New folder", QStringLiteral("kept"));
+        chmod((d + "/New folder").constData(), 0500);
+        check("not allowed", put(d + "/New folder/kept"), "EACCES");
+        check("no note is left", QByteArray::number(files(d + "/data/Trash/info").count("kept")), "0");
         chmod((d + "/New folder").constData(), 0500);
         check("not allowed", say(makeFolder(d + "/New folder", QStringLiteral("a"))), "EACCES");
         chmod((d + "/New folder").constData(), 0700);
     }
+    std::filesystem::remove_all(d.toStdString());
     printf(failed ? "%d checks failed\n" : "all right\n", failed);
     return failed;
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Makes, links and renames files. Nothing here ever replaces a file. File names are bytes, because they need not be valid text.
+// Makes, links, renames and deletes files. Nothing here ever replaces a file. File names are bytes, because they need not be valid text.
 #pragma once
 #include <QByteArray>
 #include <QString>
@@ -16,6 +16,10 @@ Made makeLink(const QByteArray &folder, const QString &name, const QByteArray &t
 
 // Gives it another name in the same folder. Returns 0 or the error, which is EEXIST if the name is taken.
 int setName(const QByteArray &file, const QByteArray &name);
+
+// Puts it into the Recycle Bin that belongs to its drive, a link without what it leads to. "name" is then the whole path in there.
+// Some drives have none, which gives an error too.
+Made toBin(const QByteArray &file);
 
 qsizetype stem(const QString &name, bool folder); // how long the name is without its extension
 QString numbered(const QString &name, int number, bool folder); // "Notes (2).txt"
