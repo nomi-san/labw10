@@ -69,10 +69,13 @@ bool Backdrop::isPicture(const QString &file) { return QImageReader(file).canRea
 
 QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom)
 {
-    QImage out((QSizeF(part.size()) * zoom).toSize().expandedTo({1, 1}), QImage::Format_RGB32);
-    out.fill(scene.color);
-    if (scene.file.isEmpty())
+    const auto plain = [&] {
+        QImage out((QSizeF(part.size()) * zoom).toSize().expandedTo({1, 1}), QImage::Format_RGB32);
+        out.fill(scene.color);
         return out;
+    };
+    if (scene.file.isEmpty())
+        return plain();
     QImageReader reader(scene.file);
     reader.setAutoTransform(true); // photos that were taken upright
     QSize size = reader.size();
@@ -84,7 +87,7 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
         size = picture.size();
     }
     if (size.isEmpty())
-        return out;
+        return plain();
 
     // Where the picture lies on the desk
     QSizeF want = size;
@@ -94,18 +97,22 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
         want.scale(desk, scene.fit == Contain ? Qt::KeepAspectRatio : Qt::KeepAspectRatioByExpanding);
     const QPointF at = scene.fit == Tile ? QPointF() : QPointF((desk.width() - want.width()) / 2, (desk.height() - want.height()) / 2);
 
-    // Reading it in the size that is needed takes much less time and memory than scaling a large photo afterwards.
+    // Reading it in the size that is needed takes much less time and memory than scaling a large photo afterwards. But one with 16 bits
+    // for each colour would be read as a whole all the same, and then scaled with all these bits, which no screen shows.
     const QSize small = (want * zoom).toSize().expandedTo({1, 1});
     if (picture.isNull()) {
-        if (small.width() < size.width() && small.height() < size.height())
+        const bool deep = QImage::toPixelFormat(reader.imageFormat()).redSize() > 8;
+        if (!deep && small.width() < size.width() && small.height() < size.height())
             reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? small.transposed() : small);
         picture = reader.read();
     }
     if (picture.isNull())
-        return out;
+        return plain();
+    picture.convertTo(picture.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32); // in the same memory
     if (picture.size() != small)
         picture = picture.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 
+    QImage out = plain(); // not before the large picture is gone
     QPainter p(&out);
     const QPoint corner = ((at - QPointF(part.topLeft())) * zoom).toPoint();
     if (scene.fit == Tile) {
