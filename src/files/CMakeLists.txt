@@ -7,7 +7,9 @@ add_executable(labw10-files
 	about.cpp about.h
 	bins.cpp bins.h
 	browse.cpp browse.h
+	comparewindow.cpp comparewindow.h
 	deletequestion.cpp deletequestion.h
+	filejob.cpp filejob.h
 	iconchoice.cpp iconchoice.h
 	messages.cpp messages.h
 	openwith.cpp openwith.h
