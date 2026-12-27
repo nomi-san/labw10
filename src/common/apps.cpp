@@ -113,7 +113,8 @@ void Apps::reload()
             a->keywords = list(text(g, QStringLiteral("Keywords")));
             a->terminal = yes(g, QStringLiteral("Terminal"));
             a->ofSystem = QFileInfo(file).ownerId() == 0;
-            a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty() || !isForUs(g);
+            a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty() || !isForUs(g)
+                || id == u"pcmanfm-qt-desktop-pref"; // for the desktop that PCManFM-Qt can show itself
             for (const QString &name : list(g.value(QStringLiteral("Actions")))) {
                 const Group ag = groups.value(QStringLiteral("Desktop Action ") + name);
                 if (!ag.value(QStringLiteral("Exec")).isEmpty())
