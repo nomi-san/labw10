@@ -332,6 +332,7 @@ step_login() {
 		sudo install -d -o "$name" -g "$group" "/var/lib/labw10/login/$name" </dev/null
 	done
 	"$PREFIX/bin/labw10-shell" share-login
+	sudo install -d -o "$greeter" -g "$(id -gn "$greeter")" /var/lib/labw10/greeter # what the login screen remembers, see labw10-session
 	local rules=greetd
 	case $SYSTEM in
 	arch | suse) rules=labw10-login; sudo install -m644 "$HERE/src/lock/$rules.pam" /etc/pam.d/$rules; labels /etc/pam.d/$rules ;;

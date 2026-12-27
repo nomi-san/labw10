@@ -41,6 +41,7 @@ prepare() {
 }
 
 if [ "$1" = --login ]; then
+	[ -w "$HOME" ] || export HOME=/var/lib/labw10/greeter # Arch gives the user of the login screen no folder of its own
 	prepare
 	export XDG_SESSION_TYPE=wayland LANG="${LANG:-C.UTF-8}"
 	signed_in=$XDG_RUNTIME_DIR/labw10-signed-in # labw10-lock makes this file
