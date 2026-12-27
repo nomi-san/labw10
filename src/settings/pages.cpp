@@ -25,7 +25,7 @@ const QList<PageInfo> &pages()
         {QStringLiteral("display-advanced"), {}, QStringLiteral("display"), tr("Advanced display settings"),
          {tr("Refresh rate|hertz hz monitor")}, newAdvancedDisplayPage},
         {QStringLiteral("background"), QStringLiteral("personalization"), QStringLiteral("background"), tr("Background"),
-         {tr("Background|wallpaper desktop picture photo slideshow solid color"), tr("Choose a fit|fill stretch tile center span wallpaper"), tr("Shuffle|slideshow random")}, newBackgroundPage},
+         {tr("Background|wallpaper desktop picture photo slideshow solid color"), tr("Choose a fit|fill stretch tile center span wallpaper"), tr("Shuffle|slideshow random"), tr("Desktop icon settings|this pc computer recycle bin user files trash")}, newBackgroundPage},
         {QStringLiteral("colors"), QStringLiteral("personalization"), QStringLiteral("colors"), tr("Colors"),
          {tr("Accent colors|theme blue red green"), tr("Automatically pick an accent color from my background"), tr("Custom color|accent"),
           tr("Start, taskbar, and action center|accent color"), tr("Title bars and window borders|accent color")}, newColorsPage},

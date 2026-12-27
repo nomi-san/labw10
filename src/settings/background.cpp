@@ -4,6 +4,7 @@
 #include "common/backdrop.h"
 #include "common/battery.h"
 #include "common/data.h"
+#include "deskicons.h"
 #include "page.h"
 #include "pages.h"
 #include "picturechoice.h"
@@ -64,6 +65,15 @@ public:
         m_fit->setItems({tr("Fill"), tr("Fit"), tr("Stretch"), tr("Tile"), tr("Center"), tr("Span")}, 0);
         connect(m_fit, &Combo::chosen, this, [](int i) { Store::set(QStringLiteral("background/fit"), Backdrop::nameOf(Backdrop::Fit(i))); });
 
+        heading(tr("Related Settings"), 43);
+        auto *icons = add(new Link(tr("Desktop icon settings")), 20);
+        connect(icons, &QPushButton::clicked, this, [this] {
+            if (!m_icons)
+                m_icons = new DesktopIconSettings(window());
+            m_icons->show();
+            m_icons->activateWindow();
+        });
+
         connect(Store::instance(), &Store::changed, this, &BackgroundPage::refresh);
         connect(Battery::instance(), &Battery::changed, this, &BackgroundPage::refresh);
         QDBusConnection::sessionBus().connect(shell, QStringLiteral("/Shell"), shell, QStringLiteral("pictureChanged"), this, SLOT(shown(QString)));
@@ -121,6 +131,7 @@ private:
     SymbolEntry *m_folder;
     Toggle *m_battery;
     QList<QWidget *> m_plain, m_slides;
+    QPointer<DesktopIconSettings> m_icons;
     Backdrop::Scene m_last;
     QString m_shown;
     bool m_first = true;

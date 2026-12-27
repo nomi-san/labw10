@@ -9,6 +9,7 @@ add_executable(labw10-settings
 	background.cpp
 	colorpicker.cpp colorpicker.h
 	colors.cpp
+	deskicons.cpp deskicons.h
 	dialog.cpp dialog.h
 	display.cpp
 	page.cpp page.h
