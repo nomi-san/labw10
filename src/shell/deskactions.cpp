@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "deskactions.h"
 #include "common/apps.h"
+#include "common/bins.h"
 #include "common/data.h"
+#include "common/fileclip.h"
 #include "common/filemanager.h"
+#include "common/filetype.h"
 #include "common/mimeapps.h"
 #include "common/runnable.h"
 #include "common/shortcut.h"
-#include "common/thumbs.h"
+#include "common/undo.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
@@ -16,19 +19,27 @@
 #include "tasklist.h"
 
 #include <QActionGroup>
+#include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
 #include <QMap>
 #include <QMenu>
+#include <QMimeData>
 #include <QMimeDatabase>
 #include <QScreen>
 #include <QSemaphore>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTemporaryFile>
 #include <QThreadPool>
+#include <QTimer>
 #include <cerrno>
+#include <climits>
 #include <memory>
+#include <optional>
+#include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 
 // The icons with these keys that are still there. Copies, because the folder can change while a menu is open.
 static QList<DeskItem> items(const QStringList &keys)
@@ -41,13 +52,12 @@ static QList<DeskItem> items(const QStringList &keys)
 }
 
 // A shortcut stands for what it leads to.
-static QByteArray meant(const DeskItem &i)
+static QByteArray clean(const QByteArray &file)
 {
-    if (i.target.isEmpty())
-        return i.file;
-    const QString text = QString::fromUtf8(i.target);
-    return text.toUtf8() == i.target ? QDir::cleanPath(text).toUtf8() : i.target;
+    const QString text = QString::fromUtf8(file);
+    return text.toUtf8() == file ? QDir::cleanPath(text).toUtf8() : file;
 }
+static QByteArray meant(const DeskItem &i) { return i.target.isEmpty() ? i.file : clean(i.target); }
 
 static QString nameOf(const QByteArray &file) { return QString::fromUtf8(file.mid(file.lastIndexOf('/') + 1)); }
 
@@ -73,7 +83,22 @@ static auto soon(Work work)
 
 // Everything that needs a window happens in another program.
 static void inWindow(const QStringList &what) { Apps::start(QStringList{QStringLiteral("labw10-files")} + what, DeskItems::folder()); }
-static QString address(const QByteArray &file) { return QString::fromLatin1(Thumbs::address(file)); }
+static QString address(const QByteArray &file) { return QString::fromLatin1(FileClip::addressOf(file)); }
+
+// As words of a command. A very long list goes through a file that labw10-files deletes.
+static QStringList listed(const QByteArrayList &addresses)
+{
+    const QByteArray all = addresses.join('\n');
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/labw10");
+    if (QTemporaryFile f(folder + QStringLiteral("/list-XXXXXX")); all.size() > 50000 && QDir().mkpath(folder) && f.open() && f.write(all) == all.size() && f.flush()) {
+        f.setAutoRemove(false);
+        return {u'@' + f.fileName()};
+    }
+    QStringList words;
+    for (const QByteArray &a : addresses)
+        words << QString::fromLatin1(a);
+    return words;
+}
 
 // What did not work, and with which file. No error, no message.
 using Failure = std::pair<int, QString>;
@@ -142,6 +167,13 @@ void DeskActions::open(const QStringList &keys)
     }, [files](const QList<Runnable> &all) { ::open(files, all); });
 }
 
+// What Undo needs to know about a new name
+static Undo::Step renamed(const DeskItem &i, const QString &name)
+{
+    const qsizetype start = i.file.lastIndexOf('/') + 1;
+    return i.kind == DeskItem::Starter ? Undo::Step{i.name.toUtf8(), i.file} : Undo::Step{i.file.mid(start), i.file.left(start) + name.toUtf8()};
+}
+
 void DeskActions::rename(const QStringList &keys, const QString &name)
 {
     QList<DeskItem> files = items(keys);
@@ -156,7 +188,12 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
         if (i.kind != DeskItem::Starter && ((!ending(before).isEmpty() && ending(before).compare(ending(name), Qt::CaseInsensitive)) || (name.startsWith(u'.') && !before.startsWith(u'.'))))
             return inWindow(ask);
         DeskItems::instance()->showName(i.key, name);
-        beside([i, name] { return Runnable::setName(i.file, i.mime, name); }, [ask](int error) {
+        beside([i, name] {
+            const int error = Runnable::setName(i.file, i.mime, name);
+            if (!error)
+                Undo::add(Undo::Rename, {renamed(i, name)});
+            return error;
+        }, [ask](int error) {
             if (error)
                 inWindow(ask); // tries it again and says what is wrong
             DeskItems::instance()->reload();
@@ -167,15 +204,19 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
         const QString stem = name.left(FileOps::stem(name, files.first().kind == DeskItem::Folder));
         QHash<QString, int> numbers; // by extension. Each one keeps its own, except for the first one if another was typed.
         Failure failed;
+        QList<Undo::Step> steps;
         for (const DeskItem &i : files) {
             const QString full = &i == &files.first() ? name : nameOf(i.file), ending = i.kind == DeskItem::File ? full.mid(FileOps::stem(full, false)) : QString();
             for (int error = EEXIST; error == EEXIST;) {
-                const QString next = stem + QStringLiteral(" (%1)").arg(++numbers[ending]);
-                error = Runnable::setName(i.file, i.mime, i.kind == DeskItem::Starter ? next : next + ending);
-                if (error && error != EEXIST)
+                const QString next = stem + QStringLiteral(" (%1)").arg(++numbers[ending]) + (i.kind == DeskItem::Starter ? QString() : ending);
+                error = Runnable::setName(i.file, i.mime, next);
+                if (!error)
+                    steps << renamed(i, next);
+                else if (error != EEXIST)
                     failed = {error, i.name};
             }
         }
+        Undo::add(Undo::Rename, steps);
         return failed;
     }, [](const Failure &f) {
         tell(QStringLiteral("name"), f);
@@ -183,28 +224,64 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
     });
 }
 
+// A shortcut to a shortcut leads to the same place, and keeps its name. A starter is one itself, so it is copied.
+static FileOps::Made makeShortcut(const QByteArray &folder, const QByteArray &file)
+{
+    const QString name = nameOf(file);
+    struct stat s;
+    if (lstat(file.constData(), &s))
+        return {{}, errno};
+    if (S_ISLNK(s.st_mode)) {
+        char to[PATH_MAX];
+        const ssize_t n = readlink(file.constData(), to, sizeof to);
+        return n > 0 ? FileOps::makeLink(folder, name, clean(to[0] == '/' ? QByteArray(to, n) : file.left(file.lastIndexOf('/') + 1) + QByteArray(to, n))) : FileOps::Made{{}, errno};
+    }
+    if (S_ISREG(s.st_mode) && Runnable::of(file, FileType::of(file).name()).isStarter())
+        return FileOps::makeFile(folder, name, file);
+    return FileOps::makeLink(folder, QString(name).insert(FileOps::stem(name, S_ISDIR(s.st_mode)), DeskActions::tr(" - Shortcut")), file);
+}
+
+static void makeShortcuts(const QList<QByteArray> &files)
+{
+    beside([files, folder = QFile::encodeName(DeskItems::folder())] {
+        QByteArrayList names;
+        QList<Undo::Step> steps;
+        Failure failed;
+        for (const QByteArray &file : files) {
+            const FileOps::Made made = makeShortcut(folder, file);
+            if (made.error) {
+                failed = {made.error, nameOf(file)};
+                continue;
+            }
+            names << made.name;
+            steps << Undo::Step{{}, folder + '/' + made.name};
+        }
+        Undo::add(Undo::New, steps);
+        return std::pair(names, failed);
+    }, [](const std::pair<QByteArrayList, Failure> &done) {
+        tell(QStringLiteral("shortcut"), done.second);
+        DesktopIcons::instance()->arrived(done.first);
+    });
+}
+
 void DeskActions::link(const QStringList &keys)
 {
-    QList<DeskItem> files = items(keys);
-    files.removeIf([](const DeskItem &i) { return !i.isFile() || i.kind == DeskItem::Starter; });
-    beside([files, folder = QFile::encodeName(DeskItems::folder())] {
-        Failure failed;
-        for (const DeskItem &i : files) {
-            // A shortcut to a shortcut leads to the same place, and keeps its name.
-            const QString name = nameOf(i.file), wanted = i.target.isEmpty() ? QString(name).insert(FileOps::stem(name, i.kind == DeskItem::Folder), tr(" - Shortcut")) : name;
-            if (const int error = FileOps::makeLink(folder, wanted, meant(i)).error)
-                failed = {error, wanted};
-        }
-        return failed;
-    }, [](const Failure &f) {
-        tell(QStringLiteral("shortcut"), f);
-        DeskItems::instance()->reload();
-    });
+    QList<QByteArray> files;
+    for (const DeskItem &i : items(keys))
+        if (i.isFile() && i.kind != DeskItem::Starter)
+            files << i.file;
+    DesktopIcons::instance()->expect({});
+    makeShortcuts(files);
 }
 
 void DeskActions::make(const QPoint &at, const QString &what, const QString &name, const Making &how)
 {
-    beside([how, name, folder = QFile::encodeName(DeskItems::folder())] { return how(folder, name); }, [at, what, name](const FileOps::Made &made) {
+    beside([how, name, folder = QFile::encodeName(DeskItems::folder())] {
+        const FileOps::Made made = how(folder, name);
+        if (!made.error)
+            Undo::add(Undo::New, {{{}, folder + '/' + made.name}});
+        return made;
+    }, [at, what, name](const FileOps::Made &made) {
         tell(what, {made.error, name});
         if (!made.error)
             DesktopIcons::instance()->welcome(DeskItems::keyOf(made.name), at);
@@ -227,6 +304,94 @@ void DeskActions::properties(const QStringList &keys)
     if (!files.isEmpty())
         FileManager::properties(files);
 }
+
+// --- the clipboard ---
+
+DeskActions::DeskActions(QObject *parent) : QObject(parent)
+{
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
+        if (!QGuiApplication::clipboard()->ownsClipboard())
+            mark({});
+    });
+}
+
+void DeskActions::mark(const QSet<QString> &cut)
+{
+    const QSet<QString> before = std::exchange(m_cut, cut);
+    DesktopIcons::instance()->repaint((before - cut) + (cut - before));
+}
+
+void DeskActions::copy(const QStringList &keys, bool cut)
+{
+    FileClip::Files files{{}, cut};
+    QSet<QString> all;
+    for (const DeskItem &i : items(keys))
+        if (i.isFile()) {
+            files.addresses << FileClip::addressOf(i.file);
+            all << i.key;
+        }
+    if (all.isEmpty())
+        return;
+    QGuiApplication::clipboard()->setMimeData(FileClip::data(files));
+    mark(cut ? all : QSet<QString>());
+}
+
+bool DeskActions::forgetCut()
+{
+    if (m_cut.isEmpty())
+        return false;
+    QGuiApplication::clipboard()->clear();
+    mark({});
+    return true;
+}
+
+// While the focus goes back from a menu to the desktop, the program that has the files cannot be asked for them.
+template <typename Then>
+static void withClipboard(Then then, int tries = 10)
+{
+    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+    if (const FileClip::Files files = FileClip::read(data); !files.addresses.isEmpty())
+        then(files);
+    else if (FileClip::holds(data) && tries)
+        QTimer::singleShot(30, qApp, [then, tries] { withClipboard(then, tries - 1); });
+}
+
+void DeskActions::paste(const QPoint &at, const QByteArray &folder)
+{
+    withClipboard([this, at, folder](const FileClip::Files &files) {
+        if (folder.isEmpty())
+            DesktopIcons::instance()->expect(at);
+        inWindow(QStringList{files.cut ? QStringLiteral("move") : QStringLiteral("copy"), address(folder.isEmpty() ? QFile::encodeName(DeskItems::folder()) : folder)} + listed(files.addresses));
+        if (files.cut) { // They can be moved only once.
+            QGuiApplication::clipboard()->clear();
+            mark({});
+        }
+    });
+}
+
+void DeskActions::pasteLinks(const QPoint &at)
+{
+    withClipboard([at](const FileClip::Files &all) {
+        QList<QByteArray> files;
+        for (const QByteArray &a : all.addresses)
+            if (const QByteArray file = FileClip::fileOf(a); !file.isEmpty())
+                files << file;
+        DesktopIcons::instance()->expect(at);
+        makeShortcuts(files);
+    });
+}
+
+void DeskActions::remove(const QStringList &keys, bool forGood)
+{
+    QByteArrayList files;
+    for (const DeskItem &i : items(keys))
+        if (i.isFile())
+            files << FileClip::addressOf(i.file);
+    if (!files.isEmpty())
+        inWindow(QStringList{forGood ? QStringLiteral("delete") : QStringLiteral("bin")} + listed(files));
+}
+
+void DeskActions::undo() { inWindow({QStringLiteral("undo")}); }
 
 // --- the menus ---
 
@@ -288,6 +453,14 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
         sort->addAction(text, desk, [desk, order] { desk->sortBy(order); });
     m->addAction(tr("R&efresh"), DeskItems::instance(), &DeskItems::reload);
     m->addSeparator();
+    const bool files = FileClip::holds(QGuiApplication::clipboard()->mimeData());
+    m->addAction(tr("&Paste"), this, [this, at] { paste(at); })->setEnabled(files);
+    m->addAction(tr("Paste &shortcut"), this, [this, at] { pasteLinks(at); })->setEnabled(files);
+    if (const auto last = soon([] { return Undo::last(); })) {
+        const QString what = *last == Undo::Rename ? tr("Rename") : *last == Undo::Copy ? tr("Copy") : *last == Undo::Move ? tr("Move") : *last == Undo::Bin ? tr("Delete") : tr("New");
+        m->addAction(tr("&Undo %1").arg(what) + QStringLiteral("\tCtrl+Z"), this, &DeskActions::undo);
+    }
+    m->addSeparator();
     if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier) {
         m->addAction(tr("Open terminal &here"), [] { Apps::start({Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, DeskItems::folder()); });
         m->addSeparator();
@@ -323,6 +496,8 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
     const DeskItem *one = chosen.size() == 1 ? &chosen.first() : nullptr;
     const auto every = [&chosen](auto what) { return std::all_of(chosen.cbegin(), chosen.cend(), what); };
     m->setDefaultAction(m->addAction(tr("&Open"), this, [this, keys] { open(keys); }));
+    if (one && one->kind == DeskItem::Bin)
+        m->addAction(tr("Empty Recycle &Bin"), [] { inWindow({QStringLiteral("empty-bin")}); })->setEnabled(soon([] { return std::optional(!Bins::all().isEmpty()); }).value_or(true));
 
     if (one && one->kind == DeskItem::Folder && QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
         m->addAction(tr("Open terminal &here"), [dir = QFile::decodeName(meant(*one))] { Apps::start({Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, dir); });
@@ -355,8 +530,14 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
 
     if (every([](const DeskItem &i) { return i.isFile(); })) {
         m->addSeparator();
+        m->addAction(tr("Cu&t"), this, [this, keys] { copy(keys, true); });
+        m->addAction(tr("&Copy"), this, [this, keys] { copy(keys, false); });
+        if (one && one->kind == DeskItem::Folder && FileClip::holds(QGuiApplication::clipboard()->mimeData()))
+            m->addAction(tr("&Paste"), this, [this, folder = meant(*one)] { paste({}, folder); });
+        m->addSeparator();
         if (every([](const DeskItem &i) { return i.kind != DeskItem::Starter; }))
             m->addAction(tr("Create &shortcut"), this, [this, keys] { link(keys); });
+        m->addAction(tr("&Delete"), this, [this, keys] { remove(keys, QGuiApplication::keyboardModifiers() & Qt::ShiftModifier); });
         m->addAction(tr("Rena&me"), DesktopIcons::instance(), [first = keys.contains(DesktopIcons::instance()->current()) ? DesktopIcons::instance()->current() : keys.first()] { DesktopIcons::instance()->rename(first); });
     }
     if (every([](const DeskItem &i) { return i.kind != DeskItem::Bin; })) {

@@ -49,6 +49,7 @@ public:
     bool isHot(const QString &key) const { return m_hot == key; }
     bool withKeys() const { return m_keys; } // the current one gets a dotted line
     bool isRenamed(const QString &key) const; // The field for its name is open.
+    bool isCut(const QString &key) const; // It waits on the clipboard for its new place.
     QRect frame() const { return m_frame; }  // that the mouse draws
     QString current() const { return m_current; }
     QStringList chosen() const; // as they stand, column by column

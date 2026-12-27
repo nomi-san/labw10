@@ -173,6 +173,7 @@ void DesktopIcons::arrange()
 
 bool DesktopIcons::isChosen(const QString &key) const { return m_active && !m_field && m_chosen.contains(key); }
 bool DesktopIcons::isRenamed(const QString &key) const { return m_field && m_renamed == key; }
+bool DesktopIcons::isCut(const QString &key) const { return m_actions->isCut(key); }
 
 void DesktopIcons::expect(const QPoint &at)
 {
@@ -632,7 +633,15 @@ bool DesktopIcons::key(QKeyEvent *e)
             return held == Qt::AltModifier;
         m_actions->open(chosen());
         return true;
+    case Qt::Key_Delete:
+        if (held & ~Qt::ShiftModifier)
+            break;
+        if (!e->isAutoRepeat())
+            m_actions->remove(chosen(), shift);
+        return true;
     case Qt::Key_Escape:
+        if (m_actions->forgetCut())
+            return true;
         if (m_framing) {
             m_framing = false;
             setFrame({});
@@ -658,6 +667,15 @@ bool DesktopIcons::key(QKeyEvent *e)
     if (e->matches(QKeySequence::SelectAll)) {
         const QStringList all = inOrder();
         choose({all.cbegin(), all.cend()});
+        return true;
+    }
+    if (const bool cut = e->matches(QKeySequence::Cut); cut || e->matches(QKeySequence::Copy)) {
+        m_actions->copy(chosen(), cut);
+        return true;
+    }
+    if (e->matches(QKeySequence::Paste) || e->matches(QKeySequence::Undo) || (held == Qt::ControlModifier && e->key() == Qt::Key_D)) {
+        if (!e->isAutoRepeat())
+            e->key() == Qt::Key_D ? m_actions->remove(chosen()) : e->matches(QKeySequence::Paste) ? m_actions->paste() : m_actions->undo();
         return true;
     }
     if (e->text().isEmpty() || !e->text().at(0).isPrint() || held & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))

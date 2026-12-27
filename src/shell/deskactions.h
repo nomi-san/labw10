@@ -5,24 +5,32 @@
 #include "common/fileops.h"
 
 #include <QObject>
+#include <QPoint>
+#include <QSet>
 #include <QStringList>
 #include <functional>
 
 class DeskView;
 class QMenu;
-class QPoint;
 struct DeskItem;
 
 class DeskActions : public QObject
 {
     Q_OBJECT
 public:
-    using QObject::QObject;
+    explicit DeskActions(QObject *parent);
 
     void open(const QStringList &keys);
     void rename(const QStringList &keys, const QString &name); // several get numbers
     void link(const QStringList &keys); // makes shortcuts to them
     void properties(const QStringList &keys);
+    void copy(const QStringList &keys, bool cut); // to the clipboard
+    void paste(const QPoint &at = {}, const QByteArray &folder = {}); // into the folder of the desktop if no other one is named
+    void pasteLinks(const QPoint &at); // shortcuts to what is on the clipboard
+    void remove(const QStringList &keys, bool forGood = false); // Otherwise they go to the Recycle Bin.
+    void undo();
+    bool isCut(const QString &key) const { return m_cut.contains(key); }
+    bool forgetCut(); // whether there was something
     void menu(DeskView *view, const QPoint &at); // without a place it opens at the chosen icon
 
 private:
@@ -30,4 +38,6 @@ private:
     void make(const QPoint &at, const QString &what, const QString &name, const Making &how); // what: "folder" or "file"
     void menuOfDesktop(QMenu *m, const QPoint &at);
     void menuOfIcons(QMenu *m, const QStringList &keys);
+    void mark(const QSet<QString> &cut);
+    QSet<QString> m_cut; // Their pictures are half strong until they are gone, or something else is on the clipboard.
 };

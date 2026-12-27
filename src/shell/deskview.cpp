@@ -223,9 +223,11 @@ void DeskView::paintIcon(QPainter &p, const Icon &i)
     }
     const QRect box = parts.picture.translated(i.corner);
     const QPixmap picture = pictureOf(*item);
+    p.setOpacity(desk->isCut(i.key) ? 0.5 : 1);
     p.drawPixmap(box.x() + (box.width() - picture.width()) / 2, box.y() + (box.height() - picture.height()) / 2, picture);
     if (item->shortcut)
         p.drawPixmap(box.x(), box.y() + box.height() - arrow().height(), arrow());
+    p.setOpacity(1);
     if (!desk->isRenamed(i.key))
         paintName(p, parts.name.translated(i.corner), parts.lines);
     if (desk->isCurrent(i.key) && desk->withKeys()) {
