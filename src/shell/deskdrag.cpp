@@ -53,7 +53,7 @@ void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButto
     m_possible = Qt::CopyAction | Qt::MoveAction | Qt::LinkAction;
     m_programs.clear();
     m_near.clear();
-    m_links = m_dropped = false;
+    m_links = m_thrown = m_dropped = false;
 
     auto *drag = new QDrag(this); // Qt deletes it.
     QMimeData *data = m_it.files.isEmpty() ? new QMimeData : FileClip::data({m_it.files, false}, true);
@@ -122,6 +122,8 @@ DeskDrag::Action DeskDrag::actionFor(const Target &t, Qt::KeyboardModifiers keys
         return Nothing;
     if (m_it.files.isEmpty())
         return Place;
+    if (m_thrown)
+        return t.kind == Target::Desktop || t.kind == Target::Folder ? Move : Nothing;
     const bool move = m_possible & Qt::MoveAction, copy = m_possible & Qt::CopyAction;
     if (t.kind == Target::Program)
         return m_links ? Nothing : Open;
@@ -157,6 +159,7 @@ void DeskDrag::enter(QDropEvent *e, const QPoint &at)
         m_it.web = WebDrop::of(e->mimeData());
         if (m_it.web == WebDrop::Nothing)
             m_it.files = FileClip::read(e->mimeData()).addresses;
+        m_thrown = !m_it.files.isEmpty() && std::all_of(m_it.files.cbegin(), m_it.files.cend(), [](const QByteArray &a) { return a.startsWith("trash:"); });
         const QByteArray folder = folderOf(FileClip::fileOf(m_it.files.value(0)));
         m_inside = !m_it.files.isEmpty() && std::all_of(m_it.files.cbegin(), m_it.files.cend(), [&folder](const QByteArray &a) { return folderOf(FileClip::fileOf(a)) == folder; }) && isDesktop(folder);
     }
