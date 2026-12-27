@@ -27,6 +27,7 @@ private:
     struct Entry { QString symbol, text; std::function<void()> action; };
     void refresh();
     void select(int i);
+    void run(int entry);
     QRect resultRect(int i) const;
     QRect entryRect(int i) const;
     int top() const; // where the results begin

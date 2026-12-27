@@ -31,10 +31,7 @@ SearchPanel::SearchPanel() : m_input(new QLineEdit(this)), m_box(new SearchBox({
     });
     connect(m_input, &QLineEdit::cursorPositionChanged, Shell::instance(), &Shell::searchTextChanged);
     connect(m_input, &QLineEdit::selectionChanged, Shell::instance(), &Shell::searchTextChanged);
-    connect(m_input, &QLineEdit::returnPressed, this, [this] {
-        if (!m_entries.isEmpty())
-            m_entries.first().action();
-    });
+    connect(m_input, &QLineEdit::returnPressed, this, [this] { run(0); });
     connect(Apps::instance(), &Apps::changed, this, &SearchPanel::refresh);
     refresh();
 }
@@ -74,6 +71,13 @@ void SearchPanel::select(int i)
             m_entries.append({QString(), act.name, close([a, act] { Apps::launchAction(a, act); })});
     }
     update();
+}
+
+// From a copy, because closing the search empties its text, and that fills the lists with other programs.
+void SearchPanel::run(int entry)
+{
+    if (const auto action = m_entries.value(entry).action)
+        action();
 }
 
 QRect SearchPanel::resultRect(int i) const
@@ -178,10 +182,10 @@ void SearchPanel::mousePressEvent(QMouseEvent *e)
         if (i >= 0 && i < 1000) // look at it first
             select(i);
     } else if (i >= 1000) {
-        m_entries[i - 1000].action();
+        run(i - 1000);
     } else if (i >= 0) {
-        Flyout::dismissAll();
-        Apps::launch(m_results[i]);
+        select(i);
+        run(0); // "Open"
     }
 }
 
