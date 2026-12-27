@@ -9,6 +9,7 @@ class PerformancePage;
 class ProcessPage;
 class ServicesPage;
 class SmallView;
+class QAction;
 class QMenu;
 class QMenuBar;
 class QStackedWidget;
@@ -52,6 +53,7 @@ private:
 
     QMenuBar *m_menu;
     QMenu *m_view = nullptr;
+    QAction *m_onTop = nullptr;
     QTabBar *m_tabs;
     QStackedWidget *m_pages;
     SmallView *m_small;
@@ -61,7 +63,7 @@ private:
     ServicesPage *m_services;
     CommandBar *m_bar;
     QStringList m_ids;
-    bool m_large = false;
+    bool m_large = false, m_opened = false;
     QSize m_fullSize; // before the compact view
     QPoint m_pressed;
 };

@@ -7,3 +7,4 @@ Icon=utilities-system-monitor
 Categories=System;Monitor;
 Keywords=processes;performance;services;startup;kill;cpu;memory;
 StartupNotify=false
+StartupWMClass=labw10-taskmgr-on-top

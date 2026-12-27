@@ -27,10 +27,12 @@ static QPixmap picture(int level, int size)
     return px;
 }
 
-TrayMeter::TrayMeter(QObject *parent) : QSystemTrayIcon(parent)
+TrayMeter::TrayMeter(QAction *onTop, QObject *parent) : QSystemTrayIcon(parent)
 {
     m_menu.setDefaultAction(m_menu.addAction(tr("&Restore"), this, &TrayMeter::restoreWanted));
     m_menu.addAction(tr("&Close"), this, &TrayMeter::closeWanted);
+    m_menu.addSeparator();
+    m_menu.addAction(onTop);
     setContextMenu(&m_menu);
     connect(this, &QSystemTrayIcon::activated, this, [this](ActivationReason r) {
         if (r == Trigger || r == DoubleClick)

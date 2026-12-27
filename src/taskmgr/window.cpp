@@ -4,6 +4,7 @@
 #include "common/toplevels.h"
 #include "detailspage.h"
 #include "frame.h"
+#include "ontop.h"
 #include "performancepage.h"
 #include "processes.h"
 #include "processpage.h"
@@ -32,7 +33,7 @@
 
 static constexpr int menuHeight = 19, tabsHeight = 28, tabLineAt = 22, compactTop = 8;
 static constexpr QSize smallSize(363, 333), largeSize(664, 561);
-static const auto minimizeOnUse = QStringLiteral("minimizeOnUse");
+static const auto minimizeOnUse = QStringLiteral("minimizeOnUse"), alwaysOnTop = QStringLiteral("alwaysOnTop");
 
 QSettings &state()
 {
@@ -80,11 +81,14 @@ Window::Window() : m_menu(new QMenuBar(this)), m_tabs(new Tabs(this)), m_pages(n
     for (Page *p : std::initializer_list<Page *>{m_processes, m_small})
         connect(p, &Page::switched, this, [this] { if (state().value(minimizeOnUse, true).toBool()) showMinimized(); });
     connect(Toplevels::instance(), &Toplevels::changed, this, [this](Toplevel *w) {
-        if (w->pid != QCoreApplication::applicationPid() || w->title != windowTitle() || std::exchange(Page::minimized, w->minimized) == w->minimized)
+        if (w->pid != QCoreApplication::applicationPid() || w->title != windowTitle())
             return;
-        Processes::instance()->rest(w->minimized);
+        if (!std::exchange(m_opened, true) && m_onTop->isChecked())
+            OnTop::set(true); // not earlier, since labwc does this only to windows that it knows
+        if (std::exchange(Page::minimized, w->minimized) != w->minimized)
+            Processes::instance()->rest(w->minimized);
     });
-    auto *meter = new TrayMeter(this);
+    auto *meter = new TrayMeter(m_onTop, this);
     connect(meter, &TrayMeter::restoreWanted, this, &Window::restore);
     connect(meter, &TrayMeter::closeWanted, this, &QWidget::close);
     meter->show();
@@ -129,11 +133,11 @@ void Window::makeMenus()
     QMenu *file = m_menu->addMenu(tr("&File"));
     QAction *task = file->addAction(tr("Run &new task"), this, &Window::runNewTask);
     file->addAction(tr("E&xit"), this, &QWidget::close);
-    m_small->setCommonActions({task});
 
     QMenu *options = m_menu->addMenu(tr("&Options"));
-    for (const auto &[text, key, standard] : {std::tuple(tr("&Minimize on use"), minimizeOnUse, true), std::tuple(tr("&Hide when minimized"), QStringLiteral("hideMinimized"), false)}) { // the taskbar reads the second one
-        QAction *a = options->addAction(text);
+    m_onTop = options->addAction(tr("&Always on top")); // The small view and the tray icon show it as well.
+    for (const auto &[a, key, standard] : {std::tuple(m_onTop, alwaysOnTop, false), std::tuple(options->addAction(tr("&Minimize on use")), minimizeOnUse, true),
+                                           std::tuple(options->addAction(tr("&Hide when minimized")), QStringLiteral("hideMinimized"), false)}) { // the taskbar reads the last one
         a->setCheckable(true);
         a->setChecked(state().value(key, standard).toBool());
         connect(a, &QAction::toggled, this, [key = key](bool on) {
@@ -141,6 +145,8 @@ void Window::makeMenus()
             state().sync();
         });
     }
+    connect(m_onTop, &QAction::toggled, this, &OnTop::set);
+    m_small->setCommonActions({task, m_onTop});
     QMenu *first = options->addMenu(tr("Set &default tab"));
     static const char *const letters[] = {"P&rocesses", "P&erformance", "S&tartup", "Detai&ls", "Ser&vices"};
     auto *one = new QActionGroup(this);

@@ -8,7 +8,7 @@ class TrayMeter : public QSystemTrayIcon
 {
     Q_OBJECT
 public:
-    explicit TrayMeter(QObject *parent);
+    TrayMeter(QAction *onTop, QObject *parent);
 
 Q_SIGNALS:
     void restoreWanted();

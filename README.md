@@ -170,6 +170,7 @@ Some things are different from Windows, because Linux works differently:
 - Numbers of graphics cards come from the drivers that are part of Linux. They are tested with AMD, and Intel should work
   the same way. Nvidia's own driver does not give them.
 - Turning a program off under Startup counts only for labw10. Another desktop still starts it.
+- **Always on top** in the Options menu keeps it above all other windows, but not above the taskbar and Start.
 
 Win+R opens the Run window. It takes programs, folders, documents and web addresses, and can start a program with `sudo`
 rights. Close such a program when you are done with it: while its window is open, your other programs could press keys in it.

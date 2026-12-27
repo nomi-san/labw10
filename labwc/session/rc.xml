@@ -59,6 +59,20 @@
     <windowRule identifier="labw10-open-with" ownBorder="yes" skipTaskbar="yes">
       <action name="SetDecorations" decorations="border" forceSSD="yes"/><action name="AutoPlace" policy="center"/>
     </windowRule>
+    <!-- "Always on top" in Task Manager, see src/taskmgr/ontop.h. The first rule is for dialogs that open while it is on. The other
+         two run when Task Manager opens a window that nobody sees, and they change its other windows. labwc can only toggle this,
+         but with a step over "bottom" the result is always the same. "Lower" and "Raise" put dialogs in front of their window. -->
+    <windowRule identifier="labw10-taskmgr-on-top"><action name="ToggleAlwaysOnTop"/></windowRule>
+    <windowRule identifier="labw10-message-on-top" skipTaskbar="yes">
+      <action name="ForEach"><query identifier="labw10-taskmgr*"/><then>
+        <action name="ToggleAlwaysOnBottom"/><action name="ToggleAlwaysOnTop"/><action name="Lower"/><action name="Raise"/>
+      </then></action>
+    </windowRule>
+    <windowRule identifier="labw10-message-not-on-top" skipTaskbar="yes">
+      <action name="ForEach"><query identifier="labw10-taskmgr*"/><then>
+        <action name="ToggleAlwaysOnBottom"/><action name="ToggleAlwaysOnTop"/><action name="ToggleAlwaysOnTop"/><action name="Lower"/><action name="Raise"/>
+      </then></action>
+    </windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu><showIcons>yes</showIcons></menu>

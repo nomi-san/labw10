@@ -12,6 +12,7 @@ add_executable(labw10-taskmgr
 	frame.cpp frame.h
 	graph.cpp graph.h
 	machine.cpp machine.h
+	ontop.cpp ontop.h
 	page.h
 	performancepage.cpp performancepage.h
 	processes.cpp processes.h
