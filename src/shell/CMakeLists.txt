@@ -13,7 +13,7 @@ add_executable(labw10-shell
 	background.cpp background.h
 	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
-	canvas.cpp canvas.h
+	beside.h canvas.cpp canvas.h
 	daily.cpp daily.h
 	deskactions.cpp deskactions.h
 	deskgrid.cpp deskgrid.h

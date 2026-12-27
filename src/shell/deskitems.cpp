@@ -2,6 +2,7 @@
 #include "deskitems.h"
 #include "common/data.h"
 #include "common/desktopfile.h"
+#include "common/fileops.h"
 #include "common/filetype.h"
 #include "common/users.h"
 #include "folderwatch.h"
@@ -19,6 +20,7 @@
 #include <unistd.h>
 
 QString DeskItem::path() const { return QFile::decodeName(file); }
+QByteArray DeskItem::meant() const { return target.isEmpty() ? file : FileOps::clean(target); }
 
 DeskItems *DeskItems::instance()
 {

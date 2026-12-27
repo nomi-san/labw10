@@ -18,6 +18,12 @@
 
 namespace FileOps {
 
+QByteArray clean(const QByteArray &file)
+{
+    const QString text = QString::fromUtf8(file);
+    return text.toUtf8() == file ? QDir::cleanPath(text).toUtf8() : file;
+}
+
 qsizetype stem(const QString &name, bool folder)
 {
     if (folder)

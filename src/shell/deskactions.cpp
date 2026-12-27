@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "deskactions.h"
+#include "beside.h"
 #include "common/apps.h"
 #include "common/bins.h"
 #include "common/data.h"
@@ -27,18 +28,14 @@
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QScreen>
-#include <QSemaphore>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryFile>
-#include <QThreadPool>
 #include <QTimer>
 #include <cerrno>
 #include <climits>
-#include <memory>
 #include <optional>
 #include <sys/stat.h>
-#include <thread>
 #include <unistd.h>
 
 // The icons with these keys that are still there. Copies, because the folder can change while a menu is open.
@@ -51,35 +48,7 @@ static QList<DeskItem> items(const QStringList &keys)
     return all;
 }
 
-// A shortcut stands for what it leads to.
-static QByteArray clean(const QByteArray &file)
-{
-    const QString text = QString::fromUtf8(file);
-    return text.toUtf8() == file ? QDir::cleanPath(text).toUtf8() : file;
-}
-static QByteArray meant(const DeskItem &i) { return i.target.isEmpty() ? i.file : clean(i.target); }
-
 static QString nameOf(const QByteArray &file) { return QString::fromUtf8(file.mid(file.lastIndexOf('/') + 1)); }
-
-// Files can lie on a slow drive, and the taskbar must not wait for it.
-template <typename Work, typename Then>
-static void beside(Work work, Then then)
-{
-    QThreadPool::globalInstance()->start([work, then] {
-        const auto result = work();
-        QMetaObject::invokeMethod(qApp, [then, result] { then(result); });
-    });
-}
-
-// The answer, or an empty one if it does not come at once: a menu cannot wait for it either.
-template <typename Work>
-static auto soon(Work work)
-{
-    struct Answer { decltype(work()) it; QSemaphore there; };
-    const auto answer = std::make_shared<Answer>();
-    std::thread([answer, work] { answer->it = work(); answer->there.release(); }).detach();
-    return answer->there.tryAcquire(1, 200) ? answer->it : decltype(work())();
-}
 
 // Everything that needs a window happens in another program.
 static void inWindow(const QStringList &what) { Apps::start(QStringList{QStringLiteral("labw10-files")} + what, DeskItems::folder()); }
@@ -130,13 +99,13 @@ static void open(const QList<DeskItem> &files, const QList<Runnable> &runnable)
             continue;
         }
         if (!with) {
-            strange[i.mime] << address(meant(i));
+            strange[i.mime] << address(i.meant());
             continue;
         }
         auto job = std::find_if(jobs.begin(), jobs.end(), [with](const auto &j) { return j.first == with; });
         if (job == jobs.end())
             job = jobs.insert(jobs.end(), {with, {}});
-        job->second << meant(i);
+        job->second << i.meant();
     }
     for (const auto &[with, all] : std::as_const(jobs))
         Apps::open(with, all);
@@ -234,7 +203,7 @@ static FileOps::Made makeShortcut(const QByteArray &folder, const QByteArray &fi
     if (S_ISLNK(s.st_mode)) {
         char to[PATH_MAX];
         const ssize_t n = readlink(file.constData(), to, sizeof to);
-        return n > 0 ? FileOps::makeLink(folder, name, clean(to[0] == '/' ? QByteArray(to, n) : file.left(file.lastIndexOf('/') + 1) + QByteArray(to, n))) : FileOps::Made{{}, errno};
+        return n > 0 ? FileOps::makeLink(folder, name, FileOps::clean(to[0] == '/' ? QByteArray(to, n) : file.left(file.lastIndexOf('/') + 1) + QByteArray(to, n))) : FileOps::Made{{}, errno};
     }
     if (S_ISREG(s.st_mode) && Runnable::of(file, FileType::of(file).name()).isStarter())
         return FileOps::makeFile(folder, name, file);
@@ -401,7 +370,7 @@ static void addPins(QMenu *m, const DeskItem &i)
     const auto add = [m](bool pinned, const QString &pin, const QString &unpin, auto set) { m->addAction(pinned ? unpin : pin, [set, pinned] { set(!pinned); }); };
     const QString toStart = DeskActions::tr("&Pin to Start"), fromStart = DeskActions::tr("Un&pin from Start");
     const QString place = i.kind == DeskItem::Computer ? QStringLiteral("computer:///") : i.kind == DeskItem::Bin ? QStringLiteral("trash:///")
-        : i.kind == DeskItem::Home ? address(QFile::encodeName(QDir::homePath())) : i.kind == DeskItem::Folder ? address(meant(i)) : QString();
+        : i.kind == DeskItem::Home ? address(QFile::encodeName(QDir::homePath())) : i.kind == DeskItem::Folder ? address(i.meant()) : QString();
     if (!place.isEmpty())
         return add(TileArea::instance()->isPinned(place), toStart, fromStart, [place](bool on) { TileArea::instance()->setPinned(place, on); });
 
@@ -500,9 +469,9 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
         m->addAction(tr("Empty Recycle &Bin"), [] { inWindow({QStringLiteral("empty-bin")}); })->setEnabled(soon([] { return std::optional(!Bins::all().isEmpty()); }).value_or(true));
 
     if (one && one->kind == DeskItem::Folder && QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
-        m->addAction(tr("Open terminal &here"), [dir = QFile::decodeName(meant(*one))] { Apps::start({Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, dir); });
+        m->addAction(tr("Open terminal &here"), [dir = QFile::decodeName(one->meant())] { Apps::start({Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, dir); });
     if (one && !one->target.isEmpty() && !one->broken)
-        m->addAction(tr("Open file locat&ion"), [file = meant(*one)] { FileManager::show({file}); });
+        m->addAction(tr("Open file locat&ion"), [file = one->meant()] { FileManager::show({file}); });
 
     // As in Windows, folders have this only if there is a choice.
     const QString type = chosen.isEmpty() ? QString() : chosen.first().mime;
@@ -510,7 +479,7 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
         QByteArrayList files;
         QStringList ask{QStringLiteral("open-with")};
         for (const DeskItem &i : chosen) {
-            files << meant(i);
+            files << i.meant();
             ask << address(files.last());
         }
         const QList<const App *> able = MimeApps::all(type);
@@ -533,7 +502,7 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
         m->addAction(tr("Cu&t"), this, [this, keys] { copy(keys, true); });
         m->addAction(tr("&Copy"), this, [this, keys] { copy(keys, false); });
         if (one && one->kind == DeskItem::Folder && FileClip::holds(QGuiApplication::clipboard()->mimeData()))
-            m->addAction(tr("&Paste"), this, [this, folder = meant(*one)] { paste({}, folder); });
+            m->addAction(tr("&Paste"), this, [this, folder = one->meant()] { paste({}, folder); });
         m->addSeparator();
         if (every([](const DeskItem &i) { return i.kind != DeskItem::Starter; }))
             m->addAction(tr("Create &shortcut"), this, [this, keys] { link(keys); });

@@ -26,6 +26,7 @@ struct DeskItem {
 
     bool isFile() const { return kind >= Folder; }
     QString path() const; // of the file
+    QByteArray meant() const; // the file, or where the shortcut leads
 };
 
 class DeskItems : public QObject

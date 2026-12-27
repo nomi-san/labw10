@@ -24,6 +24,7 @@ int move(int folder, const QByteArray &file, int toFolder, const QByteArray &to)
 // Some drives have none, which gives an error too.
 Made toBin(const QByteArray &file);
 
+QByteArray clean(const QByteArray &file); // its whole path without "." and ".."
 qsizetype stem(const QString &name, bool folder); // how long the name is without its extension
 QString numbered(const QString &name, int number, bool folder); // "Notes (2).txt"
 QByteArray numbered(const QByteArray &name, int number, bool folder);
