@@ -29,7 +29,9 @@ public:
     bool isOnName(const QString &key, const QPoint &pointer) const;
     QPointF cellAt(const QPoint &pointer) const; // where an icon goes that is put there
     QPointF cellOf(const QPointF &corner) const; // of an icon whose upper left corner is there, also between the cells
+    QPointF cornerOf(const QString &key) const;
     DragPicture::Icon drawn(const QString &key, const QPoint &pointer); // without the background, to follow the pointer
+    void refreshGap(const QPointF &cell); // the line above this cell
     const QList<Placed> &placed() const { return m_placed; }
     QSizeF cellSize() const;
     void refresh(const QString &key);       // it looks different now
@@ -46,6 +48,10 @@ protected:
     void mouseReleaseEvent(QMouseEvent *) override;
     void mouseDoubleClickEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragMoveEvent(QDragMoveEvent *) override;
+    void dragLeaveEvent(QDragLeaveEvent *) override;
+    void dropEvent(QDropEvent *) override;
     void wheelEvent(QWheelEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override;
@@ -63,6 +69,7 @@ private:
     QPoint corner() const; // of the first cell, in pixels
     void paintIcon(QPainter &p, const Icon &i, bool dragged = false);
     void paintName(QPainter &p, const QRect &r, const QStringList &lines, bool dragged) const;
+    QRect gapArea(const QPointF &cell) const;
     QPixmap pictureOf(const DeskItem &item);
     const QPixmap &arrow();
     QPoint toPixels(const QPoint &everywhere) const;

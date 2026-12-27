@@ -13,6 +13,7 @@
 #include <optional>
 
 class DeskActions;
+class DeskDrag;
 class DeskView;
 class QKeyEvent;
 class QWindow;
@@ -60,8 +61,18 @@ public:
     void welcome(const QString &key, const QPoint &at); // A new file goes to the place next to the pointer, and gets the field for its name.
     // Another program brings files, which may take a while. Until it says that they have arrived, all new ones go to this place, one
     // below the other. Without a place they fill the first gaps. In the end they are chosen, if the user has not done anything else.
-    void expect(const QPoint &at);
+    void expect(const QPoint &at, bool dropped = false); // dropped: between others, if there are no gaps
     void arrived(const QByteArrayList &names);
+
+    // Dragging. All places are in the coordinates of all screens.
+    DeskDrag *drag() const { return m_drag; }
+    QString iconAt(const QPoint &p) const;
+    DeskView *viewAt(const QPoint &p) const;
+    DeskView *viewOf(const QString &key) const;
+    void shift(const QStringList &keys, const QPoint &from, const QPoint &to); // They keep their places to each other.
+    void gather(const QStringList &keys, const QPoint &at); // one below the other
+    std::optional<QPointF> gap(const DeskView *view) const { return m_gap && m_gap->first == view ? std::optional(m_gap->second) : std::nullopt; } // the cell below the line
+    void showGap(); // or not
 
     // From the views. All places are in the coordinates of all screens.
     void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
@@ -77,9 +88,10 @@ private:
     DesktopIcons();
     QList<DeskView *> viewsInOrder() const; // the one of the main screen first
     static QList<DeskPlaces::Room> roomsOf(const QList<DeskView *> &views);
-    QString iconAt(const QPoint &p) const;
-    DeskView *viewOf(const QString &key) const;
     QPointF middleOf(const QString &key) const;
+    using Gap = std::pair<const DeskView *, QPointF>;
+    std::optional<Gap> gapAt(const QPoint &p) const;
+    void put(const QList<std::pair<QString, QPointF>> &corners, const QPoint &pointer);
     void choose(const QSet<QString> &keys);
     void setCurrent(const QString &key);
     void setHot(const QString &key);
@@ -95,6 +107,7 @@ private:
     QList<DeskView *> m_views;
     DeskPlaces m_places;
     DeskActions *m_actions;
+    DeskDrag *m_drag;
     Thumbnails *m_thumbnails;
     QTimer m_save, m_saveSize, m_renameSoon;
     int m_size = 48;
@@ -113,6 +126,8 @@ private:
     QPointer<RenameField> m_field;
     QString m_renamed, m_awaited; // awaited: a new file that has not been read yet
     std::optional<QPoint> m_landing; // where new files go
+    bool m_between = false; // whether they go between the others
+    std::optional<Gap> m_gap;
     QSet<QString> m_arrived, m_brought; // arrived: have not been read yet. brought: are there and were chosen
     bool m_choose = false; // those that arrive
     QString m_typed;

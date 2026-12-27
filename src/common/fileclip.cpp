@@ -10,7 +10,7 @@ namespace FileClip {
 // GNOME, Xfce, LXQt and KDE. Each has its own way to say whether the files shall be moved. Dolphin gives only the last two.
 static const QString gnome = QStringLiteral("x-special/gnome-copied-files"), kde = QStringLiteral("application/x-kde-cutselection"), plain = QStringLiteral("text/uri-list");
 
-QMimeData *data(const Files &files)
+QMimeData *data(const Files &files, bool dragged)
 {
     auto *d = new QMimeData;
     QString text;
@@ -20,6 +20,8 @@ QMimeData *data(const Files &files)
     }
     d->setText(text);
     d->setData(plain, files.addresses.join("\r\n") + "\r\n");
+    if (dragged) // The keys say what happens to them, and not the data.
+        return d;
     d->setData(gnome, (files.cut ? "cut\n" : "copy\n") + files.addresses.join('\n'));
     d->setData(kde, files.cut ? "1" : "0");
     return d;

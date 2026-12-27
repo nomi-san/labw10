@@ -5,6 +5,7 @@
 #include "common/fileops.h"
 #include "common/thumbs.h"
 #include "deskactions.h"
+#include "deskdrag.h"
 #include "deskitems.h"
 #include "deskview.h"
 #include "renamefield.h"
@@ -38,7 +39,7 @@ DesktopIcons *DesktopIcons::instance()
     return d;
 }
 
-DesktopIcons::DesktopIcons() : QObject(qApp), m_actions(new DeskActions(this)), m_thumbnails(new Thumbnails(this))
+DesktopIcons::DesktopIcons() : QObject(qApp), m_actions(new DeskActions(this)), m_drag(new DeskDrag(this)), m_thumbnails(new Thumbnails(this))
 {
     m_places.load(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/desktop.json"));
     m_save.setSingleShot(true);
@@ -173,13 +174,14 @@ void DesktopIcons::arrange()
     }
 }
 
-bool DesktopIcons::isChosen(const QString &key) const { return m_active && !m_field && m_chosen.contains(key); }
+bool DesktopIcons::isChosen(const QString &key) const { return (m_active && !m_field && m_chosen.contains(key)) || (m_drag->target() == key && !key.isEmpty()); }
 bool DesktopIcons::isRenamed(const QString &key) const { return m_field && m_renamed == key; }
 bool DesktopIcons::isCut(const QString &key) const { return m_actions->isCut(key); }
 
-void DesktopIcons::expect(const QPoint &at)
+void DesktopIcons::expect(const QPoint &at, bool dropped)
 {
     m_landing = at.isNull() ? std::nullopt : std::optional(at);
+    m_between = m_auto && dropped;
     m_arrived.clear();
     m_brought.clear();
     m_choose = true;
@@ -205,6 +207,9 @@ static QList<QPointF> cellsOf(const DeskView *view, const QStringList &without =
     return all;
 }
 
+// The place of the nth icon that goes between the one in this cell and the one before it
+static QPointF inGap(const QPointF &cell, int n) { return cell + QPointF(0, -0.5 + n * 0.0001); }
+
 // Those that have no place yet stand one below the other from there on.
 void DesktopIcons::land(const QStringList &keys)
 {
@@ -213,6 +218,13 @@ void DesktopIcons::land(const QStringList &keys)
     for (qsizetype v = 0; v < views.size(); ++v) {
         if (!views[v]->onScreen()->geometry().contains(*m_landing))
             continue;
+        if (const auto gap = m_between ? gapAt(*m_landing) : std::nullopt) {
+            int n = 0;
+            for (const QString &k : keys)
+                if (const DeskItem *i = DeskItems::instance()->find(k); i && i->isFile() && !m_places.knows(k))
+                    m_places.put(k, {int(v), inGap(gap->second, n++)}, rooms);
+            continue;
+        }
         QList<QPointF> taken = cellsOf(views[v]);
         const QPointF first = views[v]->cellAt(*m_landing), last = rooms[v].last();
         const double x = first.x() - qFloor(first.x()), y = first.y() - qFloor(first.y()); // beside the grid, if they are not aligned to it
@@ -373,12 +385,16 @@ QPointF DesktopIcons::middleOf(const QString &key) const
     return v ? QPointF(v->areaOf(key).topLeft()) + QPointF(v->cellSize().width() / 2, v->cellSize().height() / 2) : QPointF();
 }
 
+DeskView *DesktopIcons::viewAt(const QPoint &p) const
+{
+    const auto it = std::find_if(m_views.cbegin(), m_views.cend(), [&p](const DeskView *v) { return v->onScreen()->geometry().contains(p); });
+    return it == m_views.cend() ? nullptr : *it;
+}
+
 QString DesktopIcons::iconAt(const QPoint &p) const
 {
-    for (const DeskView *v : m_views)
-        if (v->onScreen()->geometry().contains(p))
-            return v->at(p);
-    return {};
+    const DeskView *v = viewAt(p);
+    return v ? v->at(p) : QString();
 }
 
 // --- how they look ---
@@ -489,6 +505,12 @@ void DesktopIcons::move(const QPoint &at, Qt::MouseButtons buttons, Qt::Keyboard
         drawFrame(at, keys);
     } else if (!buttons) {
         setHot(iconAt(at));
+    } else if (!m_pressed.isEmpty() && (at - m_from).manhattanLength() >= 4) {
+        m_pressed.clear();
+        m_onRelease = Nothing;
+        m_onName = false;
+        setHot({});
+        m_drag->begin(chosen(), m_from, buttons & Qt::LeftButton ? Qt::LeftButton : Qt::RightButton);
     }
 }
 
@@ -507,6 +529,102 @@ void DesktopIcons::drawFrame(const QPoint &to, Qt::KeyboardModifiers keys)
     choose(keys & Qt::ControlModifier ? (m_before - touched) + (touched - m_before) : m_before + touched);
 }
 
+// --- dragged icons ---
+
+void DesktopIcons::shift(const QStringList &keys, const QPoint &from, const QPoint &to)
+{
+    QList<std::pair<QString, QPointF>> corners;
+    for (const QString &k : keys)
+        if (const DeskView *v = viewOf(k))
+            corners.append({k, v->cornerOf(k) + to - from});
+    put(corners, to);
+}
+
+void DesktopIcons::gather(const QStringList &keys, const QPoint &at)
+{
+    const DeskView *v = viewAt(at);
+    if (!v)
+        return;
+    QList<std::pair<QString, QPointF>> corners;
+    for (const QString &k : keys)
+        corners.append({k, at + QPointF(-v->cellSize().width() / 2, v->cellSize().height() * (corners.size() - 0.25))});
+    put(corners, at);
+}
+
+// Each goes to its cell if that is free, and otherwise to the nearest one that is. The icons that are there already stay.
+void DesktopIcons::put(const QList<std::pair<QString, QPointF>> &corners, const QPoint &pointer)
+{
+    const QList<DeskView *> views = viewsInOrder();
+    const QList<DeskPlaces::Room> rooms = roomsOf(views);
+    QStringList keys;
+    for (const auto &[key, corner] : corners)
+        keys << key;
+    if (const auto gap = m_auto ? gapAt(pointer) : std::nullopt) {
+        for (int n = 0; n < keys.size(); ++n)
+            m_places.put(keys[n], {int(views.indexOf(gap->first)), inGap(gap->second, n)}, rooms);
+        return arrange();
+    }
+    QList<QList<QPointF>> taken;
+    for (const DeskView *v : views)
+        taken << cellsOf(v, keys);
+    struct Wish { QString key; int room; QPointF cell; };
+    QList<Wish> wishes;
+    for (const auto &[key, corner] : corners) {
+        const auto on = [&views](const QPointF &p) { return std::find_if(views.cbegin(), views.cend(), [&p](const DeskView *v) { return v->onScreen()->geometry().contains(p.toPoint()); }) - views.cbegin(); };
+        const DeskView *here = viewAt(pointer);
+        if (!here)
+            return;
+        auto room = on(corner + QPointF(here->cellSize().width() / 2, here->cellSize().height() / 2)); // where its middle is
+        if (room == views.size())
+            room = views.indexOf(here);
+        wishes.append({key, int(room), views[room]->cellOf(corner)});
+    }
+    for (const bool exactly : {true, false})
+        wishes.removeIf([&](const Wish &w) {
+            QPointF cell = m_align ? QPointF(w.cell.toPoint()) : w.cell;
+            QList<QPointF> &full = taken[w.room];
+            if (m_align && (!rooms[w.room].contains(cell) || std::any_of(full.cbegin(), full.cend(), [&cell](const QPointF &t) { return DeskPlaces::overlap(t, cell); }))) {
+                if (exactly)
+                    return false;
+                cell = DeskPlaces::nearest(w.cell, rooms[w.room], full, true);
+            }
+            full << cell;
+            m_places.put(w.key, {w.room, cell}, rooms);
+            return true;
+        });
+    arrange();
+}
+
+// Before or after the nearest icon, and at the top left if there is none
+std::optional<DesktopIcons::Gap> DesktopIcons::gapAt(const QPoint &p) const
+{
+    const DeskView *v = viewAt(p);
+    if (!v)
+        return {};
+    Gap best{v, {}};
+    double least = -1;
+    for (const DeskView::Placed &i : v->placed()) {
+        const QPointF way = p - v->cornerOf(i.key) - QPointF(v->cellSize().width() / 2, v->cellSize().height() / 2);
+        if (const double far = QPointF::dotProduct(way, way); least < 0 || far < least) {
+            least = far;
+            best.second = i.cell + QPointF(0, way.y() > 0 ? 1 : 0);
+        }
+    }
+    return best;
+}
+
+void DesktopIcons::showGap()
+{
+    const auto now = m_auto && m_drag->isPlacing() ? gapAt(m_drag->pointer()) : std::nullopt, before = std::exchange(m_gap, now);
+    if (now == before)
+        return;
+    for (const auto &g : {before, now})
+        if (g)
+            for (DeskView *v : std::as_const(m_views))
+                if (v == g->first)
+                    v->refreshGap(g->second);
+}
+
 void DesktopIcons::release(const QPoint &at, Qt::MouseButton button)
 {
     if (button == Qt::LeftButton && std::exchange(m_framing, false)) {
@@ -514,10 +632,11 @@ void DesktopIcons::release(const QPoint &at, Qt::MouseButton button)
         setHot(iconAt(at));
         return;
     }
-    if (button == Qt::LeftButton && m_onRelease != Nothing && iconAt(at) == m_pressed)
-        choose(m_onRelease == OnlyThis ? QSet<QString>{m_pressed} : m_chosen - QSet<QString>{m_pressed});
+    const QString pressed = std::exchange(m_pressed, {});
+    if (button == Qt::LeftButton && m_onRelease != Nothing && iconAt(at) == pressed)
+        choose(m_onRelease == OnlyThis ? QSet<QString>{pressed} : m_chosen - QSet<QString>{pressed});
     m_onRelease = Nothing;
-    if (button == Qt::LeftButton && std::exchange(m_onName, false) && iconAt(at) == m_pressed)
+    if (button == Qt::LeftButton && std::exchange(m_onName, false) && iconAt(at) == pressed)
         m_renameSoon.start(); // unless it becomes a double click
 }
 

@@ -2,6 +2,7 @@
 #include "deskview.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "deskdrag.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "look.h"
@@ -17,6 +18,7 @@
 DeskView::DeskView(QScreen *screen) : Wallpaper(screen)
 {
     setMouseTracking(true);
+    setAcceptDrops(true);
     setFocusPolicy(Qt::StrongFocus);
     setFocus();
     connect(DesktopIcons::instance()->thumbnails(), &Thumbnails::arrived, this, [this](const QString &key) {
@@ -149,6 +151,12 @@ QPointF DeskView::cellAt(const QPoint &pointer) const
     return QPointF(qBound(0, p.x() / m_grid.cell.width(), cells.width() - 1), qBound(0, p.y() / m_grid.cell.height(), cells.height() - 1));
 }
 
+QPointF DeskView::cornerOf(const QString &key) const
+{
+    const Icon *i = find(key);
+    return i ? QPointF(i->corner) / m_grid.scale + onScreen()->geometry().topLeft() : QPointF();
+}
+
 QSizeF DeskView::cellSize() const { return QSizeF(m_grid.cell) / devicePixelRatioF(); }
 
 void DeskView::refresh(const QString &key)
@@ -165,7 +173,15 @@ void DeskView::moveFrame(const QRect &from, const QRect &to)
     paintAgain((QRegion(a).xored(b) | lines(a) | lines(b)) & rect());
 }
 
-bool DeskView::drawsElsewhere() const { return !DesktopIcons::instance()->frame().isNull(); }
+bool DeskView::drawsElsewhere() const { return !DesktopIcons::instance()->frame().isNull() || DesktopIcons::instance()->gap(this); }
+
+QRect DeskView::gapArea(const QPointF &cell) const
+{
+    const int line = qMax(1, int(m_grid.scale));
+    return {corner() + QPoint(qRound(cell.x() * m_grid.cell.width()), qRound(cell.y() * m_grid.cell.height()) - 2 * line), QSize(m_grid.cell.width(), 6 * line)};
+}
+
+void DeskView::refreshGap(const QPointF &cell) { paintAgain(part(gapArea(cell))); }
 
 DragPicture::Icon DeskView::drawn(const QString &key, const QPoint &pointer)
 {
@@ -211,6 +227,14 @@ void DeskView::paintIcons(QPainter &p, const QRegion &dirty)
         p.fillRect(r.adjusted(line, line, -line, -line), QColor(0x00, 0x66, 0xcc, 70));
         for (const QRect &edge : QRegion(r) - r.adjusted(line, line, -line, -line))
             p.fillRect(edge, QColor(0x00, 0x78, 0xd7));
+    }
+    if (const auto gap = DesktopIcons::instance()->gap(this)) { // where a dragged icon goes between the others
+        const QRect r = gapArea(*gap);
+        const int line = r.height() / 6;
+        p.fillRect(r.adjusted(0, 2 * line, 0, -2 * line), Qt::white);
+        for (const int n : {1, 2})
+            for (const int x : {r.left(), r.right() + 1 - n * line})
+                p.fillRect(x, r.top() + (n - 1) * line, n * line, (8 - 2 * n) * line, Qt::white);
     }
 }
 
@@ -436,6 +460,13 @@ void DeskView::mousePressEvent(QMouseEvent *e) { DesktopIcons::instance()->press
 void DeskView::mouseMoveEvent(QMouseEvent *e) { DesktopIcons::instance()->move(placeOf(e, onScreen()), e->buttons(), e->modifiers()); }
 void DeskView::mouseDoubleClickEvent(QMouseEvent *e) { DesktopIcons::instance()->doubleClick(placeOf(e, onScreen()), e->button()); }
 void DeskView::leaveEvent(QEvent *) { DesktopIcons::instance()->leave(); }
+
+static QPoint placeOf(const QDropEvent *e, const QScreen *s) { return e->position().toPoint() + s->geometry().topLeft(); }
+
+void DeskView::dragEnterEvent(QDragEnterEvent *e) { DesktopIcons::instance()->drag()->enter(e, placeOf(e, onScreen())); }
+void DeskView::dragMoveEvent(QDragMoveEvent *e) { DesktopIcons::instance()->drag()->over(e, placeOf(e, onScreen())); }
+void DeskView::dragLeaveEvent(QDragLeaveEvent *) { DesktopIcons::instance()->drag()->leave(); }
+void DeskView::dropEvent(QDropEvent *e) { DesktopIcons::instance()->drag()->drop(e, placeOf(e, onScreen())); }
 
 void DeskView::mouseReleaseEvent(QMouseEvent *e)
 {

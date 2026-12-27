@@ -2,6 +2,7 @@
 // What can be done with the icons on the desktop, and the right-click menus that offer it. Which icons are chosen, and where they
 // stand, is the business of DesktopIcons.
 #pragma once
+#include "common/fileclip.h"
 #include "common/fileops.h"
 
 #include <QObject>
@@ -13,6 +14,7 @@
 class DeskView;
 class QMenu;
 struct DeskItem;
+struct Runnable;
 
 class DeskActions : public QObject
 {
@@ -27,6 +29,12 @@ public:
     void copy(const QStringList &keys, bool cut); // to the clipboard
     void paste(const QPoint &at = {}, const QByteArray &folder = {}); // into the folder of the desktop if no other one is named
     void pasteLinks(const QPoint &at); // shortcuts to what is on the clipboard
+    // Files come into a folder, or to this place of the desktop if none is named.
+    struct Goal { QByteArray folder; QPoint at; bool dropped = false; };
+    static void bring(const FileClip::Files &files, const Goal &to);
+    static void bringLinks(const QByteArrayList &addresses, const Goal &to);
+    static void toBin(const QByteArrayList &addresses);
+    static void openWith(const Runnable &program, const QByteArrayList &addresses); // asks first if it may not run yet
     void remove(const QStringList &keys, bool forGood = false); // Otherwise they go to the Recycle Bin.
     void undo();
     bool isCut(const QString &key) const { return m_cut.contains(key); }

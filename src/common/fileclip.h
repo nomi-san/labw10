@@ -12,7 +12,7 @@ struct Files {
     bool cut = false;         // They shall be moved.
 };
 
-QMimeData *data(const Files &files);
+QMimeData *data(const Files &files, bool dragged = false);
 bool holds(const QMimeData *data); // This does not wait for the program that has the files, and read() does.
 Files read(const QMimeData *data);
 

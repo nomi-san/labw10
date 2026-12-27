@@ -210,9 +210,11 @@ static FileOps::Made makeShortcut(const QByteArray &folder, const QByteArray &fi
     return FileOps::makeLink(folder, QString(name).insert(FileOps::stem(name, S_ISDIR(s.st_mode)), DeskActions::tr(" - Shortcut")), file);
 }
 
-static void makeShortcuts(const QList<QByteArray> &files)
+static QByteArray desktop() { return QFile::encodeName(DeskItems::folder()); }
+
+static void makeShortcuts(const QList<QByteArray> &files, const QByteArray &folder)
 {
-    beside([files, folder = QFile::encodeName(DeskItems::folder())] {
+    beside([files, folder] {
         QByteArrayList names;
         QList<Undo::Step> steps;
         Failure failed;
@@ -227,9 +229,10 @@ static void makeShortcuts(const QList<QByteArray> &files)
         }
         Undo::add(Undo::New, steps);
         return std::pair(names, failed);
-    }, [](const std::pair<QByteArrayList, Failure> &done) {
+    }, [folder](const std::pair<QByteArrayList, Failure> &done) {
         tell(QStringLiteral("shortcut"), done.second);
-        DesktopIcons::instance()->arrived(done.first);
+        if (folder == desktop())
+            DesktopIcons::instance()->arrived(done.first);
     });
 }
 
@@ -240,12 +243,12 @@ void DeskActions::link(const QStringList &keys)
         if (i.isFile() && i.kind != DeskItem::Starter)
             files << i.file;
     DesktopIcons::instance()->expect({});
-    makeShortcuts(files);
+    makeShortcuts(files, desktop());
 }
 
 void DeskActions::make(const QPoint &at, const QString &what, const QString &name, const Making &how)
 {
-    beside([how, name, folder = QFile::encodeName(DeskItems::folder())] {
+    beside([how, name, folder = desktop()] {
         const FileOps::Made made = how(folder, name);
         if (!made.error)
             Undo::add(Undo::New, {{{}, folder + '/' + made.name}});
@@ -325,12 +328,40 @@ static void withClipboard(Then then, int tries = 10)
         QTimer::singleShot(30, qApp, [then, tries] { withClipboard(then, tries - 1); });
 }
 
+void DeskActions::bring(const FileClip::Files &files, const Goal &to)
+{
+    if (to.folder.isEmpty())
+        DesktopIcons::instance()->expect(to.at, to.dropped);
+    inWindow(QStringList{files.cut ? QStringLiteral("move") : QStringLiteral("copy"), address(to.folder.isEmpty() ? desktop() : to.folder)} + listed(files.addresses));
+}
+
+void DeskActions::bringLinks(const QByteArrayList &addresses, const Goal &to)
+{
+    QList<QByteArray> files;
+    for (const QByteArray &a : addresses)
+        if (const QByteArray file = FileClip::fileOf(a); !file.isEmpty())
+            files << file;
+    if (to.folder.isEmpty())
+        DesktopIcons::instance()->expect(to.at, to.dropped);
+    makeShortcuts(files, to.folder.isEmpty() ? desktop() : to.folder);
+}
+
+void DeskActions::toBin(const QByteArrayList &addresses) { inWindow(QStringList{QStringLiteral("bin")} + listed(addresses)); }
+
+void DeskActions::openWith(const Runnable &program, const QByteArrayList &addresses)
+{
+    QByteArrayList files;
+    for (const QByteArray &a : addresses)
+        if (const QByteArray file = FileClip::fileOf(a); !file.isEmpty())
+            files << file;
+    if (!files.isEmpty() && (!program.allowed || !program.start(files)))
+        inWindow(QStringList{QStringLiteral("run"), address(program.file)} + listed(addresses));
+}
+
 void DeskActions::paste(const QPoint &at, const QByteArray &folder)
 {
     withClipboard([this, at, folder](const FileClip::Files &files) {
-        if (folder.isEmpty())
-            DesktopIcons::instance()->expect(at);
-        inWindow(QStringList{files.cut ? QStringLiteral("move") : QStringLiteral("copy"), address(folder.isEmpty() ? QFile::encodeName(DeskItems::folder()) : folder)} + listed(files.addresses));
+        bring(files, {folder, at});
         if (files.cut) { // They can be moved only once.
             QGuiApplication::clipboard()->clear();
             mark({});
@@ -340,14 +371,7 @@ void DeskActions::paste(const QPoint &at, const QByteArray &folder)
 
 void DeskActions::pasteLinks(const QPoint &at)
 {
-    withClipboard([at](const FileClip::Files &all) {
-        QList<QByteArray> files;
-        for (const QByteArray &a : all.addresses)
-            if (const QByteArray file = FileClip::fileOf(a); !file.isEmpty())
-                files << file;
-        DesktopIcons::instance()->expect(at);
-        makeShortcuts(files);
-    });
+    withClipboard([at](const FileClip::Files &files) { bringLinks(files.addresses, {{}, at}); });
 }
 
 void DeskActions::remove(const QStringList &keys, bool forGood)
@@ -357,7 +381,7 @@ void DeskActions::remove(const QStringList &keys, bool forGood)
         if (i.isFile())
             files << FileClip::addressOf(i.file);
     if (!files.isEmpty())
-        inWindow(QStringList{forGood ? QStringLiteral("delete") : QStringLiteral("bin")} + listed(files));
+        forGood ? inWindow(QStringList{QStringLiteral("delete")} + listed(files)) : toBin(files);
 }
 
 void DeskActions::undo() { inWindow({QStringLiteral("undo")}); }
@@ -439,7 +463,7 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
     fresh->addAction(QIcon::fromTheme(QStringLiteral("folder")), tr("&Folder"), this, [this, at] { make(at, QStringLiteral("folder"), tr("New folder"), &FileOps::makeFolder); });
     fresh->addAction(QIcon::fromTheme(QStringLiteral("link"), QIcon::fromTheme(QStringLiteral("emblem-symbolic-link"))), tr("&Shortcut"), [at] {
         DesktopIcons::instance()->expect(at);
-        inWindow({QStringLiteral("new-shortcut"), address(QFile::encodeName(DeskItems::folder()))});
+        inWindow({QStringLiteral("new-shortcut"), address(desktop())});
     });
     fresh->addSeparator();
     const auto iconOf = [types = QMimeDatabase()](const QString &file) {
