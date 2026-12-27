@@ -1,0 +1,238 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 21:38:57 +0700
+Subject: [PATCH] view: do not resize windows of a fixed size
+
+---
+ include/view.h                     |  4 ++++
+ src/action.c                       |  4 ++--
+ src/foreign-toplevel/wlr-foreign.c |  3 +++
+ src/input/cursor.c                 | 25 +++++++++++++------------
+ src/interactive.c                  |  8 +++++++-
+ src/ssd/ssd-extents.c              |  4 ++--
+ src/ssd/ssd-titlebar.c             |  2 +-
+ src/view.c                         | 27 +++++++++++++++++++++------
+ 8 files changed, 53 insertions(+), 24 deletions(-)
+
+diff --git a/include/view.h b/include/view.h
+index caaba04..9b6bb8b 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -624,10 +624,14 @@ void view_set_icon(struct view *view, const char *icon_name,
+ 	struct wl_array *buffers);
+ 
+ struct view_size_hints view_get_size_hints(struct view *view);
++/* returns those of the edges that the client allows to be moved */
++enum lab_edge view_get_resizable_edges(struct view *view, enum lab_edge edges);
+ /* returns true if the client does not allow any other size */
+ bool view_has_fixed_size(struct view *view);
+ /* returns true if view belongs to another one, or if a window rule says so */
+ bool view_is_dialog(struct view *view);
++/* returns true if the user may maximize view and drag it to edges to snap it */
++bool view_is_maximizable(struct view *view);
+ /* returns true if view is without a titlebar and draws its border itself */
+ bool view_has_own_border(struct view *view);
+ void view_adjust_size(struct view *view, int *w, int *h);
+diff --git a/src/action.c b/src/action.c
+index f20a967..9a0a470 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -1110,7 +1110,7 @@ run_action(struct view *view, struct action *action,
+ 		break;
+ 	case ACTION_TYPE_TOGGLE_SNAP_TO_EDGE:
+ 	case ACTION_TYPE_SNAP_TO_EDGE:
+-		if (view) {
++		if (view && !view_has_fixed_size(view)) {
+ 			/* Config parsing makes sure that direction is a valid direction */
+ 			enum lab_edge edge = action_get_int(action, "direction", 0);
+ 			if (action->type == ACTION_TYPE_TOGGLE_SNAP_TO_EDGE
+@@ -1193,7 +1193,7 @@ run_action(struct view *view, struct action *action,
+ 		}
+ 		break;
+ 	case ACTION_TYPE_MAXIMIZE:
+-		if (view) {
++		if (view && view_is_maximizable(view)) {
+ 			enum view_axis axis = action_get_int(action,
+ 				"direction", VIEW_AXIS_BOTH);
+ 			view_maximize(view, axis);
+diff --git a/src/foreign-toplevel/wlr-foreign.c b/src/foreign-toplevel/wlr-foreign.c
+index 345339d..71c379e 100644
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -25,6 +25,9 @@ handle_request_maximize(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, wlr_toplevel, on.request_maximize);
+ 	struct wlr_foreign_toplevel_handle_v1_maximized_event *event = data;
+ 
++	if (event->maximized && !view_is_maximizable(wlr_toplevel->view)) {
++		return;
++	}
+ 	view_maximize(wlr_toplevel->view,
+ 		event->maximized ? VIEW_AXIS_BOTH : VIEW_AXIS_NONE);
+ }
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 43c8590..6eefd05 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -115,13 +115,6 @@ cursor_get_from_edge(enum lab_edge resize_edges)
+ 	}
+ }
+ 
+-static enum lab_cursors
+-cursor_get_from_ssd(enum lab_node_type view_area)
+-{
+-	enum lab_edge resize_edges = node_type_to_edges(view_area);
+-	return cursor_get_from_edge(resize_edges);
+-}
+-
+ static struct wlr_surface *
+ get_toplevel(struct wlr_surface *surface)
+ {
+@@ -357,6 +350,13 @@ process_cursor_resize(uint32_t time)
+ 	}
+ 
+ 	resistance_resize_apply(view, &new_view_geo);
++	struct view_size_hints hints = view_get_size_hints(view);
++	if (hints.max_width > 0) {
++		new_view_geo.width = MIN(new_view_geo.width, hints.max_width);
++	}
++	if (hints.max_height > 0) {
++		new_view_geo.height = MIN(new_view_geo.height, hints.max_height);
++	}
+ 	view_adjust_size(view, &new_view_geo.width, &new_view_geo.height);
+ 
+ 	if (server.resize_edges & LAB_EDGE_TOP) {
+@@ -598,12 +598,13 @@ cursor_update_common(const struct cursor_context *ctx,
+ 		 */
+ 		wlr_seat_pointer_notify_clear_focus(wlr_seat);
+ 		if (!seat->drag.active) {
+-			enum lab_cursors cursor = cursor_get_from_ssd(ctx->type);
+-			if (ctx->view && ctx->view->shaded && cursor > LAB_CURSOR_GRAB) {
+-				/* Prevent resize cursor on borders for shaded SSD */
+-				cursor = LAB_CURSOR_DEFAULT;
++			enum lab_edge edges = node_type_to_edges(ctx->type);
++			if (ctx->view) {
++				/* Prevent resize cursor on borders that stay in place */
++				edges = ctx->view->shaded ? LAB_EDGE_NONE
++					: view_get_resizable_edges(ctx->view, edges);
+ 			}
+-			cursor_set(seat, cursor);
++			cursor_set(seat, cursor_get_from_edge(edges));
+ 		}
+ 	}
+ }
+diff --git a/src/interactive.c b/src/interactive.c
+index a0a04d6..f55f0e4 100644
+--- a/src/interactive.c
++++ b/src/interactive.c
+@@ -163,6 +163,11 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
+ 		if (edges != LAB_EDGE_NONE) {
+ 			server.resize_edges = edges;
+ 		}
++		server.resize_edges =
++			view_get_resizable_edges(view, server.resize_edges);
++		if (server.resize_edges == LAB_EDGE_NONE) {
++			return;
++		}
+ 
+ 		/*
+ 		 * If tiled or maximized, reset tiled state and un-maximize
+@@ -223,7 +228,8 @@ edge_from_cursor(struct seat *seat, struct output **dest_output,
+ 	*edge1 = LAB_EDGE_NONE;
+ 	*edge2 = LAB_EDGE_NONE;
+ 
+-	if (!view_is_floating(server.grabbed_view)) {
++	if (!view_is_floating(server.grabbed_view)
++			|| !view_is_maximizable(server.grabbed_view)) {
+ 		return false;
+ 	}
+ 
+diff --git a/src/ssd/ssd-extents.c b/src/ssd/ssd-extents.c
+index 5348e23..c9ef6eb 100644
+--- a/src/ssd/ssd-extents.c
++++ b/src/ssd/ssd-extents.c
+@@ -21,7 +21,7 @@ ssd_extents_create(struct ssd *ssd)
+ 	ssd->extents.tree = lab_wlr_scene_tree_create(ssd->tree);
+ 	struct wlr_scene_tree *parent = ssd->extents.tree;
+ 	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH
+-			|| view_has_own_border(view)) {
++			|| view_has_own_border(view) || view_has_fixed_size(view)) {
+ 		wlr_scene_node_set_enabled(&parent->node, false);
+ 	}
+ 	wlr_scene_node_set_position(&parent->node,
+@@ -90,7 +90,7 @@ ssd_extents_update(struct ssd *ssd)
+ {
+ 	struct view *view = ssd->view;
+ 	if (view->fullscreen || view->maximized == VIEW_AXIS_BOTH
+-			|| view_has_own_border(view)) {
++			|| view_has_own_border(view) || view_has_fixed_size(view)) {
+ 		wlr_scene_node_set_enabled(&ssd->extents.tree->node, false);
+ 		return;
+ 	}
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index 681b0e6..419321b 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -249,7 +249,7 @@ view_wants_button(struct view *view, enum lab_node_type type)
+ 				&& window_rules_get_property(view, "skipTaskbar")
+ 					!= LAB_PROP_TRUE);
+ 	case LAB_NODE_BUTTON_MAXIMIZE:
+-		return !view_has_fixed_size(view) && !view_is_dialog(view);
++		return view_is_maximizable(view);
+ 	default:
+ 		return !view_is_dialog(view);
+ 	}
+diff --git a/src/view.c b/src/view.c
+index 2af711f..5a880e9 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -674,13 +674,23 @@ view_get_size_hints(struct view *view)
+ 	return (struct view_size_hints){0};
+ }
+ 
++enum lab_edge
++view_get_resizable_edges(struct view *view, enum lab_edge edges)
++{
++	struct view_size_hints hints = view_get_size_hints(view);
++	if (hints.max_width > 0 && hints.min_width >= hints.max_width) {
++		edges &= ~LAB_EDGES_LEFT_RIGHT;
++	}
++	if (hints.max_height > 0 && hints.min_height >= hints.max_height) {
++		edges &= ~LAB_EDGES_TOP_BOTTOM;
++	}
++	return edges;
++}
++
+ bool
+ view_has_fixed_size(struct view *view)
+ {
+-	struct view_size_hints hints = view_get_size_hints(view);
+-	return hints.max_width > 0 && hints.max_height > 0
+-		&& hints.min_width >= hints.max_width
+-		&& hints.min_height >= hints.max_height;
++	return !view_get_resizable_edges(view, LAB_EDGES_ALL);
+ }
+ 
+ bool
+@@ -697,6 +707,12 @@ view_is_dialog(struct view *view)
+ 	}
+ }
+ 
++bool
++view_is_maximizable(struct view *view)
++{
++	return !view_is_dialog(view) && !view_has_fixed_size(view);
++}
++
+ bool
+ view_has_own_border(struct view *view)
+ {
+@@ -1496,8 +1512,7 @@ void
+ view_toggle_maximize(struct view *view, enum view_axis axis)
+ {
+ 	assert(view);
+-	if (view->maximized == VIEW_AXIS_NONE
+-			&& (view_is_dialog(view) || view_has_fixed_size(view))) {
++	if (view->maximized == VIEW_AXIS_NONE && !view_is_maximizable(view)) {
+ 		return;
+ 	}
+ 	switch (axis) {
