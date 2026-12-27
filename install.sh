@@ -347,8 +347,8 @@ step_login() {
 step_uninstall() {
 	say "Removing labw10"
 	[ ! -e /etc/greetd/config.toml.before-labw10 ] || sudo mv /etc/greetd/config.toml.before-labw10 /etc/greetd/config.toml
-	if [ -e /etc/greetd/installed-by-labw10 ]; then
-		sudo rm /etc/greetd/installed-by-labw10
+	if [ -e /etc/greetd/installed-by-labw10 ] || [ -e /etc/greetd/replaced-by-labw10 ]; then
+		sudo rm -f /etc/greetd/installed-by-labw10
 		sudo systemctl disable greetd >/dev/null 2>&1
 		if [ -e /etc/greetd/replaced-by-labw10 ]; then
 			sudo systemctl enable "$(cat /etc/greetd/replaced-by-labw10)"
