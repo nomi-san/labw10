@@ -3,6 +3,7 @@
 #include "common/apps.h"
 #include "common/data.h"
 #include "common/fieldbutton.h"
+#include "common/filemanager.h"
 #include "common/scroll.h"
 #include "flyout.h"
 #include "look.h"
@@ -635,7 +636,7 @@ void Rail::refresh()
         return [l] {
             Flyout::dismissAll();
             QString dir = Paths::writableLocation(l);
-            Apps::run(QStringLiteral("pcmanfm-qt \"%1\"").arg(QDir(dir).exists() ? dir : QDir::homePath()));
+            FileManager::open({QFile::encodeName(QDir(dir).exists() ? dir : QDir::homePath())});
         };
     };
     const auto popUp = [this](int button, const QList<std::tuple<QString, QString, std::function<void()>>> &entries) {

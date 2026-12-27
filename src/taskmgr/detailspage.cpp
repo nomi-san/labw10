@@ -2,8 +2,8 @@
 #include "detailspage.h"
 #include "ask.h"
 #include "checkdialog.h"
+#include "common/filemanager.h"
 #include "ending.h"
-#include "filemanager.h"
 #include "processes.h"
 #include "programs.h"
 #include "scheduling.h"
@@ -11,6 +11,7 @@
 #include "ui.h"
 #include "usagereader.h"
 
+#include <QFile>
 #include <QLocale>
 #include <QMenu>
 #include <QSettings>
@@ -242,9 +243,9 @@ void DetailsPage::rowMenu(const QPoint &at)
     }
     m.addAction(tr("Set a&ffinity"), this, [this, p] { Scheduling::chooseProcessors(window(), p.pid, p.name); })->setEnabled(one);
     m.addSeparator();
-    m.addAction(tr("&Open file location"), this, [p] { FileManager::show(p.file); })->setEnabled(one && !p.file.isEmpty());
+    m.addAction(tr("&Open file location"), this, [p] { FileManager::show({QFile::encodeName(p.file)}); })->setEnabled(one && !p.file.isEmpty());
     m.addAction(tr("Search o&nline"), this, [p] { Ask::online((p.pid ? p.name : QStringLiteral("kernel")) + QStringLiteral(" linux process")); })->setEnabled(one || !some);
-    m.addAction(tr("P&roperties"), this, [p] { FileManager::properties(p.file); })->setEnabled(one && !p.file.isEmpty());
+    m.addAction(tr("P&roperties"), this, [p] { FileManager::properties({QFile::encodeName(p.file)}); })->setEnabled(one && !p.file.isEmpty());
     m.addAction(tr("Go to &service(s)"), this, [this, p] { Q_EMIT servicesWanted(p.unit, p.ofUser); })->setEnabled(one && p.unit.endsWith(u".service"));
     m.exec(at);
 }

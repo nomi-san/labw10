@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "smallview.h"
+#include "common/filemanager.h"
 #include "common/toplevels.h"
 #include "ending.h"
-#include "filemanager.h"
 #include "rowlist.h"
 
 #include <QCollator>
 #include <QCoreApplication>
+#include <QFile>
 #include <QMenu>
 #include <QTimer>
 
@@ -75,8 +76,8 @@ void SmallView::rowMenu(quint64 id, const QPoint &at)
         m.setDefaultAction(m.addAction(tr("Switch &to"), this, [this, w = g.windows.first()] { w->activate(); Q_EMIT switched(); }));
         m.addAction(tr("&End task"), this, &SmallView::endTask);
         m.addSeparator();
-        m.addAction(tr("&Open file location"), this, [file] { FileManager::show(file); })->setEnabled(!file.isEmpty());
-        m.addAction(tr("Propert&ies"), this, [file] { FileManager::properties(file); })->setEnabled(!file.isEmpty());
+        m.addAction(tr("&Open file location"), this, [file] { FileManager::show({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
+        m.addAction(tr("Propert&ies"), this, [file] { FileManager::properties({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
         m.exec(at);
         return;
     }

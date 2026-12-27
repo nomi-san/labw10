@@ -2,7 +2,7 @@
 #include "startuppage.h"
 #include "ask.h"
 #include "common/apps.h"
-#include "filemanager.h"
+#include "common/filemanager.h"
 #include "state.h"
 #include "ui.h"
 
@@ -11,6 +11,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
+#include <QFile>
 #include <QFileSystemWatcher>
 #include <QMenu>
 #include <QProcess>
@@ -173,9 +174,9 @@ void StartupPage::rowMenu(const QPoint &at)
     QMenu m(this);
     m.addAction(i->enabled ? tr("&Disable") : tr("&Enable"), this, &StartupPage::toggle);
     m.addSeparator();
-    m.addAction(tr("&Open file location"), this, [file] { FileManager::show(file); })->setEnabled(!file.isEmpty());
+    m.addAction(tr("&Open file location"), this, [file] { FileManager::show({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
     m.addAction(tr("&Search online"), this, [name = i->name] { Ask::online(name + QStringLiteral(" linux")); });
-    m.addAction(tr("P&roperties"), this, [file] { FileManager::properties(file); })->setEnabled(!file.isEmpty());
+    m.addAction(tr("P&roperties"), this, [file] { FileManager::properties({QFile::encodeName(file)}); })->setEnabled(!file.isEmpty());
     m.exec(at);
 }
 

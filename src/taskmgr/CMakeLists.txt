@@ -3,12 +3,12 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
 add_executable(labw10-taskmgr
 	main.cpp
 	../common/appscope.cpp ../common/appscope.h
+	../common/filemanager.cpp ../common/filemanager.h
 	ask.cpp ask.h
 	checkdialog.cpp checkdialog.h
 	commandbar.cpp commandbar.h
 	detailspage.cpp detailspage.h
 	ending.cpp ending.h
-	filemanager.cpp filemanager.h
 	frame.cpp frame.h
 	graph.cpp graph.h
 	machine.cpp machine.h

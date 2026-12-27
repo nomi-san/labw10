@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "processpage.h"
 #include "ask.h"
+#include "common/filemanager.h"
 #include "common/toplevels.h"
 #include "ending.h"
-#include "filemanager.h"
 #include "machine.h"
 #include "state.h"
 #include "ui.h"
@@ -12,6 +12,7 @@
 
 #include <QActionGroup>
 #include <QCollator>
+#include <QFile>
 #include <QLocale>
 #include <QMenu>
 #include <QSettings>
@@ -385,9 +386,9 @@ void ProcessPage::rowMenu(quint64 id, const QPoint &at)
     valuesMenu(&m);
     m.addSeparator();
     m.addAction(tr("&Go to details"), this, [this, pid = main.pid] { Q_EMIT detailsWanted(pid); })->setEnabled(main.pid);
-    m.addAction(tr("&Open file location"), this, [f = main.file] { FileManager::show(f); })->setEnabled(!main.file.isEmpty());
+    m.addAction(tr("&Open file location"), this, [f = main.file] { FileManager::show({QFile::encodeName(f)}); })->setEnabled(!main.file.isEmpty());
     m.addAction(tr("&Search online"), this, [n = main.pid ? main.name : QStringLiteral("kernel")] { Ask::online(n + QStringLiteral(" linux process")); });
-    m.addAction(tr("Propert&ies"), this, [f = main.file] { FileManager::properties(f); })->setEnabled(!main.file.isEmpty());
+    m.addAction(tr("Propert&ies"), this, [f = main.file] { FileManager::properties({QFile::encodeName(f)}); })->setEnabled(!main.file.isEmpty());
     m.exec(at);
 }
 
