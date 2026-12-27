@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sun, 27 Dec 2026 15:54:22 +0700
+Subject: [PATCH] show-desktop: let panels toggle it and know the state
+
+A button on a taskbar had to minimize the windows one by one, and did not
+know about the action ToggleShowDesktop. With the new protocol both share
+one state, and all windows come back in the order they had.
+---
+ include/show-desktop.h               |  1 +
+ protocols/labw10-show-desktop-v1.xml | 30 +++++++++++++
+ protocols/meson.build                |  1 +
+ src/server.c                         |  2 +
+ src/show-desktop.c                   | 66 +++++++++++++++++++++++++++-
+ 5 files changed, 98 insertions(+), 2 deletions(-)
+ create mode 100644 protocols/labw10-show-desktop-v1.xml
+
+diff --git a/include/show-desktop.h b/include/show-desktop.h
+index cc86bcb..12ff9fe 100644
+--- a/include/show-desktop.h
++++ b/include/show-desktop.h
+@@ -2,6 +2,7 @@
+ #ifndef LABWC_SHOW_DESKTOP_H
+ #define LABWC_SHOW_DESKTOP_H
+ 
++void show_desktop_init(void);
+ void show_desktop_toggle(void);
+ void show_desktop_reset(void);
+ 
+diff --git a/protocols/labw10-show-desktop-v1.xml b/protocols/labw10-show-desktop-v1.xml
+new file mode 100644
+index 0000000..acfeca1
+--- /dev/null
++++ b/protocols/labw10-show-desktop-v1.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="labw10_show_desktop_v1">
++  <copyright>
++    SPDX-License-Identifier: MIT
++  </copyright>
++
++  <description summary="show the desktop, and bring the windows back">
++    Lets a taskbar do the same as the action ToggleShowDesktop. With one state
++    for both, a button brings back what a key has hidden, and the other way
++    round.
++  </description>
++
++  <interface name="labw10_show_desktop_v1" version="1">
++    <request name="destroy" type="destructor">
++      <description summary="the object is no longer needed"/>
++    </request>
++
++    <request name="toggle">
++      <description summary="hide all windows, or bring them back"/>
++    </request>
++
++    <event name="state">
++      <description summary="whether the desktop is shown">
++        Sent right after binding, and then whenever it changes. The state also
++        ends when a window is opened or brought back in another way.
++      </description>
++      <arg name="shown" type="uint" summary="1 while the windows are hidden, otherwise 0"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/protocols/meson.build b/protocols/meson.build
+index 4b5ae7e..9c3d98f 100644
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -14,6 +14,7 @@ wayland_scanner_server = generator(
+ )
+ 
+ server_protocols = [
++	'labw10-show-desktop-v1.xml',
+ 	'labw10-window-process-v1.xml',
+ 	'wlr-layer-shell-unstable-v1.xml',
+ 	'wlr-output-power-management-unstable-v1.xml',
+diff --git a/src/server.c b/src/server.c
+index dbad8ff..3f89894 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -73,6 +73,7 @@
+ #include "resize-indicator.h"
+ #include "scaled-buffer/scaled-buffer.h"
+ #include "session-lock.h"
++#include "show-desktop.h"
+ #include "ssd.h"
+ #include "theme.h"
+ #include "view.h"
+@@ -793,6 +794,7 @@ server_init(void)
+ 	server.foreign_toplevel_manager =
+ 		wlr_foreign_toplevel_manager_v1_create(server.wl_display);
+ 	window_process_init();
++	show_desktop_init();
+ 
+ 	server.foreign_toplevel_list =
+ 		wlr_ext_foreign_toplevel_list_v1_create(
+diff --git a/src/show-desktop.c b/src/show-desktop.c
+index efddf2d..a15c04c 100644
+--- a/src/show-desktop.c
++++ b/src/show-desktop.c
+@@ -3,10 +3,26 @@
+ #include <wlr/types/wlr_seat.h>
+ #include "common/array.h"
+ #include "config/types.h"
++#include "labw10-show-desktop-v1-protocol.h"
+ #include "labwc.h"
+ #include "view.h"
+ 
+ static bool is_showing_desktop;
++static struct wl_list resources; /* of the clients that show the state */
++
++static void
++set_showing_desktop(bool showing)
++{
++	if (showing == is_showing_desktop) {
++		return;
++	}
++	is_showing_desktop = showing;
++
++	struct wl_resource *resource;
++	wl_resource_for_each(resource, &resources) {
++		labw10_show_desktop_v1_send_state(resource, showing);
++	}
++}
+ 
+ static void
+ minimize_views(struct wl_array *views, bool minimize)
+@@ -33,7 +49,7 @@ show(void)
+ 		array_add(&views, view);
+ 	}
+ 	minimize_views(&views, true);
+-	is_showing_desktop = true;
++	set_showing_desktop(true);
+ 
+ 	wl_array_release(&views);
+ }
+@@ -69,10 +85,56 @@ show_desktop_toggle(void)
+ void
+ show_desktop_reset(void)
+ {
+-	is_showing_desktop = false;
++	set_showing_desktop(false);
+ 
+ 	struct view *view;
+ 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_NONE) {
+ 		view->was_minimized_by_show_desktop_action = false;
+ 	}
+ }
++
++static void
++handle_toggle(struct wl_client *client, struct wl_resource *resource)
++{
++	show_desktop_toggle();
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct labw10_show_desktop_v1_interface show_desktop_impl = {
++	.destroy = handle_destroy,
++	.toggle = handle_toggle,
++};
++
++static void
++handle_resource_destroy(struct wl_resource *resource)
++{
++	wl_list_remove(wl_resource_get_link(resource));
++}
++
++static void
++handle_bind(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&labw10_show_desktop_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &show_desktop_impl, NULL,
++		handle_resource_destroy);
++	wl_list_insert(&resources, wl_resource_get_link(resource));
++	labw10_show_desktop_v1_send_state(resource, is_showing_desktop);
++}
++
++void
++show_desktop_init(void)
++{
++	wl_list_init(&resources);
++	wl_global_create(server.wl_display, &labw10_show_desktop_v1_interface,
++		/* version */ 1, NULL, handle_bind);
++}
+-- 
+2.47.3
+
