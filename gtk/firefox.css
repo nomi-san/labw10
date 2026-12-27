@@ -1,0 +1,20 @@
+/* Window buttons of Windows 10 for Firefox. On Linux it draws round ones, like GNOME, and a theme can only change the pictures in
+   them. labw10-session links this file into the folder of each profile, where it is called chrome/userChrome.css. The rules are
+   those of Firefox for Windows. With the themes of GNOME, KDE and Ubuntu, Firefox keeps its own buttons. */
+@media not ((-moz-gtk-theme-family: adwaita) or (-moz-gtk-theme-family: breeze) or (-moz-gtk-theme-family: yaru)) {
+	.titlebar-button {
+		padding: 0 !important;
+
+		> .toolbarbutton-icon {
+			width: 46px !important;
+			height: 100% !important;
+			border-radius: 0 !important;
+			transition: none !important;
+		}
+		&:hover > .toolbarbutton-icon { background-color: var(--toolbarbutton-background-color-hover) !important; }
+		&:hover:active > .toolbarbutton-icon { background-color: var(--toolbarbutton-background-color-active) !important; }
+		&.titlebar-close:hover { color: #ffffff !important; }
+		&.titlebar-close:hover > .toolbarbutton-icon { background-color: #e81123 !important; }
+		&.titlebar-close:hover:active > .toolbarbutton-icon { background-color: #f1707a !important; }
+	}
+}

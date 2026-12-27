@@ -182,6 +182,7 @@ step_assets() {
 	[ ! -e /usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo install -Dm644 "$HERE/labwc/session/dconf-profile" "$s/dconf/profile/labw10"
 	[ $SYSTEM != debian ] || sudo install -Dm644 "$HERE/gtk/chromium" /etc/chromium.d/labw10
+	sudo install -Dm644 "$HERE/gtk/firefox.css" "$s/labw10/firefox.css" # labw10-session links it into the profiles
 	sudo install -Dm755 "$HERE/labwc/session/labw10-session" "$PREFIX/bin/labw10-session"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-mimeapps.list" "$s/applications/labw10-mimeapps.list"
 	sudo install -Dm644 "$HERE/labwc/session/labw10-portals.conf" "$s/xdg-desktop-portal/labw10-portals.conf"
@@ -384,6 +385,7 @@ step_uninstall() {
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo rm -rf /var/lib/labw10 /var/cache/labw10 /var/lib/greetd/.local/state/labw10
 	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
+	find "$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox" -maxdepth 3 -name userChrome.css -lname "$PREFIX/*" -delete 2>/dev/null || true
 	echo "Your settings in ~/.config/labw10 were kept."
 }
 

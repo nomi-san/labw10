@@ -241,7 +241,7 @@ Some programs draw their window buttons themselves. This gives them the ones of 
 
 | Program | What to do |
 | --- | --- |
-| Firefox | nothing |
+| Firefox | nothing; a new profile gets them with the next sign-in |
 | programs of GNOME | nothing |
 | Chromium on Debian | nothing in a new profile, otherwise Settings > Appearance > **Use GTK** |
 | Chromium elsewhere, Chrome, Edge, Brave and others | Settings > Appearance > **Use GTK** |

@@ -168,6 +168,16 @@ chosen=$(sed -n 's/^Terminal=//p' "$files" 2>/dev/null | tail -n 1 | tr -d '"')
 [ -z "$chosen" ] || command -v "${chosen%% *}" >/dev/null || ! command -v "$terminal" >/dev/null ||
 	sed -i --follow-symlinks "s|^Terminal=.*|Terminal=$terminal|" "$files"
 
+# Firefox takes the look of its window buttons only from a file in the folder of each profile. One that the user has made stays.
+for profile in "$HOME"/.mozilla/firefox/*/ "${XDG_CONFIG_HOME:-$HOME/.config}"/mozilla/firefox/*/; do
+	style=${profile}chrome/userChrome.css
+	[ -f "${profile}prefs.js" ] && [ ! -e "$style" ] && [ ! -L "$style" ] || continue
+	mkdir -p "${profile}chrome"
+	ln -s "$prefix/share/labw10/firefox.css" "$style"
+	grep -qs toolkit.legacyUserProfileCustomizations.stylesheets "${profile}user.js" ||
+		echo 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);' >>"${profile}user.js"
+done
+
 prepare
 # Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
 [ -f /dev/stdout ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"
