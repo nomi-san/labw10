@@ -130,10 +130,17 @@ bool DeskView::isOnName(const QString &key, const QPoint &pointer) const
     return i && partsNow(*i).name.contains(toPixels(pointer) - i->corner);
 }
 
+QPoint DeskView::cellAt(const QPoint &pointer) const
+{
+    const QSize cells = room().cells;
+    const QPoint p = toPixels(pointer) - corner();
+    return {qBound(0, p.x() / m_grid.cell.width(), cells.width() - 1), qBound(0, p.y() / m_grid.cell.height(), cells.height() - 1)};
+}
+
 QPoint DeskView::freeCell(const QPoint &near, const QString &key) const
 {
     const QSize cells = room().cells;
-    const QPoint p = toPixels(near) - corner(), wanted(p.x() / m_grid.cell.width(), p.y() / m_grid.cell.height());
+    const QPoint wanted = cellAt(near);
     QPoint best = wanted;
     int way = INT_MAX;
     for (int x = 0; x < cells.width(); ++x)

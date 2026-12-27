@@ -26,6 +26,7 @@ public:
     // "complete": those that are not among them are gone for good. "close": without gaps, and new ones come last.
     QList<Spot> arrange(const QStringList &icons, const QList<Room> &rooms, bool complete = true, bool close = false);
     void put(const QString &icon, const Spot &spot, const QList<Room> &rooms);
+    bool knows(const QString &icon) const { return m_places.contains(icon); }
     void sort(const QStringList &icons, const QList<Room> &rooms); // puts them in this order, each on the screen where it stands
     void rename(const QString &from, const QString &to);
     void settle() { m_settled = true; } // Until then new icons get no lasting place. Screens still change while the desktop starts.

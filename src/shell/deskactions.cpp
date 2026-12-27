@@ -295,7 +295,8 @@ void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
     QMenu *fresh = part(m, tr("Ne&w"));
     fresh->addAction(QIcon::fromTheme(QStringLiteral("folder")), tr("&Folder"), this, [this, at] { make(at, QStringLiteral("folder"), tr("New folder"), &FileOps::makeFolder); });
     fresh->addAction(QIcon::fromTheme(QStringLiteral("link"), QIcon::fromTheme(QStringLiteral("emblem-symbolic-link"))), tr("&Shortcut"), [at] {
-        inWindow({QStringLiteral("new-shortcut"), address(QFile::encodeName(DeskItems::folder())), QStringLiteral("%1,%2").arg(at.x()).arg(at.y())});
+        DesktopIcons::instance()->expect(at);
+        inWindow({QStringLiteral("new-shortcut"), address(QFile::encodeName(DeskItems::folder()))});
     });
     fresh->addSeparator();
     const auto iconOf = [types = QMimeDatabase()](const QString &file) {

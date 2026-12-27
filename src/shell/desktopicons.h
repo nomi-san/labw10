@@ -10,6 +10,7 @@
 #include <QRect>
 #include <QSet>
 #include <QTimer>
+#include <optional>
 
 class DeskActions;
 class DeskView;
@@ -40,6 +41,7 @@ public:
     enum Order { Name, Size, Type, Date };
     void sortBy(Order order); // The same one again turns it round.
     Thumbnails *thumbnails() const { return m_thumbnails; }
+    void repaint(const QSet<QString> &keys);
 
     // How an icon looks now
     bool isChosen(const QString &key) const; // not while the focus is elsewhere, also in the field for a name
@@ -52,8 +54,11 @@ public:
     QStringList chosen() const; // as they stand, column by column
 
     void rename(const QString &key); // opens the field for its name
-    // A new file: it goes to the place next to the pointer, is chosen, and gets the field for its name if nobody has asked for one yet.
-    void welcome(const QString &key, const QPoint &at, bool named = false);
+    void welcome(const QString &key, const QPoint &at); // A new file goes to the place next to the pointer, and gets the field for its name.
+    // Another program brings files, which may take a while. Until it says that they have arrived, all new ones go to this place, one
+    // below the other. Without a place they fill the first gaps. In the end they are chosen, if the user has not done anything else.
+    void expect(const QPoint &at);
+    void arrived(const QByteArrayList &names);
 
     // From the views. All places are in the coordinates of all screens.
     void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
@@ -82,6 +87,7 @@ private:
     QString nextOne(int key) const;
     QString typed(const QString &letters);
     QStringList inOrder() const; // as they stand, column by column
+    void land(const QStringList &keys);
 
     QList<DeskView *> m_views;
     DeskPlaces m_places;
@@ -103,7 +109,9 @@ private:
     QRect m_frame;
     QPointer<RenameField> m_field;
     QString m_renamed, m_awaited; // awaited: a new file that has not been read yet
-    bool m_awaitedNamed = false;
+    std::optional<QPoint> m_landing; // where new files go
+    QSet<QString> m_arrived, m_brought; // arrived: have not been read yet. brought: are there and were chosen
+    bool m_choose = false; // those that arrive
     QString m_typed;
     QElapsedTimer m_typedAt;
 };

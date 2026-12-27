@@ -8,6 +8,7 @@
 #include "calendar.h"
 #include "daily.h"
 #include "common/data.h"
+#include "common/fileclip.h"
 #include "common/screens.h"
 #include "common/spotlight.h"
 #include "common/toplevels.h"
@@ -386,11 +387,13 @@ bool Shell::Run(const QString &c)
         for (Toplevel *w : Toplevels::instance()->windows())
             if (w->appId == c.section(u' ', 1))
                 w->activate();
-    } else if (c.startsWith(u"created ")) { // a new file on the desktop, with its place and its name
-        const QStringList at = c.section(u' ', 1, 1).split(u',');
-        const QByteArray name = QByteArray::fromPercentEncoding(c.section(u' ', 2).toLatin1());
-        if (at.size() == 2 && !name.isEmpty())
-            DesktopIcons::instance()->welcome(DeskItems::keyOf(name), {at[0].toInt(), at[1].toInt()}, true);
+    } else if (c.startsWith(u"arrived ")) { // new files in a folder: its address, and their names with "/" between them
+        QByteArrayList names;
+        for (const QByteArray &n : c.section(u' ', 2).toLatin1().split('/'))
+            if (!n.isEmpty())
+                names << QByteArray::fromPercentEncoding(n);
+        if (FileClip::fileOf(c.section(u' ', 1, 1).toLatin1()) == QFile::encodeName(DeskItems::folder()))
+            DesktopIcons::instance()->arrived(names);
     } else if (c == u"screenshot") {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
         QDir().mkpath(dir);

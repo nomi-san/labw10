@@ -134,6 +134,8 @@ void DesktopIcons::arrange()
     QStringList keys;
     for (const DeskItem &i : items)
         keys << i.key;
+    if (m_landing)
+        land(keys);
     const QList<DeskPlaces::Spot> spots = m_places.arrange(keys, roomsOf(views), DeskItems::instance()->isComplete(), m_auto);
     QList<QList<DeskView::Placed>> placed(views.size());
     for (qsizetype i = 0; i < keys.size() && m_shown; ++i)
@@ -152,12 +154,19 @@ void DesktopIcons::arrange()
         m_field->close();
     if (const QString key = m_awaited; there.contains(key)) {
         m_awaited.clear();
-        if (m_awaitedNamed) {
-            choose({key});
-            setCurrent(key);
-            m_anchor = key;
-        } else {
-            rename(key);
+        rename(key);
+    }
+    if (const QSet<QString> now = m_arrived & there; !now.isEmpty()) {
+        m_arrived -= now;
+        if (m_arrived.isEmpty())
+            m_landing.reset();
+        if (m_choose) {
+            choose((m_chosen & m_brought) + now);
+            m_brought = m_chosen;
+            const QStringList all = inOrder();
+            const auto first = std::find_if(all.cbegin(), all.cend(), [this](const QString &k) { return m_chosen.contains(k); });
+            setCurrent(first == all.cend() ? *now.cbegin() : *first);
+            m_anchor = m_current;
         }
     }
 }
@@ -165,9 +174,53 @@ void DesktopIcons::arrange()
 bool DesktopIcons::isChosen(const QString &key) const { return m_active && !m_field && m_chosen.contains(key); }
 bool DesktopIcons::isRenamed(const QString &key) const { return m_field && m_renamed == key; }
 
-void DesktopIcons::welcome(const QString &key, const QPoint &at, bool named)
+void DesktopIcons::expect(const QPoint &at)
 {
-    m_awaitedNamed = named;
+    m_landing = at.isNull() ? std::nullopt : std::optional(at);
+    m_arrived.clear();
+    m_brought.clear();
+    m_choose = true;
+}
+
+void DesktopIcons::arrived(const QByteArrayList &names)
+{
+    if (names.isEmpty())
+        m_landing.reset();
+    for (const QByteArray &name : names)
+        m_arrived << DeskItems::keyOf(name);
+    arrange();
+    if (!m_arrived.isEmpty())
+        DeskItems::instance()->reload();
+}
+
+// Those that have no place yet stand one below the other from there on.
+void DesktopIcons::land(const QStringList &keys)
+{
+    const QList<DeskView *> views = viewsInOrder();
+    const QList<DeskPlaces::Room> rooms = roomsOf(views);
+    for (qsizetype v = 0; v < views.size(); ++v) {
+        if (!views[v]->onScreen()->geometry().contains(*m_landing))
+            continue;
+        const int high = rooms[v].cells.height(), all = rooms[v].cells.width() * high;
+        QSet<QPoint> taken;
+        for (const DeskView::Placed &p : views[v]->placed())
+            taken << p.cell;
+        const QPoint first = views[v]->cellAt(*m_landing);
+        int n = first.x() * high + first.y();
+        for (const QString &k : keys) {
+            const DeskItem *i = DeskItems::instance()->find(k);
+            if (!i || !i->isFile() || m_places.knows(k) || taken.size() >= all)
+                continue;
+            while (taken.contains({n / high, n % high}))
+                n = (n + 1) % all;
+            taken << QPoint(n / high, n % high);
+            m_places.put(k, {int(v), {n / high, n % high}}, rooms);
+        }
+    }
+}
+
+void DesktopIcons::welcome(const QString &key, const QPoint &at)
+{
     const QList<DeskView *> views = viewsInOrder();
     for (qsizetype v = 0; v < views.size(); ++v)
         if (views[v]->onScreen()->geometry().contains(at))
@@ -307,11 +360,16 @@ QString DesktopIcons::iconAt(const QPoint &p) const
 
 // --- how they look ---
 
+void DesktopIcons::repaint(const QSet<QString> &keys)
+{
+    for (const QString &k : keys)
+        refresh(m_views, k);
+}
+
 void DesktopIcons::choose(const QSet<QString> &keys)
 {
     const QSet<QString> before = std::exchange(m_chosen, keys);
-    for (const QString &k : (before - keys) + (keys - before))
-        refresh(m_views, k);
+    repaint((before - keys) + (keys - before));
 }
 
 // The current icon shows its complete name, so its size changes.
@@ -363,6 +421,7 @@ void DesktopIcons::press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardM
 {
     if (m_framing) // another button in between
         return;
+    m_choose = false;
     const bool many = keys & (Qt::ControlModifier | Qt::ShiftModifier);
     if (std::exchange(m_keys, false))
         refresh(m_views, m_current);
@@ -539,6 +598,7 @@ bool DesktopIcons::key(QKeyEvent *e)
     const Qt::KeyboardModifiers held = e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);
     const bool ctrl = held & Qt::ControlModifier, shift = held & Qt::ShiftModifier;
     m_renameSoon.stop();
+    m_choose = false;
     const auto go = [&](const QString &to) {
         if (to.isEmpty())
             return;

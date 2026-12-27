@@ -7,7 +7,7 @@
 
 namespace Undo {
 
-enum Kind { Rename, New, Link, Copy, Move, Bin };
+enum Kind { Rename, New, Copy, Move, Bin };
 // Whole paths. Something new has no "from". What was renamed has its old name there, and a starter the name that it showed.
 struct Step { QByteArray from, to; };
 
