@@ -8,21 +8,27 @@ click on the desktop does with the Unfocus action. The view becomes active
 again when the popup closes, and the next one does when the view itself is
 closed or minimized meanwhile.
 
+The desktop can also be a client: a surface in the background layer that
+takes the keyboard on demand. It has the focus whenever no view, panel or
+popup has it.
+
 A click outside of a client's popup menu closes the menu and also acts on
 what is below. The window switcher starts at the first view when none is
 active.
 ---
- include/labwc.h        | 20 +++++++++++++++-----
- src/cycle/cycle.c      | 18 ++++++++++--------
- src/desktop.c          | 19 +++++++++++++++++++
- src/input/cursor.c     | 31 ++++++++++++++++---------------
- src/seat.c             | 29 +++++++++++++++++++++++++----
+ include/labwc.h        | 26 +++++++++++++++----
+ src/action.c           |  2 +-
+ src/cycle/cycle.c      | 18 +++++++------
+ src/desktop.c          | 57 ++++++++++++++++++++++++++++++++++++++++++
+ src/input/cursor.c     | 31 ++++++++++++-----------
+ src/layers.c           | 31 ++++++++++++++++++++---
+ src/seat.c             | 31 ++++++++++++++++++++---
  src/view-impl-common.c |  3 ++-
- src/view.c             |  9 +++++++--
- 7 files changed, 94 insertions(+), 35 deletions(-)
+ src/view.c             |  9 +++++--
+ 9 files changed, 168 insertions(+), 40 deletions(-)
 
 diff --git a/include/labwc.h b/include/labwc.h
-index d8aae78..dbba50e 100644
+index d8aae78..2da0f09 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -62,6 +62,12 @@ struct seat {
@@ -52,10 +58,16 @@ index d8aae78..dbba50e 100644
  	 *
  	 * Note that active_view is synced with foreign-toplevel clients.
  	 */
-@@ -393,6 +396,13 @@ void desktop_update_top_layer_visibility(void);
+@@ -393,6 +396,19 @@ void desktop_update_top_layer_visibility(void);
   */
  void desktop_focus_topmost_view(void);
  
++/**
++ * desktop_focus_background() - take the focus away from views and panels.
++ * It goes to the client that draws the desktop if that wants the keyboard.
++ */
++void desktop_focus_background(void);
++
 +/**
 + * desktop_must_refocus() - whether the "next" view should get the focus now
 + * that @view is hidden. That is the case if @view was active, or had been
@@ -66,6 +78,19 @@ index d8aae78..dbba50e 100644
  void seat_init(void);
  void seat_finish(void);
  void seat_reconfigure(void);
+diff --git a/src/action.c b/src/action.c
+index 4a1bd11..f20a967 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -1246,7 +1246,7 @@ run_action(struct view *view, struct action *action,
+ 		}
+ 		break;
+ 	case ACTION_TYPE_UNFOCUS:
+-		seat_focus_surface(&server.seat, NULL);
++		desktop_focus_background();
+ 		break;
+ 	case ACTION_TYPE_ICONIFY:
+ 		if (view) {
 diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
 index c687ff4..2e0a7d4 100644
 --- a/src/cycle/cycle.c
@@ -97,10 +122,59 @@ index c687ff4..2e0a7d4 100644
  	seat_focus_override_begin(&server.seat,
  		LAB_INPUT_STATE_CYCLE, LAB_CURSOR_DEFAULT);
 diff --git a/src/desktop.c b/src/desktop.c
-index 57ef9e3..a54805d 100644
+index 57ef9e3..ddc347c 100644
 --- a/src/desktop.c
 +++ b/src/desktop.c
-@@ -224,6 +224,25 @@ desktop_focus_topmost_view(void)
+@@ -15,6 +15,7 @@
+ #include "layers.h"
+ #include "node.h"
+ #include "output.h"
++#include "session-lock.h"
+ #include "show-desktop.h"
+ #include "ssd.h"
+ #include "view.h"
+@@ -220,10 +221,66 @@ desktop_focus_topmost_view(void)
+ 		 * Defocus previous focused surface/view if no longer
+ 		 * focusable (e.g. unmapped or on a different workspace).
+ 		 */
++		desktop_focus_background();
++	}
++}
++
++/* The background client that takes the keyboard, near the cursor if possible */
++static struct wlr_layer_surface_v1 *
++background_wanting_focus(void)
++{
++	struct wlr_layer_surface_v1 *found = NULL;
++	struct output *output, *nearest = output_nearest_to_cursor();
++	wl_list_for_each(output, &server.outputs, link) {
++		if (!output_is_usable(output)) {
++			continue;
++		}
++		struct wlr_scene_node *node;
++		wl_list_for_each(node, &output->layer_tree[
++				ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]->children, link) {
++			struct wlr_layer_surface_v1 *layer_surface =
++				node_layer_surface_from_node(node)->layer_surface;
++			if (layer_surface->surface->mapped
++					&& layer_surface->current.keyboard_interactive
++					&& (!found || output == nearest)) {
++				found = layer_surface;
++			}
++		}
++	}
++	return found;
++}
++
++void
++desktop_focus_background(void)
++{
++	struct wlr_layer_surface_v1 *background = background_wanting_focus();
++	if (background && server.input_mode == LAB_INPUT_STATE_PASSTHROUGH
++			&& !server.session_lock_manager->locked) {
++		seat_set_focus_layer(&server.seat, background);
++	} else {
+ 		seat_focus_surface(&server.seat, NULL);
  	}
  }
  
@@ -175,15 +249,77 @@ index a6fc638..0cb7554 100644
  	/* Bindings to the Frame context swallow mouse events if activated */
  	bool consumed_by_frame_context =
  		process_press_mousebinding(&ctx, button);
+diff --git a/src/layers.c b/src/layers.c
+index eaa93f2..83bd88f 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -416,13 +416,15 @@ handle_map(struct wl_listener *listener, void *data)
+ 	 *   2. Preventing desktop components like desktops from stealing
+ 	 *      keyboard focus on re-start. On compositor start, this is not
+ 	 *      really a problem, but if any such client restarts later,
+-	 *      focus-stealing is unlikely to be desirable.
++	 *      focus-stealing is unlikely to be desirable. If nothing has
++	 *      the focus, there is nobody to steal it from.
+ 	 */
+-	if (!is_above_toplevels(layer_surface) && is_on_demand(layer_surface)) {
++	struct seat *seat = &server.seat;
++	if (!is_above_toplevels(layer_surface) && is_on_demand(layer_surface)
++			&& (server.active_view || seat->focused_layer)) {
+ 		return;
+ 	}
+ 
+-	struct seat *seat = &server.seat;
+ 	layer_try_set_focus(seat, layer->scene_layer_surface->layer_surface);
+ }
+ 
+@@ -432,6 +434,23 @@ surface_is_focused(struct seat *seat, struct wlr_surface *surface)
+ 	return seat->wlr_seat->keyboard_state.focused_surface == surface;
+ }
+ 
++/*
++ * The layer-shell surface that was clicked while the popup of another one was
++ * open. The popup had the keyboard grab then, so it has no focus yet.
++ */
++static struct wlr_layer_surface_v1 *
++layer_clicked_beside(struct wlr_xdg_popup *popup)
++{
++	struct wlr_layer_surface_v1 *layer = server.seat.focused_layer;
++	struct wlr_surface *owner = popup->parent;
++	struct wlr_xdg_popup *parent;
++	while (owner && (parent = wlr_xdg_popup_try_from_wlr_surface(owner))) {
++		owner = parent->parent;
++	}
++	return layer && layer->surface->mapped && layer->surface != owner
++		? layer : NULL;
++}
++
+ static void
+ handle_popup_destroy(struct wl_listener *listener, void *data)
+ {
+@@ -455,8 +474,12 @@ handle_popup_destroy(struct wl_listener *listener, void *data)
+ 
+ 	/* TODO: do this on unmap instead? */
+ 	if (surface_is_focused(seat, popup->wlr_popup->base->surface)) {
++		struct wlr_layer_surface_v1 *clicked =
++			layer_clicked_beside(popup->wlr_popup);
+ 		/* Give focus back to whoever had it before the popup */
+-		if (popup->parent_was_focused && popup->wlr_popup->parent) {
++		if (clicked) {
++			seat_set_focus_layer(seat, clicked);
++		} else if (popup->parent_was_focused && popup->wlr_popup->parent) {
+ 			seat_force_focus_surface(seat, popup->wlr_popup->parent);
+ 		} else {
+ 			desktop_focus_topmost_view();
 diff --git a/src/seat.c b/src/seat.c
-index 9cbaae5..9208835 100644
+index 9cbaae5..ead354e 100644
 --- a/src/seat.c
 +++ b/src/seat.c
-@@ -658,12 +658,13 @@ handle_focus_change(struct wl_listener *listener, void *data)
+@@ -658,12 +658,14 @@ handle_focus_change(struct wl_listener *listener, void *data)
  	struct wlr_seat_keyboard_focus_change_event *event = data;
  	struct wlr_surface *surface = event->new_surface;
  	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
-+	bool is_layer = surface && wlr_layer_surface_v1_try_from_wlr_surface(surface);
++	struct wlr_layer_surface_v1 *layer = surface
++		? wlr_layer_surface_v1_try_from_wlr_surface(surface) : NULL;
  
  	/*
 -	 * Prevent focus switch to non-view surface (e.g. layer-shell
@@ -192,19 +328,20 @@ index 9cbaae5..9208835 100644
 +	 * layer-shell client or xwayland-unmanaged) from updating view state
  	 */
 -	if (surface && !view) {
-+	if (surface && !view && !is_layer) {
++	if (surface && !view && !layer) {
  		return;
  	}
  
-@@ -675,6 +676,17 @@ handle_focus_change(struct wl_listener *listener, void *data)
+@@ -675,6 +677,18 @@ handle_focus_change(struct wl_listener *listener, void *data)
  		return;
  	}
  
 +	/*
 +	 * No view is active while the user works with a panel or popup, or
-+	 * after a click on the desktop. Only the former gives the focus back.
++	 * after a click on the desktop, which can also be drawn by a client.
++	 * Only panels and popups give the focus back.
 +	 */
-+	if (!is_layer) {
++	if (!layer || layer->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND) {
 +		seat->focused_layer = NULL;
 +		seat->last_active_view = NULL;
 +	} else if (server.active_view) {
@@ -214,7 +351,7 @@ index 9cbaae5..9208835 100644
  	if (view != server.active_view) {
  		if (server.active_view) {
  			view_set_activated(server.active_view, false);
-@@ -915,8 +927,14 @@ void
+@@ -915,8 +929,14 @@ void
  seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
  {
  	if (!layer) {
@@ -225,12 +362,12 @@ index 9cbaae5..9208835 100644
 +		if (view) {
 +			desktop_focus_view(view, /*raise*/ false);
 +		} else {
-+			seat_focus_surface(seat, NULL);
++			desktop_focus_background();
 +		}
  		return;
  	}
  	seat_focus(seat, layer->surface, /*replace_exclusive_layer*/ true,
-@@ -990,6 +1008,9 @@ seat_focus_override_end(struct seat *seat, bool restore_focus)
+@@ -990,6 +1010,9 @@ seat_focus_override_end(struct seat *seat, bool restore_focus)
  		}
  		wl_list_remove(&seat->focus_override.surface_destroy.link);
  		seat->focus_override.surface = NULL;
