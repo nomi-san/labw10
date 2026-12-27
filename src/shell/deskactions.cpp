@@ -2,9 +2,9 @@
 #include "deskactions.h"
 #include "common/apps.h"
 #include "common/data.h"
-#include "common/desktopfile.h"
 #include "common/filemanager.h"
 #include "common/mimeapps.h"
+#include "common/runnable.h"
 #include "common/thumbs.h"
 #include "deskitems.h"
 #include "desktopicons.h"
@@ -15,6 +15,7 @@
 #include <QActionGroup>
 #include <QDir>
 #include <QGuiApplication>
+#include <QMap>
 #include <QMenu>
 #include <QMimeDatabase>
 #include <QScreen>
@@ -58,28 +59,63 @@ static void beside(Work work, Then then)
 static void inWindow(const QStringList &what) { Apps::start(QStringList{QStringLiteral("labw10-files")} + what, DeskItems::folder()); }
 static QString address(const QByteArray &file) { return QString::fromLatin1(Thumbs::address(file)); }
 
-void DeskActions::open(const QStringList &keys)
+// Files that run something do so, the others are opened by their usual programs, each of which gets all of its files at once.
+static void open(const QList<DeskItem> &files, const QList<Runnable> &runnable)
 {
     QHash<QString, const App *> usual; // by type
     QList<std::pair<const App *, QByteArrayList>> jobs;
-    for (const DeskItem &i : items(keys)) {
-        switch (i.kind) {
-        case DeskItem::Computer: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("computer:///")}); continue;
-        case DeskItem::Bin: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")}); continue;
-        case DeskItem::Home: FileManager::open({QFile::encodeName(QDir::homePath())}); continue;
-        case DeskItem::Starter: continue; // comes with the question before running
-        default: break;
+    QMap<QString, QStringList> strange; // by type: nobody knows how to open them
+    for (qsizetype n = 0; n < files.size(); ++n) {
+        const DeskItem &i = files[n];
+        const Runnable &r = runnable[n];
+        if (i.broken) {
+            inWindow({QStringLiteral("lost"), address(i.file)});
+            continue;
         }
         if (!usual.contains(i.mime))
             usual.insert(i.mime, MimeApps::usual(i.mime));
         const App *with = usual.value(i.mime);
+        if (r.kind == Runnable::Guest ? Runnable::isRunner(with) : r.kind != Runnable::No) {
+            if (!r.allowed || !r.start())
+                inWindow({QStringLiteral("run"), address(i.file)}); // asks, or says why it did not start
+            continue;
+        }
+        if (!with) {
+            strange[i.mime] << address(meant(i));
+            continue;
+        }
         auto job = std::find_if(jobs.begin(), jobs.end(), [with](const auto &j) { return j.first == with; });
         if (job == jobs.end())
             job = jobs.insert(jobs.end(), {with, {}});
         job->second << meant(i);
     }
-    for (const auto &[with, files] : std::as_const(jobs))
-        Apps::open(with, files);
+    for (const auto &[with, all] : std::as_const(jobs))
+        Apps::open(with, all);
+    for (const QStringList &all : std::as_const(strange))
+        inWindow(QStringList{QStringLiteral("open-with")} + all);
+}
+
+void DeskActions::open(const QStringList &keys)
+{
+    QList<DeskItem> files;
+    for (const DeskItem &i : items(keys)) {
+        if (i.kind == DeskItem::Computer)
+            Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("computer:///")});
+        else if (i.kind == DeskItem::Bin)
+            Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")});
+        else if (i.kind == DeskItem::Home)
+            FileManager::open({QFile::encodeName(QDir::homePath())});
+        else
+            files << i;
+    }
+    if (files.isEmpty())
+        return;
+    beside([files] {
+        QList<Runnable> all;
+        for (const DeskItem &i : files)
+            all << Runnable::of(i.file, i.mime);
+        return all;
+    }, [files](const QList<Runnable> &all) { ::open(files, all); });
 }
 
 void DeskActions::rename(const QStringList &keys, const QString &name)
@@ -96,7 +132,7 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
         if (i.kind != DeskItem::Starter && ((!ending(before).isEmpty() && ending(before).compare(ending(name), Qt::CaseInsensitive)) || (name.startsWith(u'.') && !before.startsWith(u'.'))))
             return inWindow(ask);
         DeskItems::instance()->showName(i.key, name);
-        beside([i, name] { return i.kind == DeskItem::Starter ? DesktopFile::setName(i.file, name) : FileOps::setName(i.file, name.toUtf8()); }, [ask](int error) {
+        beside([i, name] { return Runnable::setName(i.file, i.mime, name); }, [ask](int error) {
             if (error)
                 inWindow(ask); // tries it again and says what is wrong
             DeskItems::instance()->reload();
@@ -111,7 +147,7 @@ void DeskActions::rename(const QStringList &keys, const QString &name)
             const QString full = &i == &files.first() ? name : nameOf(i.file), ending = i.kind == DeskItem::File ? full.mid(FileOps::stem(full, false)) : QString();
             for (int error = EEXIST; error == EEXIST;) {
                 const QString next = stem + QStringLiteral(" (%1)").arg(++numbers[ending]);
-                error = i.kind == DeskItem::Starter ? DesktopFile::setName(i.file, next) : FileOps::setName(i.file, (next + ending).toUtf8());
+                error = Runnable::setName(i.file, i.mime, i.kind == DeskItem::Starter ? next : next + ending);
                 failed = error && error != EEXIST ? error : failed;
             }
         }

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Exec=labw10-files
+Icon=system-file-manager
+NoDisplay=true
+StartupNotify=false
