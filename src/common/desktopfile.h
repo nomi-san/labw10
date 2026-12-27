@@ -15,6 +15,9 @@ QStringList list(const QString &value);
 QStringList splitCommand(const QString &exec);
 bool yes(const Group &g, const QString &key);
 
+// Gives a .desktop file another name to show, in all languages. Its file keeps its own name. Returns 0 or the error.
+int setName(const QByteArray &file, const QString &name);
+
 // Whether the user has not deleted it and its program is there
 bool isUsable(const Group &g);
 // The same, and it is meant for this desktop

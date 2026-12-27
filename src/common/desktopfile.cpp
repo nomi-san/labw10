@@ -4,6 +4,12 @@
 #include <QFile>
 #include <QLocale>
 #include <QStandardPaths>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace DesktopFile {
 
@@ -27,16 +33,23 @@ QHash<QString, Group> read(const QString &file)
     return groups;
 }
 
-// First come the escapes that every value can have, and then those of a command line. Wine writes C:\\\\windows for C:\windows.
-QStringList splitCommand(const QString &exec)
+// The escapes that every value can have
+static QString unescaped(const QString &value)
 {
-    QString line;
-    for (qsizetype i = 0; i < exec.size(); ++i) {
+    QString text;
+    for (qsizetype i = 0; i < value.size(); ++i) {
         static const QString from = QStringLiteral("sntr\\"), to = QStringLiteral(" \n\t\r\\");
-        const qsizetype known = exec[i] == u'\\' && i + 1 < exec.size() ? from.indexOf(exec[i + 1]) : -1;
-        line += known < 0 ? exec[i] : to[known];
+        const qsizetype known = value[i] == u'\\' && i + 1 < value.size() ? from.indexOf(value[i + 1]) : -1;
+        text += known < 0 ? value[i] : to[known];
         i += known >= 0;
     }
+    return text;
+}
+
+// Command lines have more of them. Wine writes C:\\\\windows for C:\windows.
+QStringList splitCommand(const QString &exec)
+{
+    const QString line = unescaped(exec);
     QStringList parts;
     QString part;
     QChar quote;
@@ -69,13 +82,54 @@ QString text(const Group &g, const QString &key)
     static const QString full = QLocale().name(), lang = full.section(u'_', 0, 0);
     for (const QString &l : {full, lang})
         if (auto it = g.constFind(key + u'[' + l + u']'); it != g.constEnd())
-            return *it;
-    QString v = g.value(key);
-    return v.replace(QStringLiteral("\\s"), QStringLiteral(" "));
+            return unescaped(*it);
+    return unescaped(g.value(key));
 }
 
 QStringList list(const QString &value) { return value.split(u';', Qt::SkipEmptyParts); }
 bool yes(const Group &g, const QString &key) { return g.value(key).compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0; }
+
+int setName(const QByteArray &file, const QString &name)
+{
+    QFile f(QFile::decodeName(file));
+    if (!f.open(QIODevice::ReadOnly))
+        return EACCES;
+    QByteArrayList lines = f.readAll().split('\n');
+    const QByteArray wanted = "Name=" + QString(name).replace(u'\\', QStringLiteral("\\\\")).toUtf8();
+    bool inside = false;
+    qsizetype start = -1, at = -1;
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const QByteArray l = lines[i].trimmed();
+        if (l.startsWith('[')) {
+            inside = l == "[Desktop Entry]";
+            start = inside ? i : start;
+        } else if (inside && at < 0 && l.startsWith("Name") && l.mid(4).trimmed().startsWith('=')) {
+            lines[at = i] = wanted;
+        } else if (inside && l.startsWith("Name[")) {
+            lines.removeAt(i--);
+        }
+    }
+    if (start < 0)
+        return EINVAL;
+    if (at < 0)
+        lines.insert(start + 1, wanted);
+    // A new file takes its place. So a link to a file of the system becomes a file of the user, and a full disk does no harm.
+    QByteArray fresh = file.left(file.lastIndexOf('/') + 1) + ".labw10-XXXXXX";
+    const int to = mkostemp(fresh.data(), O_CLOEXEC);
+    if (to < 0)
+        return errno;
+    const QByteArray text = lines.join('\n');
+    struct stat s;
+    fchmod(to, fstat(f.handle(), &s) ? 0644 : s.st_mode & 0777);
+    int error = write(to, text.constData(), text.size()) == text.size() ? 0 : errno ? errno : ENOSPC;
+    if (close(to) && !error)
+        error = errno;
+    if (!error && rename(fresh.constData(), file.constData()))
+        error = errno;
+    if (error)
+        unlink(fresh.constData());
+    return error;
+}
 
 bool isUsable(const Group &g)
 {
