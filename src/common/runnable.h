@@ -21,6 +21,7 @@ struct Runnable {
     QByteArray file; // where links lead
     QString type;
     QString name, command, icon, folder; // of a .desktop file. For a place the command is its address.
+    QString installed; // the id of that program if it is an installed one, or a copy of one
     bool terminal = false;
     QString missing; // the program that a script needs, if it is not there
     bool allowed = false; // to run without a question

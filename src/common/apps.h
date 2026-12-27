@@ -45,6 +45,7 @@ public:
     // Opens files. The names are bytes, because they need not be valid text. A program that takes one at a time is started several times.
     static bool open(const App *app, const QByteArrayList &files);
     static bool usedOften(const App *app); // more than once
+    void refresh(); // at once. It also happens by itself, a second after something has changed.
     static bool launchAction(const App *app, const App::Action &action);
     // Runs a command line written like Exec= in a .desktop file.
     static bool run(const QString &exec, bool terminal = false, const QString &dir = {}, const QString &id = {});

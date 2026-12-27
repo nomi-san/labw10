@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Checks what becomes of the text that somebody types for a new shortcut, and what is written. Everything happens in a temporary folder.
 // Prints what is wrong and returns how many checks failed.
+#include "../src/common/apps.h"
 #include "../src/common/desktopfile.h"
+#include "../src/common/filetype.h"
 #include "../src/common/runnable.h"
 #include "../src/common/shortcut.h"
 #include <QDir>
@@ -109,6 +111,32 @@ int main(int argc, char **argv)
           QStringLiteral("# mine|[Desktop Entry]|Name=New|Exec=b|Names=kept|Path=/x||[Desktop Action a]|Name=Kept|Exec=kept|"));
     check("take away", change({{QStringLiteral("Path"), QString()}, {QStringLiteral("Icon"), QString()}}), QStringLiteral("# mine|[Desktop Entry]|Name=New|Exec=b|Names=kept||[Desktop Action a]|Name=Kept|Exec=kept|"));
     check("a file that is no shortcut", QString::number(DesktopFile::change((home + QStringLiteral("notes.txt")).toUtf8(), {{QStringLiteral("Name"), QStringLiteral("x")}}) == EINVAL), QStringLiteral("1"));
+
+    // programs that get an entry among those of the user, because somebody pins them
+    const auto at = [](const QString &file) { return Runnable::of(QFile::encodeName(home + file), FileType::of(QFile::encodeName(home + file)).name()); };
+    const auto install = [&](const QString &file) {
+        const Runnable r = at(file);
+        const App *known = Shortcut::installed(r);
+        const QString before = known ? known->id : QStringLiteral("unknown");
+        const App *a = Shortcut::install(r);
+        return before + QStringLiteral(" -> ") + (a ? (a->id + QStringLiteral(" (") + a->name + QStringLiteral(") ") + a->exec).replace(home, QStringLiteral("~/")) : QStringLiteral("nothing"));
+    };
+    QFile::copy(QStringLiteral("/usr/bin/true"), home + QStringLiteral("My tools/monitor"));
+    QFile::copy(QStringLiteral("/usr/bin/true"), home + QStringLiteral("My tools/Nice tool"));
+    check("a program that nobody has allowed", install(QStringLiteral("My tools/Nice tool")), QStringLiteral("unknown -> nothing"));
+    for (const QString &file : {QStringLiteral("My tools/Nice tool"), QStringLiteral("My tools/monitor"), QStringLiteral("My tools/run me.sh")})
+        at(file).allow();
+    check("a script", install(QStringLiteral("My tools/run me.sh")), QStringLiteral("unknown -> nothing"));
+    check("a program", install(QStringLiteral("My tools/Nice tool")), QStringLiteral("unknown -> Nice tool (Nice tool) \"~/My tools/Nice tool\""));
+    check("again", install(QStringLiteral("My tools/Nice tool")), QStringLiteral("Nice tool -> Nice tool (Nice tool) \"~/My tools/Nice tool\""));
+    check("with the name of an installed one", install(QStringLiteral("My tools/monitor")), QStringLiteral("unknown -> monitor (2) (monitor (2)) \"~/My tools/monitor\""));
+    check("that one is still there", Apps::instance()->byId(QStringLiteral("monitor"))->exec, QStringLiteral("monitor"));
+    check("an installed starter", install(QStringLiteral("installed/applications/org.painter.desktop")), QStringLiteral("org.painter -> org.painter (Painter Pro) painter --new %U"));
+    write(QStringLiteral("desk/org.painter.desktop"), "[Desktop Entry]\nType=Application\nName=Painter for me\nExec=painter --mine\n");
+    at(QStringLiteral("desk/org.painter.desktop")).allow();
+    check("a changed copy", install(QStringLiteral("desk/org.painter.desktop")), QStringLiteral("unknown -> org.painter (2) (Painter for me) painter --mine"));
+    check("again", install(QStringLiteral("desk/org.painter.desktop")), QStringLiteral("org.painter (2) -> org.painter (2) (Painter for me) painter --mine"));
+    check("the installed one is still there", Apps::instance()->byId(QStringLiteral("org.painter"))->exec, QStringLiteral("painter --new %U"));
 
     printf(failed ? "%d failed\n" : "all right\n", failed);
     return failed;

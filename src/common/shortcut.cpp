@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <fcntl.h>
@@ -93,7 +94,7 @@ FileOps::Made Shortcut::make(const QByteArray &folder) const
     QString text = QStringLiteral("[Desktop Entry]\nType=%1\nName=%2\n%3=%4\n").arg(kind == Address ? QStringLiteral("Link") : QStringLiteral("Application"), DesktopFile::escaped(name.trimmed()), kind == Address ? QStringLiteral("URL") : QStringLiteral("Exec"), command);
     const auto line = [&text](const char *key, const QString &value) { text += value.isEmpty() ? QString() : QLatin1StringView(key) + u'=' + DesktopFile::escaped(value) + u'\n'; };
     line("Icon", icon);
-    line("Path", folder.isEmpty() ? QString() : this->folder);
+    line("Path", this->folder);
     line("Comment", comment);
     line("Terminal", terminal ? QStringLiteral("true") : QString());
 
@@ -123,4 +124,44 @@ FileOps::Made Shortcut::make(const QByteArray &folder) const
     }
     unlink(fresh.constData());
     return {{}, error};
+}
+
+const App *Shortcut::installed(const Runnable &program)
+{
+    if (program.kind != Runnable::Program)
+        return Apps::instance()->byId(program.installed);
+    for (const App *a : Apps::instance()->all()) {
+        const QStringList parts = DesktopFile::splitCommand(a->exec);
+        if (QFile::encodeName(parts.value(0)) == program.file && std::all_of(parts.cbegin() + 1, parts.cend(), [](const QString &p) { return p.startsWith(u'%'); }))
+            return a;
+    }
+    return nullptr;
+}
+
+const App *Shortcut::install(const Runnable &program)
+{
+    if (const App *a = installed(program); a || !program.allowed || (program.kind != Runnable::Starter && program.kind != Runnable::Program))
+        return a;
+    const QByteArray folder = QFile::encodeName(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation));
+    const QString path = QFile::decodeName(program.file), name = FileType::nameOf(program.file);
+    // With the name of another program it would take the place of that one.
+    QString id = name.endsWith(u".desktop") ? name.chopped(8) : name;
+    for (int n = 2; Apps::instance()->byId(id); ++n)
+        id = FileOps::numbered(name.endsWith(u".desktop") ? name.chopped(8) : name, n, true);
+    FileOps::Made made;
+    if (program.kind == Runnable::Starter) {
+        made = FileOps::makeFile(folder, id + QStringLiteral(".desktop"), program.file);
+    } else {
+        Shortcut s;
+        s.kind = Command;
+        s.command = DesktopFile::joinCommand({path});
+        s.name = id;
+        s.icon = QStringLiteral("application-x-executable");
+        s.folder = QFileInfo(path).path();
+        made = s.make(folder);
+    }
+    if (made.error)
+        return nullptr;
+    Apps::instance()->refresh();
+    return Apps::instance()->byId(QString::fromUtf8(made.name).chopped(8));
 }

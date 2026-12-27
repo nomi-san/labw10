@@ -38,14 +38,26 @@ static bool isOfSystem(const QByteArray &file)
     return std::any_of(places.cbegin(), places.cend(), [&file](const QByteArray &p) { return file.startsWith(p); }) && !stat(file.constData(), &s) && s.st_uid == 0 && access(file.constData(), W_OK);
 }
 
-// Somebody has put a copy of an installed one on the desktop.
-static bool isInstalled(const QByteArray &file, const QByteArray &content)
+// The id of an installed program that has this .desktop file, or one with the same content: people put copies on the desktop.
+static QString installedId(const QByteArray &file, const QByteArray &content)
 {
-    const QStringList dirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
-    return std::any_of(dirs.cbegin(), dirs.cend(), [&](const QString &dir) {
-        QFile f(dir + u'/' + FileType::nameOf(file));
-        return f.open(QIODevice::ReadOnly) && f.readAll() == content;
-    });
+    const auto isCopy = [&content](const QString &other) {
+        QFile f(other);
+        return f.size() == content.size() && f.open(QIODevice::ReadOnly) && f.readAll() == content;
+    };
+    const QString path = QFile::decodeName(file), name = FileType::nameOf(file);
+    for (const QString &dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
+        if (const QString real = QFileInfo(dir).canonicalFilePath(); !real.isEmpty() && path.startsWith(real + u'/'))
+            return path.mid(real.size() + 1).chopped(8).replace(u'/', u'-');
+        if (isCopy(dir + u'/' + name))
+            return name.chopped(8);
+    }
+    // One that has been pinned can have another name there.
+    const QDir own(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation));
+    for (const QString &other : own.entryList({QStringLiteral("*.desktop")}, QDir::Files))
+        if (isCopy(own.filePath(other)))
+            return other.chopped(8);
+    return {};
 }
 
 // An ELF file that is no library. Some systems mark their libraries as executable as well.
@@ -100,7 +112,9 @@ Runnable Runnable::of(const QByteArray &given, const QString &type)
         r.terminal = DesktopFile::yes(g, QStringLiteral("Terminal"));
         r.mark = "sha256 " + QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex();
         static const QStringList harmless{QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("ftp"), QStringLiteral("mailto"), QStringLiteral("file"), QStringLiteral("smb"), QStringLiteral("sftp"), QStringLiteral("computer"), QStringLiteral("trash")};
-        r.allowed = r.kind == Place ? harmless.contains(QUrl(r.command).scheme()) : isInstalled(r.file, content);
+        if (r.kind == Starter && r.file.endsWith(".desktop"))
+            r.installed = installedId(r.file, content);
+        r.allowed = r.kind == Place ? harmless.contains(QUrl(r.command).scheme()) : !r.installed.isEmpty();
     } else {
         if (guests.contains(t.name()))
             r.kind = Guest;

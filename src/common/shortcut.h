@@ -7,6 +7,7 @@
 #include <QString>
 
 struct App;
+struct Runnable;
 
 struct Shortcut {
     enum Kind { Nothing, File, Command, Address };
@@ -21,4 +22,9 @@ struct Shortcut {
     static Shortcut to(const QString &typed);
     static Shortcut to(const App *app);
     FileOps::Made make(const QByteArray &folder) const; // with this name. A number comes behind it if there is one already.
+
+    // Start and the taskbar know the installed programs, each by its id. This is the one that a file is or starts, or null.
+    static const App *installed(const Runnable &program);
+    // Any other gets an entry among the programs of the user, as in Windows. Null if that did not work.
+    static const App *install(const Runnable &program);
 };

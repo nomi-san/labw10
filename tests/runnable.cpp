@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     home = QFile::encodeName(dir.path()) + '/';
     for (const char *what : {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"})
         qputenv(what, home + QByteArray(what).toLower());
-    qputenv("XDG_DATA_DIRS", home + "installed:/usr/share");
+    qputenv("XDG_DATA_DIRS", home + "nowhere:" + home + "installed:/usr/share");
     qputenv("QT_QPA_PLATFORM", "offscreen");
     const QGuiApplication app(argc, argv);
 
@@ -96,6 +96,7 @@ int main(int argc, char **argv)
     check("strange place", say(write("a/q.desktop", "[Desktop Entry]\nType=Link\nName=Web\nURL=own-program:do/this\n")), "place asks");
     write("installed/applications/known.desktop", starter);
     check("copy of an installed one", say(write("a/known.desktop", starter)), "starter runs");
+    check("its id", at(home + "a/known.desktop").installed.toUtf8() + ' ' + at(home + "installed/applications/known.desktop").installed.toUtf8(), "known known");
     check("changed copy", say(write("a/known.desktop", starter + "Comment=x\n")), "starter asks");
     check("another name", say(write("a/other.desktop", starter)), "starter asks");
 

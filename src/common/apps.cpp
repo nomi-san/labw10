@@ -76,11 +76,14 @@ Apps::Apps()
     t->setSingleShot(true);
     t->setInterval(1000);
     connect(w, &QFileSystemWatcher::directoryChanged, t, qOverload<>(&QTimer::start));
-    connect(t, &QTimer::timeout, this, [this] {
-        QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()); // Qt still has the old lists, and this makes it read them again
-        reload();
-        Q_EMIT changed();
-    });
+    connect(t, &QTimer::timeout, this, &Apps::refresh);
+}
+
+void Apps::refresh()
+{
+    QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()); // Qt still has the old lists, and this makes it read them again
+    reload();
+    Q_EMIT changed();
 }
 
 void Apps::reload()
