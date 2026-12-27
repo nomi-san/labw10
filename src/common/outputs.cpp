@@ -3,6 +3,7 @@
 
 #include <QGuiApplication>
 #include <QTimer>
+#include <algorithm>
 #include <wayland-client.h>
 #include "wlr-output-management-unstable-v1.h"
 
@@ -40,7 +41,7 @@ struct Head {
     ScreenInfo info;
     QList<Mode *> modes;
     Mode *current = nullptr;
-    bool gone = false;
+    bool varying = false, gone = false;
 };
 } // namespace
 
@@ -54,6 +55,8 @@ struct OutputsPrivate {
         QHash<QString, ScreenState> wanted;
         std::function<void(bool)> done;
         int tries = 3;
+        QString varying; // only asks whether this screen could vary its refresh rate
+        bool steady = false; // no screen varies it any more
     };
 
     void publish()
@@ -117,7 +120,7 @@ static const zwlr_output_head_v1_listener headListener = {
     .make = [](void *d, zwlr_output_head_v1 *, const char *s) { as<Head>(d)->info.make = QString::fromUtf8(s); },
     .model = [](void *d, zwlr_output_head_v1 *, const char *s) { as<Head>(d)->info.model = QString::fromUtf8(s); },
     .serial_number = [](void *, zwlr_output_head_v1 *, const char *) {},
-    .adaptive_sync = [](void *, zwlr_output_head_v1 *, uint32_t) {},
+    .adaptive_sync = [](void *d, zwlr_output_head_v1 *, uint32_t on) { as<Head>(d)->varying = on; },
 };
 
 static const zwlr_output_manager_v1_listener managerListener = {
@@ -156,7 +159,7 @@ static bool inPlace(const OutputsPrivate::Request *r)
 static void finish(OutputsPrivate::Request *r, zwlr_output_configuration_v1 *c, bool ok)
 {
     zwlr_output_configuration_v1_destroy(c);
-    if (ok && --r->tries > 0) { // the new places arrive a moment later
+    if (ok && r->varying.isEmpty() && --r->tries > 0) { // the new places arrive a moment later
         QTimer::singleShot(60, Outputs::instance(), [r] {
             if (!inPlace(r))
                 return OutputsPrivate::of(Outputs::instance())->apply(r);
@@ -218,9 +221,14 @@ void OutputsPrivate::apply(Request *r)
         zwlr_output_configuration_head_v1_set_position(e, s.at.x(), s.at.y());
         zwlr_output_configuration_head_v1_set_transform(e, s.turn);
         zwlr_output_configuration_head_v1_set_scale(e, wl_fixed_from_double(s.scale));
+        if (r->steady || r->varying == h->info.name)
+            zwlr_output_configuration_head_v1_set_adaptive_sync(e, r->steady ? ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_DISABLED : ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_ENABLED);
         zwlr_output_configuration_head_v1_destroy(e);
     }
-    zwlr_output_configuration_v1_apply(c);
+    if (r->varying.isEmpty())
+        zwlr_output_configuration_v1_apply(c);
+    else
+        zwlr_output_configuration_v1_test(c); // changes nothing
 }
 
 Outputs *Outputs::instance()
@@ -246,4 +254,25 @@ const ScreenInfo *Outputs::find(const QString &name) const
 void Outputs::apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done)
 {
     d->apply(new OutputsPrivate::Request{wanted, std::move(done)});
+}
+
+// labwc has one answer for all screens in a request, so it is asked for one after the other.
+void Outputs::askVary(qsizetype from, std::function<void(bool)> answer)
+{
+    while (from < m_screens.size() && !m_screens[from].now.on)
+        ++from;
+    if (from >= m_screens.size())
+        return answer(false);
+    auto *r = new OutputsPrivate::Request{{}, [this, from, answer](bool can) { can ? answer(true) : askVary(from + 1, answer); }};
+    r->varying = m_screens[from].name;
+    d->apply(r);
+}
+
+void Outputs::stopVarying()
+{
+    if (std::none_of(d->heads.cbegin(), d->heads.cend(), [](const Head *h) { return h->varying; }))
+        return;
+    auto *r = new OutputsPrivate::Request;
+    r->steady = true;
+    d->apply(r);
 }

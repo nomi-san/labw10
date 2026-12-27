@@ -219,6 +219,8 @@ settings are only there:
 
 This page is behind a link on the Display page.
 
+- **Variable refresh rate** is there if one of your screens supports it. It works while a window fills the whole screen, for
+  example a game.
 - **Hardware-accelerated GTK 4 apps** counts for programs that you open afterwards. Where programs cannot use the graphics
   card, as in VMware, it is off from the start. There, each of these programs would load a driver that draws with the
   processor and takes 50 to 120 MB. GTK 3 programs never use the graphics card for their windows.

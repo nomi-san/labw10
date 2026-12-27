@@ -25,7 +25,7 @@ const QList<PageInfo> &pages()
         {QStringLiteral("display-advanced"), {}, QStringLiteral("display"), tr("Advanced display settings"),
          {tr("Refresh rate|hertz hz monitor")}, newAdvancedDisplayPage},
         {QStringLiteral("display-graphics"), {}, QStringLiteral("display"), tr("Graphics settings"),
-         {tr("Hardware-accelerated GTK 4 apps|gpu card acceleration memory gnome")}, newGraphicsPage},
+         {tr("Variable refresh rate|vrr adaptive sync freesync g-sync games hertz"), tr("Hardware-accelerated GTK 4 apps|gpu card acceleration memory gnome")}, newGraphicsPage},
         {QStringLiteral("background"), QStringLiteral("personalization"), QStringLiteral("background"), tr("Background"),
          {tr("Background|wallpaper desktop picture photo slideshow solid color"), tr("Choose a fit|fill stretch tile center span wallpaper"), tr("Shuffle|slideshow random"), tr("Desktop icon settings|this pc computer recycle bin user files trash")}, newBackgroundPage},
         {QStringLiteral("colors"), QStringLiteral("personalization"), QStringLiteral("colors"), tr("Colors"),

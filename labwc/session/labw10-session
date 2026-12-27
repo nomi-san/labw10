@@ -93,9 +93,12 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	rm -rf "$run"
 	mkdir -p "$run"
 	ln -s "$config"/* "$run/"
-	if [ "$font" != Selawik ] || [ "$theme" != labw10 ]; then
+	vary= # a variable refresh rate for games
+	! grep -qx 'variableRefresh=true' "$settings/labw10.conf" 2>/dev/null || vary='<adaptiveSync>fullscreen</adaptiveSync>'
+	if [ "$font" != Selawik ] || [ "$theme" != labw10 ] || [ -n "$vary" ]; then
 		rm "$run/rc.xml"
-		sed -e "s|<name>Selawik</name>|<name>$font</name>|" -e "s|<name>labw10</name>|<name>$theme</name>|" "$config/rc.xml" >"$run/rc.xml"
+		sed -e "s|<name>Selawik</name>|<name>$font</name>|" -e "s|<name>labw10</name>|<name>$theme</name>|" -e "s|<core>|&$vary|" \
+			"$config/rc.xml" >"$run/rc.xml"
 	fi
 	[ -z "$ink" ] || [ -e "$run/themerc-override" ] ||
 		printf 'window.active.%s\n' "title.bg.color: #$accent" "border.color: #$accent" "label.text.color: #$ink" >"$run/themerc-override"

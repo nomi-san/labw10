@@ -58,6 +58,7 @@ void Shell::start()
     Look::takeDock();
     if (Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool()) // labw10-session has already told labwc
         m_titles = Labw10::accent().name();
+    m_vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool();
     Toplevels::instance();
     Labw10::setUpScreens();
     m_screensLater.setSingleShot(true);
@@ -130,6 +131,7 @@ void Shell::start()
         {"desktop/home", false},
         {"terminal", QStringLiteral("qterminal")},
         {"graphics/gtk4", QStringLiteral("auto")}, // auto, on, off: whether programs made with GTK 4 draw with the graphics card
+        {"graphics/variableRefresh", false}, // a screen that can do it follows the frame rate of a window in full screen
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
         {"startup/disabled", QString()}, // programs that do not start at sign-in here, although they are registered
@@ -202,8 +204,11 @@ void Shell::applyLook()
         for (QWidget *w : QApplication::allWidgets())
             w->update();
     const QString titles = Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool() ? Labw10::accent().name() : QString();
-    if ((std::exchange(m_titles, titles) != titles) | font)
+    const bool vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool(), varyNew = std::exchange(m_vary, vary) != vary;
+    if ((std::exchange(m_titles, titles) != titles) | font | varyNew)
         QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
+    if (varyNew && !vary)
+        Outputs::instance()->stopVarying(); // labwc leaves it on if a window is in full screen just now
 }
 
 // Every screen gets a taskbar and a wallpaper. Screens that show the same picture share them.

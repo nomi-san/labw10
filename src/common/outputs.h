@@ -48,11 +48,17 @@ public:
     // Screens without an entry stay as they are. Calls back with false if the computer cannot do it.
     void apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done = {});
 
+    // A variable refresh rate: the screen waits for each picture of a program instead of showing them at fixed times.
+    void canVary(std::function<void(bool)> answer) { askVary(0, std::move(answer)); } // whether one of the screens is able to
+    void stopVarying(); // where labwc has switched it on
+
+
 Q_SIGNALS:
     void changed(); // also once at the start, when the screens are known
 
 private:
     Outputs();
+    void askVary(qsizetype from, std::function<void(bool)> answer);
     friend struct OutputsPrivate;
     QList<ScreenInfo> m_screens;
     struct OutputsPrivate *d;
