@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLocale>
 #include <QProcess>
 #include <QScreen>
 #include <QSettings>
@@ -57,6 +58,8 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         const QString settings = m_users.isEmpty() ? QString() : Labw10::loginFolder(m_users[m_user].name) + QStringLiteral("/labw10.conf");
         if (QFileInfo(settings).isFile())
             qputenv("LABW10_SETTINGS", QFile::encodeName(settings));
+        if (const QString l = Labw10::settings().value(QStringLiteral("clock/language")).toString(); !l.isEmpty())
+            QLocale::setDefault(QLocale(l));
         Labw10::setUpScreens(); // the desktop does this for the lock screen
         if (const QList<Desktop> all = Desktop::all(); all.size() > 1)
             m_desktops = all;

@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QSaveFile>
 #include <QSettings>
+#include <clocale>
 #include <pwd.h>
 #include <unistd.h>
 
@@ -40,6 +41,7 @@ void shareWithLogin()
     for (const char *key : {"accent", "font", "clock/time", "lock/blur", "lock/pictureOnSignIn", "taskbar/screen"})
         if (from.contains(QLatin1StringView(key)))
             to.setValue(QLatin1StringView(key), from.value(QLatin1StringView(key)));
+    to.setValue(QStringLiteral("clock/language"), QString::fromLatin1(setlocale(LC_TIME, nullptr))); // can differ from that of the system
     from.beginGroup(QStringLiteral("screens"));
     for (const QString &screen : from.childKeys())
         to.setValue(QStringLiteral("screens/") + screen, from.value(screen));
