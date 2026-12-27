@@ -291,7 +291,7 @@ again.
 | `src/security` | the window that asks for your password, and the small program that waits for such questions |
 | `src/style` | the style, colors and icons of Qt 5 and Qt 6 programs |
 | `src/common` | what the programs above share, such as the settings file, screens and colors |
-| `src/session` | a small helper that keeps the desktop from freezing inside VMware |
+| `src/session` | two small helpers: one keeps the desktop from freezing inside VMware, the other lets programs with `sudo` rights open X11 windows |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
 | `gtk` | the look of GTK 3 and GTK 4 programs, written in CSS |
 | `assets` | the script for Windows files, and the font Selawik |

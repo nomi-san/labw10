@@ -178,6 +178,9 @@ for profile in "$HOME"/.mozilla/firefox/*/ "${XDG_CONFIG_HOME:-$HOME/.config}"/m
 		echo 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);' >>"${profile}user.js"
 done
 
+# The X server, but programs of root may open windows there too
+[ -n "$WLR_XWAYLAND" ] || [ ! -x "$prefix/libexec/labw10-xwayland" ] || export WLR_XWAYLAND="$prefix/libexec/labw10-xwayland"
+
 prepare
 # Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
 [ -f /dev/stdout ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"

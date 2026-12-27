@@ -73,7 +73,7 @@ step_packages() {
 	if [ $SYSTEM = arch ]; then
 		pk=(
 			# to build the shell and the style
-			base-devel cmake ninja git qt6-base qt6-svg layer-shell-qt networkmanager-qt pulseaudio-qt libdbusmenu-lxqt pam wayland-protocols
+			base-devel cmake ninja git qt6-base qt6-svg layer-shell-qt networkmanager-qt pulseaudio-qt libdbusmenu-lxqt pam wayland-protocols libxcb
 			qt5-base # for the style of Qt 5 programs
 			# to run them
 			qt5-wayland qt5-svg
@@ -95,7 +95,7 @@ step_packages() {
 		pk=(
 			# to build the shell and the style
 			gcc-c++ cmake ninja-build git pkgconf-pkg-config qt6-qtbase-private-devel qt6-qtsvg-devel layer-shell-qt-devel
-			kf6-networkmanager-qt-devel pulseaudio-qt-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel
+			kf6-networkmanager-qt-devel pulseaudio-qt-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel libxcb-devel
 			qt5-qtbase-private-devel qt5-qtbase-static # for the style of Qt 5 programs
 			# to run them
 			qt5-qtwayland qt5-qtsvg
@@ -110,7 +110,7 @@ step_packages() {
 		pk=(
 			# to build the shell and the style
 			gcc-c++ cmake ninja git pkgconf-pkg-config qt6-base-private-devel qt6-waylandclient-private-devel qt6-svg-devel layer-shell-qt6-devel
-			kf6-networkmanager-qt-devel pulseaudio-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel
+			kf6-networkmanager-qt-devel pulseaudio-qt6-devel libdbusmenu-lxqt-devel pam-devel polkit-devel systemd-devel wayland-protocols-devel libxcb-devel
 			libqt5-qtbase-private-headers-devel libQt5PlatformSupport-devel-static # for the style of Qt 5 programs
 			# to run them
 			libqt5-qtwayland libQt5Svg5
@@ -136,7 +136,7 @@ step_packages() {
 		build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-private-dev qt6-wayland-dev qt6-wayland-dev-tools
 		qtbase5-dev qtbase5-private-dev # for the style of Qt 5 programs
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
-		libdbusmenu-lxqt-dev libpam0g-dev libpolkit-agent-1-dev libsystemd-dev wayland-protocols
+		libdbusmenu-lxqt-dev libpam0g-dev libpolkit-agent-1-dev libsystemd-dev wayland-protocols libxcb1-dev
 		# to run them
 		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd pkexec dbus-user-session swaylock grim
 		qtwayland5 libqt5svg5 # Qt 5 programs that are installed later would not bring these any more
