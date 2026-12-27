@@ -5,6 +5,7 @@
 //   labw10-files lost <address>            for a shortcut that leads to nothing
 //   labw10-files open-with <address>...    asks for the program that opens these files, which are all of one kind
 //   labw10-files new-shortcut <address of a folder> [<x>,<y>]   makes a shortcut there. The desktop puts it at this place.
+//   labw10-files shortcut <address>        the properties of a shortcut
 // An address is like file:///home/anna/A%20photo.jpg, because file names need not be valid text.
 #include "common/apps.h"
 #include "common/appscope.h"
@@ -17,6 +18,7 @@
 #include "openwith.h"
 #include "renaming.h"
 #include "runquestion.h"
+#include "shortcutwindow.h"
 #include "wizard.h"
 
 #include <QApplication>
@@ -109,6 +111,9 @@ int main(int argc, char **argv)
             m << QStringLiteral("created ") + words[2] + u' ' + QString::fromLatin1(w.made().toPercentEncoding());
             QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
         }
+    } else if (what == u"shortcut" && words.size() == 2) {
+        QGuiApplication::setDesktopFileName(QStringLiteral("labw10-files"));
+        ShortcutWindow(fileAt(words[1])).exec();
     } else if (what == u"open-with" && words.size() > 1) {
         QGuiApplication::setDesktopFileName(QStringLiteral("labw10-open-with")); // It draws its own border.
         Frames::install(&app);
@@ -121,7 +126,7 @@ int main(int argc, char **argv)
         QTimer::singleShot(500, &app, &QCoreApplication::quit);
         return QApplication::exec();
     } else {
-        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>... | new-shortcut <address> [<x>,<y>]\n");
+        std::fprintf(stderr, "Usage: labw10-files rename <address> <name> | run <address> | lost <address> | open-with <address>... | new-shortcut <address> [<x>,<y>] | shortcut <address>\n");
         return 2;
     }
     return 0;

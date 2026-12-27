@@ -187,6 +187,8 @@ void DeskActions::properties(const QStringList &keys)
             Shell::instance()->openSettings(QStringLiteral("about"));
         else if (i.kind == DeskItem::Home)
             files << QFile::encodeName(QDir::homePath());
+        else if (i.shortcut)
+            inWindow({QStringLiteral("shortcut"), address(i.file)});
         else if (i.isFile())
             files << i.file;
     }
