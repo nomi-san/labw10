@@ -291,7 +291,7 @@ public:
             return QProxyStyle::sizeFromContents(t, o, s, w);
         if (item->menuItemType == QStyleOptionMenuItem::Separator)
             return {60, 7};
-        return {qCeil(QFontMetricsF(fontOf(item)).horizontalAdvance(plain(item->text))) + sides, row};
+        return {qCeil(QFontMetricsF(fontOf(item)).horizontalAdvance(plain(item->text.section(u'\t', 0, 0)))) + sides, row}; // Qt adds the width of the keys.
     }
     void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
     {
@@ -338,7 +338,9 @@ public:
         p->restore();
         p->setPen(ink);
         p->setFont(fontOf(item));
-        p->drawText(QPointF(r.x() + textLeft, r.y() + 15), plain(item->text));
+        p->drawText(QPointF(r.x() + textLeft, r.y() + 15), plain(item->text.section(u'\t', 0, 0)));
+        if (const QString keys = item->text.section(u'\t', 1); !keys.isEmpty())
+            p->drawText(QPointF(r.x() + r.width() - 24 - item->reservedShortcutWidth, r.y() + 15), keys);
     }
 };
 
