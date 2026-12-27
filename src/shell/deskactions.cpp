@@ -11,6 +11,7 @@
 #include "common/runnable.h"
 #include "common/shortcut.h"
 #include "common/undo.h"
+#include "common/webdrop.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
@@ -32,6 +33,7 @@
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QTimer>
+#include <QUrl>
 #include <cerrno>
 #include <climits>
 #include <optional>
@@ -212,28 +214,37 @@ static FileOps::Made makeShortcut(const QByteArray &folder, const QByteArray &fi
 
 static QByteArray desktop() { return QFile::encodeName(DeskItems::folder()); }
 
-static void makeShortcuts(const QList<QByteArray> &files, const QByteArray &folder)
+// New files in a folder, one for each name. "what" is what they are if one of them does not work: "file" or "shortcut"
+static void makeAll(const QStringList &names, const QByteArray &folder, const QString &what, const std::function<FileOps::Made(qsizetype)> &make)
 {
-    beside([files, folder] {
-        QByteArrayList names;
+    beside([names, folder, make] {
+        QByteArrayList made;
         QList<Undo::Step> steps;
         Failure failed;
-        for (const QByteArray &file : files) {
-            const FileOps::Made made = makeShortcut(folder, file);
-            if (made.error) {
-                failed = {made.error, nameOf(file)};
+        for (qsizetype n = 0; n < names.size(); ++n) {
+            const FileOps::Made m = make(n);
+            if (m.error) {
+                failed = {m.error, names[n]};
                 continue;
             }
-            names << made.name;
-            steps << Undo::Step{{}, folder + '/' + made.name};
+            made << m.name;
+            steps << Undo::Step{{}, folder + '/' + m.name};
         }
         Undo::add(Undo::New, steps);
-        return std::pair(names, failed);
-    }, [folder](const std::pair<QByteArrayList, Failure> &done) {
-        tell(QStringLiteral("shortcut"), done.second);
+        return std::pair(made, failed);
+    }, [folder, what](const std::pair<QByteArrayList, Failure> &done) {
+        tell(what, done.second);
         if (folder == desktop())
             DesktopIcons::instance()->arrived(done.first);
     });
+}
+
+static void makeShortcuts(const QList<QByteArray> &files, const QByteArray &folder)
+{
+    QStringList names;
+    for (const QByteArray &file : files)
+        names << nameOf(file);
+    makeAll(names, folder, QStringLiteral("shortcut"), [files, folder](qsizetype n) { return makeShortcut(folder, files[n]); });
 }
 
 void DeskActions::link(const QStringList &keys)
@@ -344,6 +355,21 @@ void DeskActions::bringLinks(const QByteArrayList &addresses, const Goal &to)
     if (to.folder.isEmpty())
         DesktopIcons::instance()->expect(to.at, to.dropped);
     makeShortcuts(files, to.folder.isEmpty() ? desktop() : to.folder);
+}
+
+void DeskActions::bringFromWeb(const WebDrop &what, bool link, const Goal &to)
+{
+    const QByteArray folder = to.folder.isEmpty() ? desktop() : to.folder;
+    if (to.folder.isEmpty())
+        DesktopIcons::instance()->expect(to.at, to.dropped);
+    if (!link && (!what.picture.isEmpty() || !what.file.isEmpty()))
+        return makeAll({what.name}, folder, QStringLiteral("file"), [what, folder](qsizetype) { return what.file.isEmpty() ? FileOps::makeFileWith(folder, what.name, what.picture) : FileOps::makeFile(folder, what.name, what.file); });
+    Shortcut s = Shortcut::to(what.address);
+    if (s.kind != Shortcut::Address)
+        return DesktopIcons::instance()->arrived({});
+    const QUrl address(what.address);
+    s.name = !what.title.isEmpty() ? what.title : !address.fileName().isEmpty() ? address.fileName() : address.host();
+    makeAll({s.name}, folder, QStringLiteral("shortcut"), [s, folder](qsizetype) { return s.make(folder); });
 }
 
 void DeskActions::toBin(const QByteArrayList &addresses) { inWindow(QStringList{QStringLiteral("bin")} + listed(addresses)); }

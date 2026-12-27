@@ -15,6 +15,7 @@ class DeskView;
 class QMenu;
 struct DeskItem;
 struct Runnable;
+struct WebDrop;
 
 class DeskActions : public QObject
 {
@@ -33,6 +34,7 @@ public:
     struct Goal { QByteArray folder; QPoint at; bool dropped = false; };
     static void bring(const FileClip::Files &files, const Goal &to);
     static void bringLinks(const QByteArrayList &addresses, const Goal &to);
+    static void bringFromWeb(const WebDrop &what, bool link, const Goal &to); // link: only a shortcut to the picture
     static void toBin(const QByteArrayList &addresses);
     static void openWith(const Runnable &program, const QByteArrayList &addresses); // asks first if it may not run yet
     void remove(const QStringList &keys, bool forGood = false); // Otherwise they go to the Recycle Bin.

@@ -100,6 +100,17 @@ int setLink(const QByteArray &link, const QByteArray &to)
     return error;
 }
 
+static int put(const char *data, ssize_t size, int to)
+{
+    for (ssize_t done = 0; done < size;) {
+        const ssize_t w = write(to, data + done, size - done);
+        if (w < 0 && errno != EINTR)
+            return errno;
+        done += qMax(ssize_t(0), w);
+    }
+    return 0;
+}
+
 static int fill(int from, int to)
 {
     char data[65536];
@@ -112,34 +123,40 @@ static int fill(int from, int to)
                 continue;
             return errno;
         }
-        for (ssize_t done = 0; done < n;) {
-            const ssize_t w = write(to, data + done, n - done);
-            if (w < 0 && errno != EINTR)
-                return errno;
-            done += qMax(ssize_t(0), w);
-        }
+        if (const int error = put(data, n, to))
+            return error;
     }
 }
 
-Made makeFile(const QByteArray &folder, const QString &name, const QByteArray &like)
+static Made makeFilled(const QByteArray &folder, const QString &name, const std::function<int(int)> &fill)
 {
-    const int from = like.isEmpty() ? -1 : open(like.constData(), O_RDONLY | O_CLOEXEC);
-    if (!like.isEmpty() && from < 0)
-        return {{}, errno};
     int to = -1;
     Made made = make(name, false, [&](const QByteArray &n) { return (to = open((folder + '/' + n).constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666)) < 0 ? -1 : 0; });
-    if (from >= 0) {
-        if (!made.error)
-            made.error = fill(from, to);
-        close(from);
-    }
     if (to >= 0) {
+        made.error = fill(to);
         if (close(to) && !made.error)
             made.error = errno;
         if (made.error) // half a file is of no use
             unlink((folder + '/' + made.name).constData());
     }
     return made;
+}
+
+Made makeFile(const QByteArray &folder, const QString &name, const QByteArray &like)
+{
+    if (like.isEmpty())
+        return makeFilled(folder, name, [](int) { return 0; });
+    const int from = open(like.constData(), O_RDONLY | O_CLOEXEC);
+    if (from < 0)
+        return {{}, errno};
+    const Made made = makeFilled(folder, name, [from](int to) { return fill(from, to); });
+    close(from);
+    return made;
+}
+
+Made makeFileWith(const QByteArray &folder, const QString &name, const QByteArray &content)
+{
+    return makeFilled(folder, name, [&content](int to) { return put(content.constData(), content.size(), to); });
 }
 
 int move(int folder, const QByteArray &file, int toFolder, const QByteArray &to)

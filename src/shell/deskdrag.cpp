@@ -29,7 +29,7 @@ static QByteArray desktop() { return QFile::encodeName(DeskItems::folder()); }
 void DeskDrag::begin(const QStringList &keys, const QPoint &from, Qt::MouseButton button)
 {
     DesktopIcons *desk = DesktopIcons::instance();
-    m_it = {keys, {}, true, from, from, {}, {}};
+    m_it = {keys, {}, WebDrop::Nothing, true, from, from, {}, {}};
     QList<DragPicture::Icon> icons;
     for (const QString &k : keys) {
         if (const DeskItem *i = DeskItems::instance()->find(k); i && i->isFile())
@@ -112,6 +112,8 @@ bool DeskDrag::isNear(const QByteArray &folder)
 DeskDrag::Action DeskDrag::actionFor(const Target &t, Qt::KeyboardModifiers keys)
 {
     const bool ctrl = keys & Qt::ControlModifier, shift = keys & Qt::ShiftModifier, link = keys & Qt::AltModifier || (ctrl && shift);
+    if (m_it.web != WebDrop::Nothing)
+        return t.kind != Target::Desktop && t.kind != Target::Folder ? Nothing : link || m_it.web == WebDrop::Link ? Link : Copy;
     if (t.kind == Target::Nowhere || (m_it.files.isEmpty() && (t.kind != Target::Desktop || !m_it.ours)))
         return Nothing;
     if (m_it.files.isEmpty())
@@ -147,7 +149,9 @@ void DeskDrag::enter(QDropEvent *e, const QPoint &at)
         m_it = {};
         m_programs.clear();
         m_near.clear();
-        m_it.files = FileClip::read(e->mimeData()).addresses;
+        m_it.web = WebDrop::of(e->mimeData());
+        if (m_it.web == WebDrop::Nothing)
+            m_it.files = FileClip::read(e->mimeData()).addresses;
         m_inside = !m_it.files.isEmpty() && std::all_of(m_it.files.cbegin(), m_it.files.cend(), [folder = desktop()](const QByteArray &a) { return folderOf(FileClip::fileOf(a)) == folder; });
     }
     over(e, at);
@@ -184,6 +188,8 @@ void DeskDrag::drop(QDropEvent *e, const QPoint &at)
     m_here = false;
     if (e->source() == this) // The rest comes when Qt is done with it.
         m_dropped = m_action != Nothing;
+    else if (m_action != Nothing && m_it.web != WebDrop::Nothing)
+        DeskActions::bringFromWeb(WebDrop::read(e->mimeData()), m_action == Link, goal(m_it));
     else if (m_action != Nothing)
         act(m_action, m_it);
     if (e->source() != this)

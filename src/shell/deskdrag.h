@@ -3,6 +3,7 @@
 // DesktopIcons.
 #pragma once
 #include "common/runnable.h"
+#include "common/webdrop.h"
 #include "deskactions.h"
 
 #include <QByteArrayList>
@@ -44,6 +45,7 @@ private:
     struct Load {
         QStringList icons; // that are dragged from here
         QByteArrayList files; // the addresses of what is dragged
+        WebDrop::Kind web = WebDrop::Nothing; // something from a browser instead
         bool ours = false; // from this desktop
         QPoint from, at;
         Target target;

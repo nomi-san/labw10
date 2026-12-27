@@ -4,6 +4,9 @@
 
 #include <QMimeData>
 #include <QSysInfo>
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 
 namespace FileClip {
 
@@ -25,6 +28,13 @@ QMimeData *data(const Files &files, bool dragged)
     d->setData(gnome, (files.cut ? "cut\n" : "copy\n") + files.addresses.join('\n'));
     d->setData(kde, files.cut ? "1" : "0");
     return d;
+}
+
+// Browsers put other lines there too, and some programs remarks.
+static bool isAddress(const QByteArray &line)
+{
+    const qsizetype colon = line.indexOf(':');
+    return colon > 0 && line.mid(colon + 1, 1) == "/" && std::all_of(line.cbegin(), line.cbegin() + colon, [](char c) { return isalnum(uchar(c)) || strchr("+.-", c); });
 }
 
 bool holds(const QMimeData *data) { return data && (data->hasFormat(gnome) || data->hasFormat(plain)); }
@@ -50,7 +60,7 @@ Files read(const QMimeData *data)
         line = line.trimmed();
         while (line.endsWith('\0')) // Some programs put one at the end.
             line.chop(1);
-        if (!line.isEmpty() && !line.startsWith('#') && !files.addresses.contains(line))
+        if (isAddress(line) && !files.addresses.contains(line))
             files.addresses << line;
     }
     return files;
