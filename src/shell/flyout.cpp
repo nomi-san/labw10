@@ -4,7 +4,6 @@
 #include "look.h"
 
 #include <QBackingStore>
-#include <QDateTime>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
@@ -96,7 +95,7 @@ void Flyout::dismiss()
     if (!m_open)
         return;
     m_open = false;
-    m_closedAt = QDateTime::currentMSecsSinceEpoch();
+    m_closed.start();
     m_slide.stop();
     hide();
     m_drop->start();
@@ -118,7 +117,7 @@ void Flyout::toggle(QScreen *screen)
 {
     if (m_open)
         dismiss();
-    else if (QDateTime::currentMSecsSinceEpoch() - m_closedAt > 150) // the same click may have closed it already
+    else if (!m_closed.isValid() || m_closed.hasExpired(150)) // the same click may have closed it already
         open(screen);
 }
 

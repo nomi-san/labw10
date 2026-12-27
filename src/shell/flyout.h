@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A popup that belongs to the taskbar, such as the start menu or the calendar.
 #pragma once
+#include <QElapsedTimer>
 #include <QVariantAnimation>
 #include <QWidget>
 
@@ -47,7 +48,7 @@ private:
     Place m_place;
     int m_anchor = 0;
     bool m_open = false, m_hadFocus = false, m_first = false;
-    qint64 m_closedAt = 0;
+    QElapsedTimer m_closed; // Not the time of day. That can be set back by hours, for example when the network is there.
     QVariantAnimation m_slide; // 1 to 0: how far it still is from its place
     QPoint m_there, m_way;     // its place, and where it comes from as seen from there
     QTimer *m_drop;
