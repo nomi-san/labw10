@@ -11,6 +11,7 @@ struct App {
     struct Action { QString name, exec, icon; };
     QString id;      // file name without .desktop
     QString name, generic, comment, exec, icon, path, wmClass;
+    QByteArray file; // its .desktop file, if that is not among the installed ones
     QStringList categories, keywords;
     QList<Action> actions;
     bool terminal = false, hidden = false; // hidden: not listed, but still used for window icons

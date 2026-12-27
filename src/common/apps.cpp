@@ -234,7 +234,7 @@ static QByteArrayList filled(const QString &exec, const App *app, const QByteArr
             } else if (code == u'c' && app) {
                 word += app->name.toUtf8();
             } else if (code == u'k' && app) {
-                word += QStandardPaths::locate(QStandardPaths::ApplicationsLocation, app->id + QStringLiteral(".desktop")).toUtf8();
+                word += app->file.isEmpty() ? QStandardPaths::locate(QStandardPaths::ApplicationsLocation, app->id + QStringLiteral(".desktop")).toUtf8() : app->file;
             }
         }
         all << word;
