@@ -17,6 +17,8 @@ int setLink(const QByteArray &link, const QByteArray &to); // lets it lead to so
 
 // Gives it another name in the same folder. Returns 0 or the error, which is EEXIST if the name is taken.
 int setName(const QByteArray &file, const QByteArray &name);
+// To another place on the same drive. The folders are open ones, as for renameat().
+int move(int folder, const QByteArray &file, int toFolder, const QByteArray &to);
 
 // Puts it into the Recycle Bin that belongs to its drive, a link without what it leads to. "name" is then the whole path in there.
 // Some drives have none, which gives an error too.
@@ -24,5 +26,8 @@ Made toBin(const QByteArray &file);
 
 qsizetype stem(const QString &name, bool folder); // how long the name is without its extension
 QString numbered(const QString &name, int number, bool folder); // "Notes (2).txt"
+QByteArray numbered(const QByteArray &name, int number, bool folder);
+// "Notes - Copy.txt" with " - Copy". A name that gets too long for a drive is made shorter before the extension.
+QByteArray extended(const QByteArray &name, const QString &by, bool folder);
 
 } // namespace FileOps

@@ -32,7 +32,24 @@ qsizetype stem(const QString &name, bool folder)
 
 QString numbered(const QString &name, int number, bool folder)
 {
-    return number < 2 ? name : QString(name).insert(stem(name, folder), QStringLiteral(" (%1)").arg(number));
+    return number < 2 ? name : QString::fromUtf8(extended(name.toUtf8(), QStringLiteral(" (%1)").arg(number), folder));
+}
+
+QByteArray numbered(const QByteArray &name, int number, bool folder) { return number < 2 ? name : extended(name, QStringLiteral(" (%1)").arg(number), folder); }
+
+QByteArray extended(const QByteArray &name, const QString &by, bool folder)
+{
+    const QString text = QString::fromUtf8(name);
+    const bool valid = text.toUtf8() == name; // other names have no extension that anybody could tell
+    const qsizetype end = valid ? stem(text, folder) : 0;
+    QByteArray before = valid ? text.left(end).toUtf8() : name;
+    const QByteArray after = by.toUtf8() + (valid ? text.mid(end).toUtf8() : QByteArray());
+    while (before.size() > 1 && before.size() + after.size() > NAME_MAX) { // not in the middle of a letter
+        while (before.size() > 1 && (uchar(before.back()) & 0xc0) == 0x80)
+            before.chop(1);
+        before.chop(1);
+    }
+    return before + after;
 }
 
 // Tries one name after another. Only the system itself can tell whether a name is free, because others make files too.
@@ -119,24 +136,25 @@ Made makeFile(const QByteArray &folder, const QString &name, const QByteArray &l
     return made;
 }
 
-// To another place on the same drive
-static int move(const QByteArray &file, const QByteArray &to)
+int move(int folder, const QByteArray &file, int toFolder, const QByteArray &to)
 {
-    if (!renameat2(AT_FDCWD, file.constData(), AT_FDCWD, to.constData(), RENAME_NOREPLACE))
+    if (!renameat2(folder, file.constData(), toFolder, to.constData(), RENAME_NOREPLACE))
         return 0;
     const int error = errno;
     struct stat a, b;
-    if (error == EEXIST && !lstat(file.constData(), &a) && !lstat(to.constData(), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_nlink == 1)
-        return ::rename(file.constData(), to.constData()) ? errno : 0; // only capital letters change, on a drive that does not tell them apart
+    if (error == EEXIST && !fstatat(folder, file.constData(), &a, AT_SYMLINK_NOFOLLOW) && !fstatat(toFolder, to.constData(), &b, AT_SYMLINK_NOFOLLOW) && a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_nlink == 1)
+        return renameat(folder, file.constData(), toFolder, to.constData()) ? errno : 0; // only capital letters change, on a drive that does not tell them apart
     if (error != EINVAL && error != ENOSYS)
         return error;
     // Some drives cannot promise that nothing is replaced, so look first.
-    if (!lstat(to.constData(), &b))
+    if (!fstatat(toFolder, to.constData(), &b, AT_SYMLINK_NOFOLLOW))
         return EEXIST;
     if (errno != ENOENT)
         return errno;
-    return ::rename(file.constData(), to.constData()) ? errno : 0;
+    return renameat(folder, file.constData(), toFolder, to.constData()) ? errno : 0;
 }
+
+static int move(const QByteArray &file, const QByteArray &to) { return move(AT_FDCWD, file, AT_FDCWD, to); }
 
 int setName(const QByteArray &file, const QByteArray &name)
 {
@@ -163,10 +181,9 @@ static Made intoBin(const QByteArray &file, const QByteArray &bin, const QByteAr
     }
     struct stat s;
     const bool folder = isFolder(file, s);
-    const QString text = QString::fromUtf8(name);
     const QByteArray note = "[Trash Info]\nPath=" + path.toPercentEncoding("/") + "\nDeletionDate=" + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")).toLatin1() + '\n';
     for (int n = 1; n < 100000; ++n) {
-        const QByteArray now = n == 1 ? name : text.toUtf8() == name ? numbered(text, n, folder).toUtf8() : name + " (" + QByteArray::number(n) + ')', info = bin + "/info/" + now + ".trashinfo", to = bin + "/files/" + now;
+        const QByteArray now = numbered(name, n, folder), info = bin + "/info/" + now + ".trashinfo", to = bin + "/files/" + now;
         const int fd = open(info.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd < 0 && errno == EEXIST)
             continue;
