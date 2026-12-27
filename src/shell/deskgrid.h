@@ -19,6 +19,7 @@ struct DeskGrid
     QSize cell;    // from one icon to the next one
     int width = 0; // of the icon. The cell can be a little wider.
     int above = 0; // room above and below the picture
+    int top = 0;   // free above the first row. A cell has more room than that at its bottom, so there are as many rows as without it.
     int line = 0, base = 0; // of the name: height of a line, and where the letters stand in it
     int side = 0;  // room beside the name
 

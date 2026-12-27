@@ -12,6 +12,7 @@ DeskGrid::DeskGrid(int size, qreal scale) : scale(scale)
     cell = {px(qMax(75, qFloor(1.0375 * size + 5.9))), px(qFloor(1.0375 * size + 48.92))};
     width = icon + (cell.width() - icon) / 2 * 2; // the same room on both sides
     above = px(2);
+    top = px(6);
     line = px(15);
     base = px(12);
     side = px(2);

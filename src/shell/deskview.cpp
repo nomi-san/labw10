@@ -37,6 +37,8 @@ DeskPlaces::Room DeskView::room() const
     return {onScreen()->name(), QSize(all.width() / cell.width(), all.height() / cell.height()).expandedTo({1, 1})};
 }
 
+QPoint DeskView::corner() const { return toPixels(Shell::instance()->deskArea(onScreen()).topLeft()) + QPoint(0, m_grid.top); }
+
 void DeskView::setIcons(const QList<Placed> &icons)
 {
     m_placed = icons;
@@ -62,7 +64,7 @@ void DeskView::layOut()
     m_font.setPixelSize(qRound(12 * devicePixelRatioF()));
     m_font.setHintingPreference(QFont::PreferFullHinting); // nearest to the letters of Windows, and it does not depend on the screens then
     const QFontMetricsF metrics(m_font);
-    const QPoint corner = toPixels(Shell::instance()->deskArea(onScreen()).topLeft());
+    const QPoint corner = this->corner();
     for (const Placed &p : std::as_const(m_placed)) {
         const DeskItem *item = DeskItems::instance()->find(p.key);
         if (!item)
@@ -131,7 +133,7 @@ bool DeskView::isOnName(const QString &key, const QPoint &pointer) const
 QPoint DeskView::freeCell(const QPoint &near, const QString &key) const
 {
     const QSize cells = room().cells;
-    const QPoint p = toPixels(near) - toPixels(Shell::instance()->deskArea(onScreen()).topLeft()), wanted(p.x() / m_grid.cell.width(), p.y() / m_grid.cell.height());
+    const QPoint p = toPixels(near) - corner(), wanted(p.x() / m_grid.cell.width(), p.y() / m_grid.cell.height());
     QPoint best = wanted;
     int way = INT_MAX;
     for (int x = 0; x < cells.width(); ++x)

@@ -56,6 +56,7 @@ private:
     const DeskGrid::Parts &partsNow(const Icon &i) const;
     QRect painted(const Icon &i, const DeskGrid::Parts &parts) const; // with the shadow of the name, in pixels
     void layOut();
+    QPoint corner() const; // of the first cell, in pixels
     void paintIcon(QPainter &p, const Icon &i);
     void paintName(QPainter &p, const QRect &r, const QStringList &lines) const;
     QPixmap pictureOf(const DeskItem &item);
