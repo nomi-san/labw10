@@ -180,6 +180,7 @@ DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
             i.kind = DeskItem::Folder;
             i.icon = QStringLiteral("folder");
             i.type = QObject::tr("File folder");
+            i.mime = QStringLiteral("inode/directory");
             struct statx x;
             if (!statx(AT_FDCWD, i.file.constData(), 0, STATX_BTIME, &x) && x.stx_mask & STATX_BTIME)
                 i.created = QDateTime::fromSecsSinceEpoch(x.stx_btime.tv_sec);
@@ -190,6 +191,7 @@ DeskItems::Found DeskItems::read(const QByteArray &folder, const Wanted &wanted)
             else
                 t = types.mimeTypeForFileNameAndData(i.name, S_ISREG(s.st_mode) ? beginning(i.file) : QByteArray());
             i.type = typeName(t, i.name);
+            i.mime = t.name();
             i.icon = t.iconName() + u';' + t.genericIconName();
             i.picture = t.name().startsWith(u"image/");
             if (t.name() == u"application/x-desktop") {

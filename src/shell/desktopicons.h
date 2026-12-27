@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The icons on the desktop of all screens: where they are, which ones are chosen, and what the mouse and the keys do with them.
 #pragma once
+#include "deskgrid.h"
 #include "deskplaces.h"
 
 #include <QElapsedTimer>
@@ -9,6 +10,7 @@
 #include <QSet>
 #include <QTimer>
 
+class DeskActions;
 class DeskView;
 class QKeyEvent;
 class QWindow;
@@ -27,7 +29,10 @@ public:
     static bool isDesktop(const QWindow *w);
 
     int size() const { return m_size; } // of the icons
-    void changeSize(bool larger);
+    void setSize(int size);
+    void changeSize(bool larger) { setSize(DeskGrid::next(m_size, larger)); }
+    bool isShown() const { return m_shown; }
+    void setShown(bool on);
     Thumbnails *thumbnails() const { return m_thumbnails; }
 
     // How an icon looks now
@@ -36,6 +41,8 @@ public:
     bool isHot(const QString &key) const { return m_hot == key; }
     bool withKeys() const { return m_keys; } // the current one gets a dotted line
     QRect frame() const { return m_frame; }  // that the mouse draws
+    QString current() const { return m_current; }
+    QStringList chosen() const; // as they stand, column by column
 
     // From the views. All places are in the coordinates of all screens.
     void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
@@ -62,11 +69,10 @@ private:
     QString nextOne(int key) const;
     QString typed(const QString &letters);
     QStringList inOrder() const; // as they stand, column by column
-    QStringList chosen() const;  // the same way
-    void open(const QStringList &keys);
 
     QList<DeskView *> m_views;
     DeskPlaces m_places;
+    DeskActions *m_actions;
     Thumbnails *m_thumbnails;
     QTimer m_save, m_saveSize;
     int m_size = 48;

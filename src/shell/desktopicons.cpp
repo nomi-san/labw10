@@ -2,7 +2,7 @@
 #include "desktopicons.h"
 #include "common/apps.h"
 #include "common/data.h"
-#include "common/thumbs.h"
+#include "deskactions.h"
 #include "deskitems.h"
 #include "deskview.h"
 #include "look.h"
@@ -14,12 +14,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeyEvent>
-#include <QMenu>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QWindow>
-#include <cstdlib>
 
 DesktopIcons *DesktopIcons::instance()
 {
@@ -27,7 +25,7 @@ DesktopIcons *DesktopIcons::instance()
     return d;
 }
 
-DesktopIcons::DesktopIcons() : QObject(qApp), m_thumbnails(new Thumbnails(this))
+DesktopIcons::DesktopIcons() : QObject(qApp), m_actions(new DeskActions(this)), m_thumbnails(new Thumbnails(this))
 {
     m_places.load(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/desktop.json"));
     m_save.setSingleShot(true);
@@ -120,15 +118,22 @@ void DesktopIcons::arrange()
         m_save.start();
 }
 
-void DesktopIcons::changeSize(bool larger)
+void DesktopIcons::setSize(int size)
 {
-    const int size = DeskGrid::next(m_size, larger);
     if (std::exchange(m_size, size) == size)
         return;
     for (DeskView *v : std::as_const(m_views))
         v->rebuild();
     arrange();
     m_saveSize.start();
+}
+
+void DesktopIcons::setShown(bool on)
+{
+    m_shown = on;
+    Labw10::settings().setValue(QStringLiteral("desktop/icons"), on);
+    Labw10::settings().sync();
+    arrange();
 }
 
 DeskView *DesktopIcons::viewOf(const QString &key) const
@@ -292,7 +297,7 @@ void DesktopIcons::doubleClick(const QPoint &at, Qt::MouseButton button)
     if (button != Qt::LeftButton || key.isEmpty())
         return press(at, button, Qt::NoModifier);
     m_onRelease = Nothing;
-    open(m_chosen.contains(key) ? chosen() : QStringList{key});
+    m_actions->open(m_chosen.contains(key) ? chosen() : QStringList{key});
 }
 
 void DesktopIcons::leave() { setHot({}); }
@@ -410,9 +415,11 @@ bool DesktopIcons::key(QKeyEvent *e)
         return true;
     case Qt::Key_Return:
     case Qt::Key_Enter:
+        if (held == Qt::AltModifier)
+            m_actions->properties(chosen());
         if (held)
-            return false;
-        open(chosen());
+            return held == Qt::AltModifier;
+        m_actions->open(chosen());
         return true;
     case Qt::Key_Escape:
         if (m_framing) {
@@ -451,7 +458,7 @@ bool DesktopIcons::key(QKeyEvent *e)
     return true;
 }
 
-// --- what they do ---
+// --- what they say about themselves ---
 
 static QString inWords(qint64 bytes)
 {
@@ -494,40 +501,4 @@ QString DesktopIcons::noteAt(const QPoint &at) const
     return tr("Type: %1\nSize: %2\nDate modified: %3").arg(i->type, inWords(i->size), when(i->changed));
 }
 
-void DesktopIcons::open(const QStringList &keys)
-{
-    for (const QString &key : keys) {
-        const DeskItem *i = DeskItems::instance()->find(key);
-        if (!i)
-            continue;
-        switch (i->kind) {
-        case DeskItem::Computer: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("computer:///")}); break;
-        case DeskItem::Bin: Apps::start({QStringLiteral("pcmanfm-qt"), QStringLiteral("trash:///")}); break;
-        case DeskItem::Home: Apps::start({QStringLiteral("pcmanfm-qt"), QDir::homePath()}); break;
-        case DeskItem::Starter: break; // comes with the question before running
-        default: {
-            QByteArray file = i->file;
-            if (char *real = i->target.isEmpty() ? nullptr : realpath(file.constData(), nullptr)) { // a shortcut leads to the place itself
-                file = real;
-                free(real);
-            }
-            Apps::start({QStringLiteral("xdg-open"), QString::fromLatin1(Thumbs::address(file))});
-        }
-        }
-    }
-}
-
-void DesktopIcons::contextMenu(DeskView *view, const QPoint &at)
-{
-    QMenu *m = Look::lightMenu(view);
-    if (m_chosen.isEmpty()) {
-        m->addAction(tr("Refresh"), DeskItems::instance(), &DeskItems::reload);
-        m->addSeparator();
-        m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), tr("Display settings"), [] { Shell::instance()->openSettings(QStringLiteral("display")); });
-        m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), tr("Personalize"), [] { Shell::instance()->openSettings(QStringLiteral("background")); });
-    } else {
-        m->addAction(tr("Open"), this, [this] { open(chosen()); });
-    }
-    const QRect icon = view->areaOf(m_current);
-    Look::popUpAt(m, view, !at.isNull() ? at : !icon.isNull() ? icon.center() : view->onScreen()->geometry().topLeft());
-}
+void DesktopIcons::contextMenu(DeskView *view, const QPoint &at) { m_actions->menu(view, at); }

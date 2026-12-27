@@ -16,6 +16,7 @@ struct DeskItem {
     QByteArray file; // with its folder. Names can contain bytes that are no text, so this is what is used to open it.
     QString icon;    // a name in the icon theme, or a picture
     QString type;    // "Text Document"
+    QString mime;    // and the name of that type for programs
     QByteArray target; // where a shortcut leads
     QString note;    // a starter can describe itself
     qint64 size = 0;
