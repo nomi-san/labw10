@@ -7,10 +7,12 @@
 #include <QBackingStore>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QPointer>
 #include <QProxyStyle>
 #include <QSlider>
 #include <QStyleOption>
 #include <QStylePlugin>
+#include <QWindow>
 
 QPalette Labw10Style::standardPalette() const { return Labw10::palette(); }
 
@@ -53,6 +55,35 @@ protected:
 };
 #endif
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+// Some programs show a message that blocks them, but do not say which window it belongs to. labwc then takes the one that was used
+// last. These versions of Qt do not tell labwc that such a message blocks, so it has to get its window here.
+class ParentRepair : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        QWidget *w = o->isWidgetType() ? static_cast<QWidget *>(o) : nullptr;
+        if (!w || !w->isWindow())
+            return false;
+        if (e->type() == QEvent::WindowActivate && !w->isModal())
+            m_last = w;
+        if (e->type() == QEvent::Show && w->isModal() && w->windowHandle() && !w->windowHandle()->transientParent()) {
+            const QWidget *blocking = QApplication::activeModalWidget(), *owner = blocking && blocking != w ? blocking : m_last.data();
+            if (owner && owner->isVisible())
+                w->windowHandle()->setTransientParent(owner->windowHandle());
+        }
+        return false;
+    }
+
+private:
+    QPointer<QWidget> m_last;
+};
+#endif
+
 void Labw10Style::setUpApplication()
 {
     // Outside a full desktop environment nothing else sets these.
@@ -61,8 +92,12 @@ void Labw10Style::setUpApplication()
     QIcon::setThemeName(QStringLiteral("labw10"));
 #if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
     static bool once = QGuiApplication::platformName().startsWith(u"wayland");
-    if (std::exchange(once, false))
+    if (std::exchange(once, false)) {
         qApp->installEventFilter(new ScaleRepair(qApp));
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+        qApp->installEventFilter(new ParentRepair(qApp));
+#endif
+    }
 #endif
 }
 
