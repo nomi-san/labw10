@@ -305,14 +305,10 @@ step_login() {
 	other=$(basename "$(readlink /etc/systemd/system/display-manager.service)" .service) name=$other
 	# openSUSE starts all login screens through one service.
 	[ "$other" != display-manager-legacy ] || name=$(basename "$(readlink -f /etc/alternatives/default-displaymanager)")
-	if [ -n "$other" ] && [ "$other" != greetd ]; then
-		if [ $OWN_LOGIN = no ]; then
-			echo "This computer already has a login screen ($name), and it stays. Choose labw10 in its list of desktops."
-			echo "To use the login screen of labw10 instead, which offers all desktops too: $0 --only login --login-screen"
-			return
-		fi
-		sudo systemctl disable "$other"
-		echo "$other" | sudo install -Dm644 /dev/stdin /etc/greetd/replaced-by-labw10
+	if [ -n "$other" ] && [ "$other" != greetd ] && [ $OWN_LOGIN = no ]; then
+		echo "This computer already has a login screen ($name), and it stays. Choose labw10 in its list of desktops."
+		echo "To use the login screen of labw10 instead, which offers all desktops too: $0 --only login --login-screen"
+		return
 	fi
 	command -v greetd >/dev/null || mine=yes
 	case $SYSTEM in # each has its own name for the user that the login screen runs as
@@ -345,6 +341,11 @@ step_login() {
 		[ $rules = greetd ] || printf 'service = "greetd"\n\n[general]\nservice = "%s"\n' $rules # the first one is for the login screen itself
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
+	# Only now, when everything is in place, the other one goes. If something fails before this, the computer still has a login screen.
+	if [ -n "$other" ] && [ "$other" != greetd ]; then
+		sudo systemctl disable "$other"
+		echo "$other" | sudo install -Dm644 /dev/stdin /etc/greetd/replaced-by-labw10
+	fi
 	sudo systemctl enable greetd >/dev/null 2>&1
 	sudo systemctl set-default graphical.target >/dev/null 2>&1
 }
