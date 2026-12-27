@@ -173,10 +173,10 @@ QString Question::text() const
     QStringList command = rootCommand(&user);
     if (command.isEmpty())
         return readable(message, action != pkexec);
-    // This program and our display come before what was typed under "Run".
+    // This program and our displays come before what was typed under "Run".
     const QString display = qEnvironmentVariable("WAYLAND_DISPLAY"), socket = display.startsWith(u'/') ? display : qEnvironmentVariable("XDG_RUNTIME_DIR") + u'/' + display;
-    if (command.size() > 2 && command[0] == QStringLiteral(LABW10_LIBEXEC "/labw10-as-root") && command[1] == socket)
-        command.remove(0, 2);
+    if (command.size() > 3 && command[0] == QStringLiteral(LABW10_LIBEXEC "/labw10-as-root") && command[1] == socket && command[2] == qEnvironmentVariable("DISPLAY"))
+        command.remove(0, 3);
     static const QRegularExpression special(QStringLiteral("[\\s\"'`$\\\\&|;<>()*?\\[\\]{}!#~]|^$"));
     for (QString &word : command) // as one would type it in a terminal
         if (word.contains(special))

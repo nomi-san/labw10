@@ -85,7 +85,7 @@ static bool openTyped(const QString &typed, bool asRoot)
         return false;
     if (asRoot) {
         const QString display = qEnvironmentVariable("WAYLAND_DISPLAY"), socket = display.startsWith(u'/') ? display : qEnvironmentVariable("XDG_RUNTIME_DIR") + u'/' + display;
-        Ask::asRoot(qApp, QStringList{QStringLiteral(LABW10_LIBEXEC "/labw10-as-root"), socket} + command, [typed](bool worked) {
+        Ask::asRoot(qApp, QStringList{QStringLiteral(LABW10_LIBEXEC "/labw10-as-root"), socket, qEnvironmentVariable("DISPLAY")} + command, [typed](bool worked) {
             if (!worked)
                 QMessageBox::critical(nullptr, typed, RunDialog::tr("This program could not be started with sudo privileges."));
         });
