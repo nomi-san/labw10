@@ -204,7 +204,8 @@ step_assets() {
 			[ ! -f "$ASSETS/$f" ] || sudo cp "$ASSETS/$f" "$s/labw10/"
 		done
 		[ ! -d "$ASSETS/wallpapers" ] || sudo cp -r "$ASSETS/wallpapers" "$s/labw10/"
-		for f in "$HERE"/assets/fallback/*.svg; do # for icons that an older folder does not have
+		# for icons that an older folder does not have, and for documents of which Windows has no picture
+		for f in "$HERE"/assets/fallback/*.svg "$HERE"/assets/fallback/documents/*.svg; do
 			n=$(basename "$f" .svg); compgen -G "$ASSETS/icons/*/*/$n.png" > /dev/null || sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$f"
 		done
 	else
