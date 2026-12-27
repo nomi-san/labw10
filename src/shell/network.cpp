@@ -294,7 +294,7 @@ void NetworkPanel::paintEvent(QPaintEvent *)
             p.setPen(QColor(0xa5, 0xa5, 0xa5));
             Look::text(p, QRect(left, top + (!r.wifi ? 36 : 33), space, 21), Qt::AlignLeft, p.fontMetrics().elidedText(open && !m_error.isEmpty() ? m_error : r.status, Qt::ElideRight, space));
         }
-        if (!r.wifi && &r != &m_rows.last())
+        if (!r.wifi)
             p.fillRect(12, top + 78, width() - 24, 1, Look::flyoutLine);
         if (!open)
             continue;
