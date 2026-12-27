@@ -33,6 +33,8 @@ protected:
 private:
     void paint(QPainter &p, const QRegion &dirty); // in pixels
     void change(); // fades to what is shown from now on
+    void read();
+    void fadeTo(const QPixmap &next);
     void keepPatches();
     QPixmap recall() const;
     struct Shot { Backdrop::Scene scene; QSize desk; QRect part; }; // what to paint and how large
@@ -51,7 +53,7 @@ private:
     QTimer m_forget;
     QVariantAnimation m_fade;
     double m_part = 0; // how far the fade is
-    int m_job = 0;
+    bool m_reading = false, m_again = false; // a picture in another thread, and whether there is a new one meanwhile
 };
 
 // The "Activate Windows" joke. Shown on top of everything and ignores the mouse.

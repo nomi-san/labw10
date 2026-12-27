@@ -74,23 +74,44 @@ Wallpaper::Shot Wallpaper::shot(const Backdrop::Scene &scene) const
 
 void Wallpaper::change()
 {
-    const Shot before = shot(m_scene), after = shot(Background::instance()->scene());
-    m_scene = after.scene;
-    m_fade.stop();
-    m_next = {};
-    // Reading a large photo takes a moment, in which the taskbar must not stand still.
-    QThreadPool::globalInstance()->start([before, after, job = ++m_job, self = QPointer(this)] {
-        const QImage a = Backdrop::paint(before.scene, before.desk, before.part), b = Backdrop::paint(after.scene, after.desk, after.part);
-        QMetaObject::invokeMethod(qApp, [a, b, job, self] {
-            if (!self || self->m_job != job)
+    m_scene = Background::instance()->scene();
+    m_again = m_reading;
+    if (!m_reading)
+        read();
+}
+
+// Reading a large photo takes a moment, in which the taskbar must not stand still. One after the other, because it also takes a lot of memory.
+void Wallpaper::read()
+{
+    m_reading = true;
+    QThreadPool::globalInstance()->start([s = shot(m_scene), self = QPointer(this)] {
+        QMetaObject::invokeMethod(qApp, [picture = Backdrop::paint(s.scene, s.desk, s.part), self] {
+            if (!self)
                 return;
-            self->m_now = QPixmap::fromImage(a);
-            self->m_next = QPixmap::fromImage(b);
-            self->m_part = 0;
-            self->m_forget.stop();
-            self->m_fade.start();
+            self->m_reading = false;
+            if (std::exchange(self->m_again, false))
+                self->read();
+            else
+                self->fadeTo(QPixmap::fromImage(picture));
         });
     });
+}
+
+void Wallpaper::fadeTo(const QPixmap &next)
+{
+    m_fade.stop();
+    if (!m_next.isNull())
+        m_now = std::exchange(m_next, {});
+    if (m_now.size() != next.size())
+        m_now = recall();
+    if (m_now.size() != next.size()) { // the window has not been painted yet, or it has another size now
+        m_now = next;
+        return paintAgain(rect());
+    }
+    m_next = next;
+    m_part = 0;
+    m_forget.stop();
+    m_fade.start();
 }
 
 void Wallpaper::screensMoved()
