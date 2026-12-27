@@ -32,6 +32,7 @@ private:
     int itemAt(const QPointF &p) const;
     int usersShown() const;
     int firstUser() const;
+    QStringList entries() const; // of the menu that is open
     void paintPicture(QPainter &p, qreal progress);
     void paintClock(QPainter &p);
     void paintUser(QPainter &p);

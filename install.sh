@@ -308,7 +308,7 @@ step_login() {
 	if [ -n "$other" ] && [ "$other" != greetd ]; then
 		if [ $OWN_LOGIN = no ]; then
 			echo "This computer already has a login screen ($name), and it stays. Choose labw10 in its list of desktops."
-			echo "To use the login screen of labw10 instead: $0 --only login --login-screen"
+			echo "To use the login screen of labw10 instead, which offers all desktops too: $0 --only login --login-screen"
 			return
 		fi
 		sudo systemctl disable "$other"
@@ -321,6 +321,14 @@ step_login() {
 	suse) packages greetd tuigreet ;;
 	fedora) packages greetd tuigreet; greeter=greetd ;;
 	esac
+	# The login screen offers the other desktops of the computer too. The older ones need a program that starts Xorg for them.
+	if compgen -G "/usr/share/xsessions/*.desktop" >/dev/null && command -v Xorg >/dev/null && ! command -v startx >/dev/null; then
+		case $SYSTEM in
+		debian | suse) packages xinit ;;
+		arch) packages xorg-xinit ;;
+		fedora) packages xorg-x11-xinit ;;
+		esac
+	fi
 	[ $mine = no ] || sudo touch /etc/greetd/installed-by-labw10
 	[ -e /etc/greetd/config.toml.before-labw10 ] || sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.before-labw10
 	# The login screen cannot look into home folders. Every user gets a folder here, and the shell copies a few settings into it.

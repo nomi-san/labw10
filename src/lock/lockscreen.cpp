@@ -37,14 +37,20 @@ static QDBusMessage ask(const QString &method)
     return QDBusMessage::createMethodCall(login, QStringLiteral("/org/freedesktop/login1"), manager, method);
 }
 
-// Who signed in last, for the next time the login screen comes
-static QString lastUserFile() { return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/last-user"); }
+// Who signed in last, and which desktop everybody used last, for the next time the login screen comes
+static QString remembered(const QString &what) { return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/labw10/") + what; }
+static QString lastUserFile() { return remembered(QStringLiteral("last-user")); }
+static QString lastDesktopFile(const QString &user) { return remembered(QStringLiteral("desktop-") + user); }
+static QString firstLine(const QString &file)
+{
+    QFile f(file);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readLine()).trimmed() : QString();
+}
 
 LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? User::all() : QList<User>{User::current()}), m_ready(ready)
 {
     if (m_login) { // look like the desktop of the user who was here last
-        QFile f(lastUserFile());
-        const QString last = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        const QString last = firstLine(lastUserFile());
         for (int i = 0; i < m_users.size(); ++i)
             if (m_users[i].name == last)
                 m_user = i;
@@ -52,6 +58,9 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         if (QFileInfo(settings).isFile())
             qputenv("LABW10_SETTINGS", QFile::encodeName(settings));
         Labw10::setUpScreens(); // the desktop does this for the lock screen
+        if (const QList<Desktop> all = Desktop::all(); all.size() > 1)
+            m_desktops = all;
+        recallDesktop();
     }
 
     for (QVariantAnimation *a : {&m_move, &m_clock}) {
@@ -278,6 +287,8 @@ void LockScreen::nextFocus(int step)
     QList<Item> order = m_state == Typing ? QList<Item>{Field, Submit} : m_state == Telling ? QList<Item>{Ok} : QList<Item>();
     if (m_users.size() > 1 && !order.isEmpty())
         order << List;
+    if (!m_desktops.isEmpty() && !order.isEmpty())
+        order << Switch;
     if (!m_choices.isEmpty())
         order << Power;
     if (order.isEmpty())
@@ -312,9 +323,9 @@ void LockScreen::key(QKeyEvent *e)
         else if (m_question >= 0 && (enter || k == Qt::Key_Space))
             activate(Anyway);
         else if (m_menu && (enter || k == Qt::Key_Space) && m_choice >= 0)
-            activate(Choices + m_choice);
+            activate((m_menu == PowerMenu ? Choices : Desktops) + m_choice);
         else if (m_menu && (k == Qt::Key_Down || k == Qt::Key_Up || k == Qt::Key_Tab || k == Qt::Key_Backtab)) {
-            const int n = int(m_choices.size()), step = k == Qt::Key_Down || k == Qt::Key_Tab ? 1 : -1;
+            const int n = int(m_menu == PowerMenu ? m_choices.size() : m_desktops.size()), step = k == Qt::Key_Down || k == Qt::Key_Tab ? 1 : -1;
             m_choice = m_choice < 0 ? (step > 0 ? 0 : n - 1) : (m_choice + step + n) % n;
             updateAll();
         }
@@ -347,7 +358,7 @@ void LockScreen::key(QKeyEvent *e)
 
 void LockScreen::activate(int item)
 {
-    if (item != Power && item != Anyway && (item < Choices || item >= Users))
+    if (item != Power && item != Switch && item != Anyway && (item < Choices || item >= Users))
         dismissMenu();
     switch (item) {
     case Nothing: break;
@@ -358,11 +369,26 @@ void LockScreen::activate(int item)
     case List: m_focus = Field; break;
     case Power:
         m_question = -1;
-        m_menu = !m_menu;
+        m_menu = m_menu == PowerMenu ? NoMenu : PowerMenu;
         m_choice = m_menu && m_byKeyboard ? 0 : -1;
         break;
+    case Switch:
+        m_question = -1;
+        m_menu = m_menu == DesktopMenu ? NoMenu : DesktopMenu;
+        m_choice = m_menu && m_byKeyboard ? m_desktop : -1;
+        break;
     case Anyway: choose(m_question, true); break;
-    default: item >= Users ? selectUser(item - Users) : choose(item - Choices, false); break;
+    default:
+        if (item >= Users) {
+            selectUser(item - Users);
+        } else if (item >= Desktops) {
+            m_desktop = qBound(0, item - Desktops, int(m_desktops.size()) - 1);
+            m_focus = Field;
+            dismissMenu();
+        } else {
+            choose(item - Choices, false);
+        }
+        break;
     }
     updateAll();
 }
@@ -402,7 +428,8 @@ void LockScreen::submit()
             tell(tr("The password cannot be checked: %1").arg(p->errorString()));
         }
     });
-    p->start(QStringLiteral("/proc/self/exe"), m_login ? QStringList{QStringLiteral("--sign-in"), m_users[m_user].name} : QStringList{QStringLiteral("--check")});
+    const QString desktop = m_desktops.isEmpty() ? QString() : m_desktops[m_desktop].id;
+    p->start(QStringLiteral("/proc/self/exe"), m_login ? QStringList{QStringLiteral("--sign-in"), m_users[m_user].name, desktop} : QStringList{QStringLiteral("--check")});
     ::close(pipe[0]);
 }
 
@@ -418,11 +445,13 @@ void LockScreen::checked(bool right)
 // tell this from a login screen that did not work.
 void LockScreen::signedIn()
 {
-    for (const QString &name : {lastUserFile(), qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-signed-in")}) {
+    const QString user = m_users[m_user].name, desktop = m_desktops.isEmpty() ? QString() : m_desktops[m_desktop].id;
+    const QPair<QString, QString> notes[] = {{lastUserFile(), user}, {lastDesktopFile(user), desktop}, {qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/labw10-signed-in"), user}};
+    for (const auto &[name, text] : notes) {
         QDir().mkpath(name.section(u'/', 0, -2));
         QFile f(name);
-        if (f.open(QIODevice::WriteOnly))
-            f.write(m_users[m_user].name.toUtf8());
+        if (!text.isEmpty() && f.open(QIODevice::WriteOnly))
+            f.write(text.toUtf8());
     }
     QCoreApplication::exit(0);
 }
@@ -431,19 +460,31 @@ void LockScreen::selectUser(int index)
 {
     if (index < 0 || index >= m_users.size() || m_state == Checking)
         return;
-    if (std::exchange(m_user, index) != index)
+    if (std::exchange(m_user, index) != index) {
         m_secret.clear();
+        recallDesktop();
+    }
     m_selected = false;
     cancel();
 }
 
-// ------------------------------------------------------------------------------------------------- the power menu
+// Everybody starts with the desktop that they used last.
+void LockScreen::recallDesktop()
+{
+    m_desktop = 0;
+    const QString last = m_desktops.isEmpty() ? QString() : firstLine(lastDesktopFile(m_users[m_user].name));
+    for (int i = 0; i < m_desktops.size(); ++i)
+        if (m_desktops[i].id == last)
+            m_desktop = i;
+}
+
+// ------------------------------------------------------------------------------------------------- the menus
 
 void LockScreen::dismissMenu()
 {
     if (!m_menu && m_question < 0)
         return;
-    m_menu = false;
+    m_menu = NoMenu;
     m_choice = m_question = -1;
     updateAll();
 }
@@ -484,7 +525,7 @@ void LockScreen::askForChoices()
             w->deleteLater();
             const QDBusPendingReply<QString> r = *w;
             m_allowed.setBit(i, r.isValid() && r.value() == u"yes");
-            if (m_menu || m_question >= 0) // it must not change while somebody points at it
+            if (m_menu == PowerMenu || m_question >= 0) // it must not change while somebody points at it
                 return;
             m_choices.clear();
             for (size_t k = 0; k < std::size(all); ++k)

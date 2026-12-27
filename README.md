@@ -20,7 +20,8 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
-- **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu.
+- **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu. The login
+  screen can start other desktops too.
 - **Password window** in the look of "Windows Security", for programs that need administrator rights.
 - **Qt 5, Qt 6, GTK 3 and GTK 4 programs** in the Windows 10 style, including the newer ones of GNOME. A file manager, a
   terminal and a text editor come with it.
@@ -73,7 +74,7 @@ password of root.
 | `--assets <folder>` | takes the Windows files from another folder |
 | `--autologin` | signs you in without asking for a password |
 | `--no-apps` | leaves out the file manager, terminal and text editor |
-| `--login-screen` | replaces the login screen of another desktop with the one of labw10 |
+| `--login-screen` | replaces the login screen of another desktop with the one of labw10, which offers all desktops too |
 | `--keep-network` | does not touch the network setup; the network popup then stays empty |
 | `--only <steps>` | runs only some steps, such as `assets,shell` |
 | `--uninstall` | removes labw10 again; the packages it needed stay |
@@ -92,9 +93,14 @@ password of root.
 
 ### Next to another desktop
 
-The login screen of the computer stays. Sign out, choose **labw10** in its list of desktops, and sign in. The other desktop
-keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you chose in Plasma.
-The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.
+The login screen of the computer stays. Sign out, choose **labw10** in its list of desktops, and sign in.
+
+If you prefer the login screen of labw10, run `./install.sh --only login --login-screen`. It has a button for choosing the
+desktop next to the one for the power, and it remembers the last choice of every user. If the old login screen signed you in
+by itself, this one asks for your password, unless you add `--autologin`.
+
+The other desktop keeps its look: programs of GTK and KDE get the one of labw10 only here. labw10 takes over the language you
+chose in Plasma. The fonts Selawik and Segoe UI are there for all desktops, so some websites may use them.
 
 ### After updates of Qt
 

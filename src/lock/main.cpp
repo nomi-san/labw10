@@ -4,7 +4,7 @@
 //   labw10-lock --screen <file descriptor>, the lock screen itself
 //   labw10-lock --check, which asks PAM about one password and ends
 // labw10-lock --login is the login screen. labw10-session starts it for greetd, in a labwc of its own.
-//   labw10-lock --sign-in <user>, which signs a user in with greetd and ends
+//   labw10-lock --sign-in <user> <desktop>, which signs a user in with greetd and ends
 #include "check.h"
 #include "common/data.h"
 #include "common/frames.h"
@@ -98,6 +98,6 @@ int main(int argc, char **argv)
         return guard();
     prctl(PR_SET_DUMPABLE, 0); // other programs of the user cannot read the password from this one's memory
     if (mode == "--sign-in" && argc > 2)
-        return signIn(argv[2]);
+        return signIn(argv[2], argc > 3 ? argv[3] : "");
     return mode == "--check" ? checkPassword() : mode == "--screen" || mode == "--login" ? showScreen(argc, argv, mode == "--login") : 2;
 }

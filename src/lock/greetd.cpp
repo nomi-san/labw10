@@ -2,8 +2,10 @@
 // The conversation is described in "man greetd-ipc": every message is a length and a piece of JSON.
 #include "greetd.h"
 #include "check.h"
+#include "desktops.h"
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <cerrno>
@@ -54,6 +56,7 @@ public:
         }
         return add("\"");
     }
+    Message &quoted(const QByteArray &s) { return quoted(s.constData()); }
     const char *text() const { return m_text; }
     size_t length() const { return m_length; }
 
@@ -134,7 +137,10 @@ void show(const QString &text)
 
 } // namespace
 
-int signIn(const char *user)
+// greetd puts the parts of a command together with spaces and gives them to a shell.
+static QByteArray forShell(QString text) { return ("'" + text.replace(u'\'', QStringLiteral("'\\''")) + "'").toUtf8(); }
+
+int signIn(const char *user, const char *desktop)
 {
     static char password[1025];
     mlock(password, sizeof password);
@@ -172,9 +178,25 @@ int signIn(const char *user)
             a = greetd.say(Message().add(R"({"type":"post_auth_message_response"})"));
     }
     explicit_bzero(password, sizeof password);
-    if (a.success())
-        a = greetd.say(Message().add(R"({"type":"start_session","cmd":[)").quoted(LABW10_SESSION)
-                           .add(R"(],"env":["XDG_SESSION_TYPE=wayland","XDG_SESSION_DESKTOP=labw10","XDG_CURRENT_DESKTOP=labw10:wlroots"]})"));
+    if (a.success()) {
+        const QList<Desktop> all = Desktop::all();
+        Desktop d = all.first();
+        for (const Desktop &other : all)
+            if (other.id == QLatin1StringView(desktop))
+                d = other;
+        Message m;
+        m.add(R"({"type":"start_session","cmd":[)");
+        if (d.file.isEmpty())
+            m.quoted(LABW10_SESSION);
+        else
+            m.quoted(LABW10_START_DESKTOP).add(",").quoted(forShell(d.file));
+        const QString id = QFileInfo(d.file.isEmpty() ? d.id : d.file).completeBaseName();
+        m.add(R"(],"env":[)").quoted(d.xorg ? "XDG_SESSION_TYPE=x11" : "XDG_SESSION_TYPE=wayland").add(",").quoted(QByteArray("XDG_SESSION_DESKTOP=" + id.toUtf8()))
+            .add(",").quoted(QByteArray("DESKTOP_SESSION=" + id.toUtf8()));
+        if (!d.kinds.isEmpty())
+            m.add(",").quoted(QByteArray("XDG_CURRENT_DESKTOP=" + d.kinds.toUtf8()));
+        a = greetd.say(m.add("]}"));
+    }
     if (a.success())
         return rightPassword;
     if (a.text.contains(u"NEW_AUTHTOK_REQD"))

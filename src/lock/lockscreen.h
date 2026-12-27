@@ -2,6 +2,7 @@
 #pragma once
 #include "common/capslock.h"
 #include "common/users.h"
+#include "desktops.h"
 #include "networkstate.h"
 #include "secret.h"
 #include "sessionlock.h"
@@ -27,8 +28,9 @@ public:
     enum Result { Unlocked = 77, CannotLock, AlreadyLocked }; // exit codes. Any other one means that it crashed.
     enum State { Typing, Checking, Telling }; // the sign-in page shows the password box, the waiting ring or a message
     // Everything on the sign-in page that reacts to the mouse or gets the focus. Choices + 1 is the second entry of the power menu,
-    // Users + 1 the second user in the list, and so on.
-    enum Item { Nothing, Field, Eye, Submit, Ok, Power, Anyway, List, Choices, Users = 100 };
+    // Desktops + 1 the second desktop, Users + 1 the second user in the list, and so on.
+    enum Item { Nothing, Field, Eye, Submit, Ok, Power, Anyway, List, Switch, Choices, Desktops = 50, Users = 100 };
+    enum Menu { NoMenu, PowerMenu, DesktopMenu };
     struct Choice { QString text, method, warning, anyway; };
 
     // A byte is written to the file ready as soon as the screen is locked.
@@ -43,6 +45,8 @@ public:
     bool pictureOnSignIn() const { return m_pictureOnSignIn; }
     const QList<User> &users() const { return m_users; } // more than one only on the login screen
     int user() const { return m_user; } // the one whose password is asked for
+    const QList<Desktop> &desktops() const { return m_desktops; } // the ones to choose from. Empty if there is only labw10.
+    int desktop() const { return m_desktop; } // the one that starts after signing in
     const NetworkState &network() const { return m_network; }
 
     bool isOpen() const { return m_open; }
@@ -56,7 +60,7 @@ public:
     bool caretVisible() const { return m_caret; }
     bool capsLock() const { return m_caps.isOn(); }
     const QList<Choice> &choices() const { return m_choices; }
-    bool menuOpen() const { return m_menu; }
+    Menu menu() const { return m_menu; }
     int choice() const { return m_choice; } // the entry reached with the arrow keys, or -1
     const Choice *question() const { return m_question >= 0 ? &m_choices[m_question] : nullptr; }
     Item focus() const { return m_focus; }
@@ -89,11 +93,13 @@ private:
     void nextFocus(int step);
     void setLockedHint(bool locked);
     void selectUser(int index);
+    void recallDesktop();
     void signedIn();
 
     const bool m_login;
     QList<User> m_users;
-    int m_user = 0;
+    QList<Desktop> m_desktops;
+    int m_user = 0, m_desktop = 0;
     SessionLock m_session;
     NetworkState m_network;
     CapsLock m_caps;
@@ -110,6 +116,7 @@ private:
     QBitArray m_allowed{3};
     State m_state = Typing;
     Item m_focus = Field;
+    Menu m_menu = NoMenu;
     int m_choice = -1, m_question = -1, m_ready;
-    bool m_othersHere = true, m_blurs = true, m_pictureOnSignIn = true, m_open = false, m_menu = false, m_selected = false, m_caret = true, m_byKeyboard = false;
+    bool m_othersHere = true, m_blurs = true, m_pictureOnSignIn = true, m_open = false, m_selected = false, m_caret = true, m_byKeyboard = false;
 };

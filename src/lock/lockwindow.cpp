@@ -16,7 +16,7 @@
 #include <QtMath>
 
 using L = LockScreen;
-enum { Menu = -1, Question = -2 }; // the boxes around the entries of the power menu and around the question before shutting down
+enum { Sheet = -1, Question = -2 }; // the boxes around the entries of the open menu and around the question before shutting down
 
 // The clock page by the width of the screen: the size of the time and the date, the distance of both from the left edge and of
 // their lines from the bottom, and the same for the symbols on the right.
@@ -32,7 +32,7 @@ static constexpr ClockLook clockLooks[] = {
 static constexpr qreal clockDark = 0.2, signInDark = 0.55;
 
 // The sign-in page, measured from the top of the round picture of the user
-static constexpr int faceSize = 192, middleTop = 286, boxTop = 294, capsTop = 338, boxWidth = 296, boxHeight = 36, cornerSize = 48;
+static constexpr int faceSize = 192, middleTop = 286, boxTop = 294, capsTop = 338, signInTo = 28, boxWidth = 296, boxHeight = 36, cornerSize = 48;
 static constexpr qreal nameLine = 253.6;
 // The list of users at the lower left: where it starts, how high a row is, and the round pictures in it
 static constexpr int listLeft = 24, listBottom = 28, listTop = 36, rowHeight = 56, smallFace = 48;
@@ -93,11 +93,12 @@ QList<int> LockWindow::items() const
         return l;
     if (m_lock->question())
         l << L::Anyway;
-    if (m_lock->menuOpen())
-        for (int i = 0; i < m_lock->choices().size(); ++i)
-            l << L::Choices + i;
+    for (int i = 0; i < entries().size(); ++i)
+        l << (m_lock->menu() == L::PowerMenu ? L::Choices : L::Desktops) + i;
     if (!m_lock->choices().isEmpty())
         l << L::Power;
+    if (m_lock->state() != L::Checking && !m_lock->desktops().isEmpty())
+        l << L::Switch;
     if (m_lock->state() != L::Checking && m_lock->users().size() > 1)
         for (int i = 0; i < usersShown(); ++i)
             l << L::Users + firstUser() + i;
@@ -115,28 +116,42 @@ QList<int> LockWindow::items() const
 int LockWindow::usersShown() const { return qBound(1, (height() - listTop - listBottom) / rowHeight, int(m_lock->users().size())); }
 int LockWindow::firstUser() const { return qBound(0, m_lock->user() - usersShown() / 2, int(m_lock->users().size()) - usersShown()); }
 
+QStringList LockWindow::entries() const
+{
+    QStringList l;
+    if (m_lock->menu() == L::PowerMenu)
+        for (const L::Choice &c : m_lock->choices())
+            l << c.text;
+    else if (m_lock->menu() == L::DesktopMenu)
+        for (const Desktop &d : m_lock->desktops())
+            l << d.name;
+    return l;
+}
+
 QRectF LockWindow::rectOf(int item) const
 {
     const qreal mid = width() / 2.0, left = mid - boxWidth / 2.0;
     const int y = top() + boxTop;
     const QRectF power(width() - (height() > width() ? 12 : 24) - cornerSize, height() - 22 - cornerSize, cornerSize, cornerSize);
-    // Menus are centred above the power button, as far as the edge of the screen allows
-    const auto above = [&](qreal w, qreal h) { return QRectF(qMin(qRound(power.center().x() - w / 2), width() - int(w)), power.top() - 4 - h, w, h); };
-    const auto &choices = m_lock->choices();
+    const QRectF desktop = power.translated(m_lock->choices().isEmpty() ? 0 : -cornerSize, 0);
+    // Menus are centred above their button, as far as the edge of the screen allows
+    const auto above = [&](const QRectF &button, qreal w, qreal h) { return QRectF(qMin(qRound(button.center().x() - w / 2), width() - int(w)), button.top() - 4 - h, w, h); };
     switch (item) {
     case L::Field: return {left, qreal(y), boxWidth, boxHeight};
     case L::Submit: return {left + boxWidth - 33, y + 2.0, 31, 32};
     case L::Eye: return {left + boxWidth - 67, y + 2.0, 34, 32};
     case L::Ok: return {mid - okWidth / 2.0, qreal(top() + middleTop + paragraph(nullptr, font(15), 0, 0, width() / 2 - 24, true, m_lock->message()) + 28), okWidth, buttonHeight};
     case L::Power: return power;
-    case Menu: {
+    case L::Switch: return desktop;
+    case Sheet: {
+        const QStringList texts = entries();
         qreal w = 0;
-        for (const L::Choice &c : choices)
-            w = qMax(w, widthOf(font(14), c.text));
-        return above(qCeil(w) + 26, entryHeight * choices.size() + 10);
+        for (const QString &text : texts)
+            w = qMax(w, widthOf(font(14), text));
+        return above(m_lock->menu() == L::PowerMenu ? power : desktop, qCeil(w) + 26, entryHeight * texts.size() + 10);
     }
     case Question:
-        return above(questionWidth, 75 + paragraph(nullptr, font(15), 0, 0, questionWidth - 26, false, m_lock->question()->warning));
+        return above(power, questionWidth, 75 + paragraph(nullptr, font(15), 0, 0, questionWidth - 26, false, m_lock->question()->warning));
     case L::Anyway: {
         const QRectF r = rectOf(Question);
         const int w = qCeil(widthOf(font(15), m_lock->question()->anyway)) + 20;
@@ -151,8 +166,8 @@ QRectF LockWindow::rectOf(int item) const
             return {listLeft, qreal(height() - listBottom - rowHeight * (usersShown() - row)), qMin(qCeil(w) + 84.0, width() / 4 - 40.0), rowHeight};
         }
         if (item >= L::Choices) {
-            const QRectF r = rectOf(Menu);
-            return {r.x() + 1, r.y() + 5 + entryHeight * (item - L::Choices), r.width() - 2, entryHeight};
+            const QRectF r = rectOf(Sheet);
+            return {r.x() + 1, r.y() + 5 + entryHeight * (item - (item >= L::Desktops ? L::Desktops : L::Choices)), r.width() - 2, entryHeight};
         }
         return {};
     }
@@ -166,7 +181,7 @@ int LockWindow::itemAt(const QPointF &p) const
     return L::Nothing;
 }
 
-void LockWindow::updateMiddle() { update(QRect(width() / 2 - 210, top() + middleTop - 4, 420, capsTop - middleTop + 32)); }
+void LockWindow::updateMiddle() { update(QRect(width() / 2 - 210, top() + middleTop - 4, 420, capsTop - middleTop + 32 + (m_lock->desktops().isEmpty() ? 0 : signInTo))); }
 
 // ------------------------------------------------------------------------------------------------- input
 
@@ -547,44 +562,52 @@ void LockWindow::paintMiddle(QPainter &p)
         p.setBrush(Qt::NoBrush);
         p.drawRect(go.adjusted(1, 1, -1, -1));
     }
-    if (m_lock->capsLock()) {
-        p.setPen(Qt::white);
-        paragraph(&p, font(15, QFont::DemiBold), mid, y + capsTop, boxWidth, true, tr("Caps Lock is on"));
-    }
+    p.setPen(Qt::white);
+    const bool several = !m_lock->desktops().isEmpty();
+    if (several) // Windows has this line for the domain
+        paragraph(&p, font(15), mid, y + capsTop, width(), true, tr("Sign in to: %1").arg(m_lock->desktops()[m_lock->desktop()].name));
+    if (m_lock->capsLock())
+        paragraph(&p, font(15, QFont::DemiBold), mid, y + capsTop + (several ? signInTo : 0), boxWidth, true, tr("Caps Lock is on"));
 }
 
-// The network on the left, which is only shown, and the power button with its menu
+// The network on the left, which is only shown, then the button for the desktops and the power button, and their menus
 void LockWindow::paintCorner(QPainter &p)
 {
-    const qreal dpr = devicePixelRatio();
-    const QRectF power = rectOf(L::Power);
-    const bool can = !m_lock->choices().isEmpty();
-    paintNetwork(p, power.topLeft() + QPointF((can ? -cornerSize : 0) + 9, 9), 30);
-    if (!can)
-        return;
-    const bool hot = m_hover == L::Power;
-    if (hot)
-        p.fillRect(power, white(m_down == L::Power ? 0x66 : 0x21));
-    p.drawPixmap(power.topLeft() + QPointF(9, 9), Labw10::symbol(QStringLiteral("power"), 30, white(hot && !m_down ? 0xcc : 0xff), dpr));
-    if (m_lock->showsFocus() && m_lock->focus() == L::Power) {
-        p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-        p.setBrush(Qt::NoBrush);
-        p.drawRect(power.adjusted(1, 1, -1, -1));
-    }
+    const auto button = [&](int item, const QString &symbol) {
+        const QRectF r = rectOf(item);
+        const bool hot = m_hover == item;
+        if (hot)
+            p.fillRect(r, white(m_down == item ? 0x66 : 0x21));
+        p.drawPixmap(r.topLeft() + QPointF(9, 9), Labw10::symbol(symbol, 30, white(hot && !m_down ? 0xcc : 0xff), devicePixelRatio()));
+        if (m_lock->showsFocus() && m_lock->focus() == item) {
+            p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(r.adjusted(1, 1, -1, -1));
+        }
+    };
+    const bool can = !m_lock->choices().isEmpty(), several = !m_lock->desktops().isEmpty();
+    paintNetwork(p, rectOf(several ? L::Switch : L::Power).topLeft() + QPointF((can || several ? -cornerSize : 0) + 9, 9), 30);
+    if (several)
+        button(L::Switch, QStringLiteral("taskbar")); // a desktop with its taskbar
+    if (can)
+        button(L::Power, QStringLiteral("power"));
     const auto sheet = [&p](const QRectF &r) {
         p.fillRect(r, QColor(0x1c, 0x1c, 0x1c));
         p.fillRect(r.adjusted(1, 1, -1, -1), QColor(0x2b, 0x2b, 0x2b));
     };
-    if (m_lock->menuOpen()) {
-        sheet(rectOf(Menu));
+    if (const QStringList texts = entries(); !texts.isEmpty()) {
+        sheet(rectOf(Sheet));
+        const int first = m_lock->menu() == L::PowerMenu ? L::Choices : L::Desktops;
         const QFont f = font(14);
-        for (int i = 0; i < m_lock->choices().size(); ++i) {
-            const QRectF r = rectOf(L::Choices + i);
-            if (m_hover == L::Choices + i || m_lock->choice() == i)
-                p.fillRect(r.adjusted(1, 1, -1, -1), m_down == L::Choices + i ? QColor(0x55, 0x55, 0x55) : QColor(0x40, 0x40, 0x40));
+        for (int i = 0; i < texts.size(); ++i) {
+            const QRectF r = rectOf(first + i), inside = r.adjusted(1, 1, -1, -1);
+            if (first == L::Desktops && i == m_lock->desktop()) // the chosen one, like the user in the list
+                p.fillRect(inside, Labw10::accent());
+            if (m_hover == first + i || m_lock->choice() == i)
+                p.fillRect(inside, white(m_down == first + i ? 0x33 : 0x19));
             p.setPen(Qt::white);
             p.setFont(f);
-            p.drawText(QPointF(r.x() + 12, r.y() + 25.5), m_lock->choices()[i].text);
+            p.drawText(QPointF(r.x() + 12, r.y() + 25.5), texts[i]);
         }
     }
     if (const L::Choice *q = m_lock->question()) {

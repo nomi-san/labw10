@@ -1,0 +1,18 @@
+#!/bin/sh
+# Starts another desktop than labw10, for a user who chose it on the login screen:   labw10-start-desktop <file>
+# The file is one of those in /usr/share/wayland-sessions or xsessions. greetd has already read the user's profile.
+[ "$1" = --inside ] && inside=yes && shift
+command=$(sed -n '/^\[Desktop Entry\]/,/^\[[^D]/s/^Exec=//p' "$1" | head -n 1 | sed 's/ *%[a-zA-Z]//g')
+[ -n "$command" ] || exit 1
+name=${1##*/} name=${name%.desktop}
+if [ -n "$inside" ]; then # Xorg is running now. Every system has a script that prepares what such a desktop needs, such as the input method.
+	for prepare in /usr/etc/X11/xdm/Xsession /etc/X11/xdm/Xsession /etc/X11/xinit/Xsession /etc/X11/Xsession; do
+		[ ! -x "$prepare" ] || exec "$prepare" "$command"
+	done
+	exec sh -c "exec $command"
+fi
+# Messages go to the system log: journalctl -t <name of the desktop>
+case $1 in
+*/xsessions/*) exec systemd-cat -t "$name" startx "$0" --inside "$1" ;;
+*) exec systemd-cat -t "$name" sh -c "exec $command" ;;
+esac
