@@ -64,6 +64,7 @@ add_subdirectory(lock)
 add_subdirectory(security)
 add_subdirectory(session)
 add_subdirectory(spotlight)
+add_subdirectory(thumbnailer)
 
 if(LABW10_TESTS)
 	foreach(name gallery trayicon)
