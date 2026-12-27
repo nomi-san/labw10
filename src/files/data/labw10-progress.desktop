@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=File Operation
+Exec=labw10-files
+Icon=labw10-progress
+NoDisplay=true
+StartupNotify=false

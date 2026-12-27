@@ -11,6 +11,7 @@ add_executable(labw10-files
 	deletequestion.cpp deletequestion.h
 	filejob.cpp filejob.h
 	iconchoice.cpp iconchoice.h
+	jobwindow.cpp jobwindow.h
 	messages.cpp messages.h
 	openwith.cpp openwith.h
 	renaming.cpp renaming.h
@@ -19,4 +20,4 @@ add_executable(labw10-files
 	wizard.cpp wizard.h)
 target_link_libraries(labw10-files PRIVATE controls Qt6::DBus)
 install(TARGETS labw10-files DESTINATION bin)
-install(FILES data/labw10-files.desktop DESTINATION share/applications)
+install(FILES data/labw10-files.desktop data/labw10-progress.desktop DESTINATION share/applications)
