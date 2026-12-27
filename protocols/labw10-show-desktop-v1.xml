@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="labw10_show_desktop_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <description summary="show the desktop, and bring the windows back">
+    Lets a taskbar do the same as the action ToggleShowDesktop. With one state
+    for both, a button brings back what a key has hidden, and the other way
+    round.
+  </description>
+
+  <interface name="labw10_show_desktop_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="the object is no longer needed"/>
+    </request>
+
+    <request name="toggle">
+      <description summary="hide all windows, or bring them back"/>
+    </request>
+
+    <event name="state">
+      <description summary="whether the desktop is shown">
+        Sent right after binding, and then whenever it changes. The state also
+        ends when a window is opened or brought back in another way.
+      </description>
+      <arg name="shown" type="uint" summary="1 while the windows are hidden, otherwise 0"/>
+    </event>
+  </interface>
+</protocol>

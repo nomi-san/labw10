@@ -466,7 +466,8 @@ void Taskbar::contextMenu(const QPoint &pointer)
     }
     m->addMenu(search);
     m->addSeparator();
-    m->addAction(tr("Show the desktop"), this, [] { Toplevels::instance()->toggleShowDesktop(); });
+    auto *windows = Toplevels::instance();
+    m->addAction(windows->isDesktopShown() ? tr("Show open windows") : tr("Show the desktop"), windows, &Toplevels::toggleShowDesktop);
     m->addSeparator();
     m->addAction(tr("Task Manager"), this, [] { Apps::run(QStringLiteral("labw10-taskmgr")); });
     m->addSeparator();

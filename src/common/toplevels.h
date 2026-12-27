@@ -47,8 +47,9 @@ public:
     const QList<Toplevel *> &windows() const;
     Toplevel *active() const;
 
-    // Minimizes everything, or brings back what the previous call minimized.
+    // Minimizes everything, or brings it back. With patch 0019 for labwc, Win+D and this know of each other.
     void toggleShowDesktop();
+    bool isDesktopShown() const;
 
     bool canCapture() const;
     // Calls back once, with a null image if the window cannot be captured.

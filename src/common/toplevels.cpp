@@ -17,6 +17,7 @@ extern "C" {
 #include "ext-foreign-toplevel-list-v1.h"
 #include "ext-image-capture-source-v1.h"
 #include "ext-image-copy-capture-v1.h"
+#include "labw10-show-desktop-v1.h"
 #include "labw10-window-process-v1.h"
 #include "wlr-foreign-toplevel-management-unstable-v1.h"
 }
@@ -36,11 +37,13 @@ struct ToplevelsPrivate {
     ext_foreign_toplevel_image_capture_source_manager_v1 *sources = nullptr;
     ext_image_copy_capture_manager_v1 *copier = nullptr;
     labw10_window_process_v1 *processes = nullptr;
+    labw10_show_desktop_v1 *desktop = nullptr;
+    bool desktopShown = false; // as labwc tells it
     QHash<uint32_t, Toplevel *> asked; // for the process of a window
     uint32_t lastAsked = 0;
     QList<Toplevel *> windows;
     QList<CaptureHandle *> captures;
-    QList<QPointer<Toplevel>> hidden; // by toggleShowDesktop()
+    QList<QPointer<Toplevel>> hidden; // by toggleShowDesktop(), if labwc cannot do it
 
     static ToplevelsPrivate *self(void *p) { return static_cast<ToplevelsPrivate *>(p); }
     Toplevel *find(zwlr_foreign_toplevel_handle_v1 *h) const
@@ -141,6 +144,10 @@ static const labw10_window_process_v1_listener processListener = {
     },
 };
 
+static const labw10_show_desktop_v1_listener desktopListener = {
+    .state = [](void *d, auto *, uint32_t shown) { ToplevelsPrivate::self(d)->desktopShown = shown; },
+};
+
 static const ext_foreign_toplevel_handle_v1_listener captureHandleListener = {
     .closed = [](void *d, auto *h) {
         auto &l = ToplevelsPrivate::self(d)->captures;
@@ -186,6 +193,9 @@ static const wl_registry_listener registryListener = {
         else if (is(labw10_window_process_v1_interface)) {
             d->processes = static_cast<labw10_window_process_v1 *>(bind(labw10_window_process_v1_interface, 1));
             labw10_window_process_v1_add_listener(d->processes, &processListener, d);
+        } else if (is(labw10_show_desktop_v1_interface)) {
+            d->desktop = static_cast<labw10_show_desktop_v1 *>(bind(labw10_show_desktop_v1_interface, 1));
+            labw10_show_desktop_v1_add_listener(d->desktop, &desktopListener, d);
         } else if (is(ext_image_copy_capture_manager_v1_interface))
             d->copier = static_cast<ext_image_copy_capture_manager_v1 *>(bind(ext_image_copy_capture_manager_v1_interface, 1));
     },
@@ -250,23 +260,32 @@ void Toplevel::setMaximized(bool on)
         zwlr_foreign_toplevel_handle_v1_unset_maximized(handle);
 }
 
+bool Toplevels::isDesktopShown() const
+{
+    if (d->desktop)
+        return d->desktopShown;
+    return !d->hidden.isEmpty() && std::all_of(d->windows.cbegin(), d->windows.cend(), [](const Toplevel *t) { return t->minimized; });
+}
+
 void Toplevels::toggleShowDesktop()
 {
-    bool any = false;
-    for (Toplevel *t : std::as_const(d->windows))
-        any |= !t->minimized;
-    if (any) {
-        d->hidden.clear();
-        for (Toplevel *t : std::as_const(d->windows)) {
-            if (!t->minimized) {
-                d->hidden.append(t);
-                t->minimize();
-            }
-        }
-    } else {
-        for (const auto &t : std::exchange(d->hidden, {}))
+    if (d->desktop) {
+        labw10_show_desktop_v1_toggle(d->desktop);
+        return;
+    }
+    const bool shown = isDesktopShown();
+    const auto hidden = std::exchange(d->hidden, {});
+    if (shown) {
+        for (const auto &t : hidden)
             if (t)
                 t->activate();
+        return;
+    }
+    for (Toplevel *t : std::as_const(d->windows)) {
+        if (!t->minimized) {
+            d->hidden.append(t);
+            t->minimize();
+        }
     }
 }
 
