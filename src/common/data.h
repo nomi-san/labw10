@@ -30,6 +30,8 @@ QString fontName();
 // Windows does the same. The shell turns this on for all of its fonts.
 void setGreyText(bool on);
 QString lockTime(const QDateTime &now); // as on the taskbar, but without AM and PM, like the lock screen of Windows
+QString dateAndTime(const QDateTime &when);
+QString inBytes(qint64 bytes); // "808 KB"
 QFont uiFont(qreal points = 9, int weight = QFont::Normal);
 QPalette palette(); // for programs: the system colours of Windows 10 in its light theme
 

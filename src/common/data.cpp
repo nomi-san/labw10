@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "data.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
+#include <QLocale>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QRegularExpression>
@@ -112,6 +114,25 @@ QString lockTime(const QDateTime &now)
     static const QRegularExpression half(QStringLiteral("\\s*\\b[aA][pP]?\\b\\s*"));
     const QString format = settings().value(QStringLiteral("clock/time"), QStringLiteral("h:mm AP")).toString();
     return format.contains(half) ? now.toString(QString(format).replace(half, QStringLiteral("|AP"))).section(u'|', 0, 0) : now.toString(format);
+}
+
+QString dateAndTime(const QDateTime &when)
+{
+    return when.toString(settings().value(QStringLiteral("clock/date"), QStringLiteral("M/d/yy")).toString()) + u' ' + when.toString(settings().value(QStringLiteral("clock/time"), QStringLiteral("h:mm AP")).toString());
+}
+
+QString inBytes(qint64 bytes)
+{
+    if (bytes < 1000)
+        return bytes == 1 ? QObject::tr("1 byte") : QObject::tr("%1 bytes").arg(bytes);
+    double n = bytes;
+    int unit = -1;
+    while (n >= 1000 && unit < 4) {
+        n /= 1024;
+        ++unit;
+    }
+    const int digits = n >= 100 ? 0 : n >= 10 ? 1 : 2, whole = digits == 0 ? 1 : digits == 1 ? 10 : 100; // Windows shows three and leaves out the rest
+    return QLocale().toString(double(qint64(n * whole)) / whole, 'f', digits) + u' ' + QStringLiteral("KMGTP").at(unit) + u'B';
 }
 
 // Without the Windows symbols, similar ones from the icon theme are used.

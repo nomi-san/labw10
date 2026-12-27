@@ -614,29 +614,11 @@ bool DesktopIcons::key(QKeyEvent *e)
 
 // --- what they say about themselves ---
 
-static QString inWords(qint64 bytes)
-{
-    if (bytes < 1000)
-        return QObject::tr("%n bytes", nullptr, int(bytes));
-    double n = bytes;
-    int unit = -1;
-    while (n >= 1000 && unit < 4) {
-        n /= 1024;
-        ++unit;
-    }
-    const int digits = n >= 100 ? 0 : n >= 10 ? 1 : 2, whole = digits == 0 ? 1 : digits == 1 ? 10 : 100; // Windows shows three and leaves out the rest
-    return QLocale().toString(double(qint64(n * whole)) / whole, 'f', digits) + u' ' + QStringLiteral("KMGTP").at(unit) + u'B';
-}
-
 QString DesktopIcons::noteAt(const QPoint &at) const
 {
     const DeskItem *i = DeskItems::instance()->find(iconAt(at));
     if (!i)
         return {};
-    const auto when = [](const QDateTime &t) {
-        const auto format = [](const char *key, const char *usual) { return Labw10::settings().value(QLatin1StringView(key), QLatin1StringView(usual)).toString(); };
-        return t.toString(format("clock/date", "M/d/yy")) + u' ' + t.toString(format("clock/time", "h:mm AP"));
-    };
     switch (i->kind) {
     case DeskItem::Computer: return tr("Shows the disk drives and hardware connected to this computer.");
     case DeskItem::Bin: return tr("Contains the files and folders that you have deleted.");
@@ -649,10 +631,10 @@ QString DesktopIcons::noteAt(const QPoint &at) const
         return tr("Location: %1 (%2)").arg(to.fileName(), QDir::cleanPath(to.path()));
     }
     if (i->kind == DeskItem::Folder)
-        return i->created.isValid() ? tr("Date created: %1").arg(when(i->created)) : tr("Date modified: %1").arg(when(i->changed));
+        return i->created.isValid() ? tr("Date created: %1").arg(Labw10::dateAndTime(i->created)) : tr("Date modified: %1").arg(Labw10::dateAndTime(i->changed));
     if (const QSize full = m_thumbnails->fullSize(i->key); i->picture && full.isValid() && !full.isEmpty())
-        return tr("Item type: %1\nDimensions: %2 x %3\nSize: %4").arg(i->type).arg(full.width()).arg(full.height()).arg(inWords(i->size));
-    return tr("Type: %1\nSize: %2\nDate modified: %3").arg(i->type, inWords(i->size), when(i->changed));
+        return tr("Item type: %1\nDimensions: %2 x %3\nSize: %4").arg(i->type).arg(full.width()).arg(full.height()).arg(Labw10::inBytes(i->size));
+    return tr("Type: %1\nSize: %2\nDate modified: %3").arg(i->type, Labw10::inBytes(i->size), Labw10::dateAndTime(i->changed));
 }
 
 void DesktopIcons::contextMenu(DeskView *view, const QPoint &at) { m_actions->menu(view, at); }
