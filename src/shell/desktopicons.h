@@ -6,6 +6,7 @@
 
 #include <QElapsedTimer>
 #include <QObject>
+#include <QPointer>
 #include <QRect>
 #include <QSet>
 #include <QTimer>
@@ -14,6 +15,7 @@ class DeskActions;
 class DeskView;
 class QKeyEvent;
 class QWindow;
+class RenameField;
 class Thumbnails;
 
 class DesktopIcons : public QObject
@@ -40,13 +42,18 @@ public:
     Thumbnails *thumbnails() const { return m_thumbnails; }
 
     // How an icon looks now
-    bool isChosen(const QString &key) const { return m_active && m_chosen.contains(key); }
+    bool isChosen(const QString &key) const; // not while the focus is elsewhere, also in the field for a name
     bool isCurrent(const QString &key) const { return m_active && m_current == key; }
     bool isHot(const QString &key) const { return m_hot == key; }
     bool withKeys() const { return m_keys; } // the current one gets a dotted line
+    bool isRenamed(const QString &key) const; // The field for its name is open.
     QRect frame() const { return m_frame; }  // that the mouse draws
     QString current() const { return m_current; }
     QStringList chosen() const; // as they stand, column by column
+
+    void rename(const QString &key); // opens the field for its name
+    // A new file: it goes to the place next to the pointer, is chosen, and gets the field for its name.
+    void welcome(const QString &key, const QPoint &at);
 
     // From the views. All places are in the coordinates of all screens.
     void press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
@@ -80,7 +87,7 @@ private:
     DeskPlaces m_places;
     DeskActions *m_actions;
     Thumbnails *m_thumbnails;
-    QTimer m_save, m_saveSize;
+    QTimer m_save, m_saveSize, m_renameSoon;
     int m_size = 48;
     bool m_shown = true, m_auto = false;
     int m_order = -1;
@@ -90,9 +97,12 @@ private:
     QSet<QString> m_chosen, m_before; // before: when the frame was begun
     QString m_current, m_anchor, m_hot, m_pressed;
     enum { Nothing, OnlyThis, LeaveOut } m_onRelease = Nothing;
-    bool m_active = false, m_keys = false, m_framing = false;
+    bool m_active = false, m_keys = false, m_framing = false, m_onName = false;
+    QElapsedTimer m_activeFor;
     QPoint m_from; // of the frame, or of the click
     QRect m_frame;
+    QPointer<RenameField> m_field;
+    QString m_renamed, m_awaited; // awaited: a new file that has not been read yet
     QString m_typed;
     QElapsedTimer m_typedAt;
 };

@@ -34,6 +34,7 @@ class DeskItems : public QObject
 public:
     static DeskItems *instance();
     static QString folder();
+    static QString keyOf(const QByteArray &name); // of a file there
 
     // Sorted by name, the own icons of the desktop and then folders first
     const QList<DeskItem> &all() const { return m_all; }
@@ -41,6 +42,7 @@ public:
     bool isRead() const { return m_read; } // at least once
     bool isComplete() const { return m_complete; } // false while the folder cannot be read
     void reload();
+    void showName(const QString &key, const QString &name); // until the folder is read again, which happens when it changes
 
 Q_SIGNALS:
     void changed();

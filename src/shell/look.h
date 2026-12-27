@@ -69,11 +69,14 @@ inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral
 void popUp(QMenu *menu, QWidget *w, int along);
 // Opens a right-click menu at the pointer, also over the taskbar: to the lower right, or above the pointer if there is no room.
 void popUpAt(QMenu *menu, QWidget *w, const QPoint &pointer);
+// Does what a click does there when no menu is open. For popups that close with a click beside them.
+void clickBelow(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys);
 // Opens the right-click menu of a text field, with what can be done there now. It lies over w.
 void textMenu(QLineEdit *field, QWidget *w, const QPoint &pointer);
 
 // Shows a tooltip while the pointer rests on a part of w. As in Windows, its lower left corner is at the pointer. Next to an
-// upright taskbar it ends above that part, and on the desktop it is below the arrow of the pointer.
+// upright taskbar it ends above that part, and on the desktop it is below the arrow of the pointer. Without a part it stays for ten
+// seconds, whatever the user does.
 void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below = false);
 
 // One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the

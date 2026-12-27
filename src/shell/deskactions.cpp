@@ -2,8 +2,10 @@
 #include "deskactions.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/desktopfile.h"
 #include "common/filemanager.h"
 #include "common/mimeapps.h"
+#include "common/thumbs.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
@@ -14,8 +16,12 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QMenu>
+#include <QMimeDatabase>
 #include <QScreen>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QThreadPool>
+#include <cerrno>
 
 // The icons with these keys that are still there. Copies, because the folder can change while a menu is open.
 static QList<DeskItem> items(const QStringList &keys)
@@ -35,6 +41,22 @@ static QByteArray meant(const DeskItem &i)
     const QString text = QString::fromUtf8(i.target);
     return text.toUtf8() == i.target ? QDir::cleanPath(text).toUtf8() : i.target;
 }
+
+static QString nameOf(const QByteArray &file) { return QString::fromUtf8(file.mid(file.lastIndexOf('/') + 1)); }
+
+// Files can lie on a slow drive, and the taskbar must not wait for it.
+template <typename Work, typename Then>
+static void beside(Work work, Then then)
+{
+    QThreadPool::globalInstance()->start([work, then] {
+        const auto result = work();
+        QMetaObject::invokeMethod(qApp, [then, result] { then(result); });
+    });
+}
+
+// Everything that needs a window happens in another program.
+static void inWindow(const QStringList &what) { Apps::start(QStringList{QStringLiteral("labw10-files")} + what, DeskItems::folder()); }
+static QString address(const QByteArray &file) { return QString::fromLatin1(Thumbs::address(file)); }
 
 void DeskActions::open(const QStringList &keys)
 {
@@ -58,6 +80,67 @@ void DeskActions::open(const QStringList &keys)
     }
     for (const auto &[with, files] : std::as_const(jobs))
         Apps::open(with, files);
+}
+
+void DeskActions::rename(const QStringList &keys, const QString &name)
+{
+    QList<DeskItem> files = items(keys);
+    files.removeIf([](const DeskItem &i) { return !i.isFile(); });
+    if (files.isEmpty())
+        return;
+    if (files.size() == 1) {
+        const DeskItem i = files.first();
+        const QString before = nameOf(i.file);
+        const auto ending = [&i](const QString &n) { return n.mid(FileOps::stem(n, i.kind == DeskItem::Folder)); };
+        const QStringList ask{QStringLiteral("rename"), address(i.file), name};
+        if (i.kind != DeskItem::Starter && ((!ending(before).isEmpty() && ending(before).compare(ending(name), Qt::CaseInsensitive)) || (name.startsWith(u'.') && !before.startsWith(u'.'))))
+            return inWindow(ask);
+        DeskItems::instance()->showName(i.key, name);
+        beside([i, name] { return i.kind == DeskItem::Starter ? DesktopFile::setName(i.file, name) : FileOps::setName(i.file, name.toUtf8()); }, [ask](int error) {
+            if (error)
+                inWindow(ask); // tries it again and says what is wrong
+            DeskItems::instance()->reload();
+        });
+        return;
+    }
+    beside([files, name] {
+        const QString stem = name.left(FileOps::stem(name, files.first().kind == DeskItem::Folder));
+        QHash<QString, int> numbers; // by extension. Each one keeps its own, except for the first one if another was typed.
+        int failed = 0;
+        for (const DeskItem &i : files) {
+            const QString full = &i == &files.first() ? name : nameOf(i.file), ending = i.kind == DeskItem::File ? full.mid(FileOps::stem(full, false)) : QString();
+            for (int error = EEXIST; error == EEXIST;) {
+                const QString next = stem + QStringLiteral(" (%1)").arg(++numbers[ending]);
+                error = i.kind == DeskItem::Starter ? DesktopFile::setName(i.file, next) : FileOps::setName(i.file, (next + ending).toUtf8());
+                failed = error && error != EEXIST ? error : failed;
+            }
+        }
+        return failed;
+    }, [](int) { DeskItems::instance()->reload(); });
+}
+
+void DeskActions::link(const QStringList &keys)
+{
+    QList<DeskItem> files = items(keys);
+    files.removeIf([](const DeskItem &i) { return !i.isFile() || i.kind == DeskItem::Starter; });
+    beside([files, folder = QFile::encodeName(DeskItems::folder())] {
+        int failed = 0;
+        for (const DeskItem &i : files) {
+            // A shortcut to a shortcut leads to the same place, and keeps its name.
+            const QString name = nameOf(i.file), wanted = i.target.isEmpty() ? QString(name).insert(FileOps::stem(name, i.kind == DeskItem::Folder), tr(" - Shortcut")) : name;
+            if (const int error = FileOps::makeLink(folder, wanted, meant(i)).error)
+                failed = error;
+        }
+        return failed;
+    }, [](int) { DeskItems::instance()->reload(); });
+}
+
+void DeskActions::make(const QPoint &at, const std::function<FileOps::Made(const QByteArray &)> &how)
+{
+    beside([how, folder = QFile::encodeName(DeskItems::folder())] { return how(folder); }, [at](const FileOps::Made &made) {
+        if (!made.error)
+            DesktopIcons::instance()->welcome(DeskItems::keyOf(made.name), at);
+    });
 }
 
 void DeskActions::properties(const QStringList &keys)
@@ -86,7 +169,7 @@ static QMenu *part(QMenu *menu, const QString &title)
     return m;
 }
 
-void DeskActions::menuOfDesktop(QMenu *m)
+void DeskActions::menuOfDesktop(QMenu *m, const QPoint &at)
 {
     DesktopIcons *desk = DesktopIcons::instance();
     QMenu *view = part(m, tr("&View"));
@@ -115,6 +198,21 @@ void DeskActions::menuOfDesktop(QMenu *m)
         m->addAction(tr("Open terminal &here"), [] { Apps::start({Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString()}, DeskItems::folder()); });
         m->addSeparator();
     }
+    QMenu *fresh = part(m, tr("Ne&w"));
+    fresh->addAction(QIcon::fromTheme(QStringLiteral("folder")), tr("&Folder"), this, [this, at] { make(at, [](const QByteArray &folder) { return FileOps::makeFolder(folder, tr("New folder")); }); });
+    fresh->addSeparator();
+    const auto iconOf = [types = QMimeDatabase()](const QString &file) {
+        const QMimeType t = types.mimeTypeForFile(file, QMimeDatabase::MatchExtension);
+        return QIcon::fromTheme(t.iconName(), QIcon::fromTheme(t.genericIconName(), QIcon::fromTheme(QStringLiteral("text-x-generic"))));
+    };
+    fresh->addAction(iconOf(QStringLiteral("x.txt")), tr("Text Document"), this, [this, at] { make(at, [](const QByteArray &folder) { return FileOps::makeFile(folder, tr("New Text Document.txt")); }); });
+    // Own templates. Without a folder for them the system names the home folder.
+    if (const QString dir = QStandardPaths::writableLocation(QStandardPaths::TemplatesLocation); QDir(dir) != QDir::home())
+        for (const QString &file : QDir(dir).entryList(QDir::Files, QDir::Name | QDir::IgnoreCase).mid(0, 30))
+            fresh->addAction(iconOf(file), Look::menuText(file.left(FileOps::stem(file, false))), this, [this, at, dir, file] {
+                make(at, [dir, file](const QByteArray &folder) { return FileOps::makeFile(folder, file, QFile::encodeName(dir + u'/' + file)); });
+            });
+    m->addSeparator();
     m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), tr("&Display settings"), [] { Shell::instance()->openSettings(QStringLiteral("display")); });
     m->addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), tr("Pe&rsonalize"), [] { Shell::instance()->openSettings(QStringLiteral("background")); });
 }
@@ -145,6 +243,12 @@ void DeskActions::menuOfIcons(QMenu *m, const QStringList &keys)
         }
     }
 
+    if (every([](const DeskItem &i) { return i.isFile(); })) {
+        m->addSeparator();
+        if (every([](const DeskItem &i) { return i.kind != DeskItem::Starter; }))
+            m->addAction(tr("Create &shortcut"), this, [this, keys] { link(keys); });
+        m->addAction(tr("Rena&me"), DesktopIcons::instance(), [first = keys.contains(DesktopIcons::instance()->current()) ? DesktopIcons::instance()->current() : keys.first()] { DesktopIcons::instance()->rename(first); });
+    }
     if (every([](const DeskItem &i) { return i.kind != DeskItem::Bin; })) {
         m->addSeparator();
         m->addAction(tr("P&roperties"), this, [this, keys] { properties(keys); });
@@ -156,7 +260,8 @@ void DeskActions::menu(DeskView *view, const QPoint &at)
     const DesktopIcons *desk = DesktopIcons::instance();
     const QStringList keys = desk->chosen();
     QMenu *m = Look::lightMenu(view);
-    keys.isEmpty() ? menuOfDesktop(m) : menuOfIcons(m, keys);
     const QRect icon = view->areaOf(desk->current());
-    Look::popUpAt(m, view, !at.isNull() ? at : !icon.isNull() && !keys.isEmpty() ? icon.center() : view->onScreen()->geometry().topLeft());
+    const QPoint place = !at.isNull() ? at : !icon.isNull() && !keys.isEmpty() ? icon.center() : view->onScreen()->geometry().topLeft();
+    keys.isEmpty() ? menuOfDesktop(m, place) : menuOfIcons(m, keys);
+    Look::popUpAt(m, view, place);
 }

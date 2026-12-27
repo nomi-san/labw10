@@ -382,7 +382,32 @@ public:
     }
 };
 
-// Does what a click does there when no menu is open
+class ShellMenu : public QMenu
+{
+public:
+    using QMenu::QMenu;
+
+protected:
+    // Qt keeps a click next to the menu for itself. In Windows it closes the menu and also does its usual work.
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        const QPoint at = e->globalPosition().toPoint();
+        const auto button = e->button();
+        const auto keys = e->modifiers();
+        QMenu::mousePressEvent(e);
+        if (!QApplication::activePopupWidget())
+            QMetaObject::invokeMethod(qApp, [at, button, keys] { clickBelow(at, button, keys); }, Qt::QueuedConnection);
+    }
+    // labwc closes a menu when the click goes to another program or the desktop. The popup with that menu closes as well.
+    void closeEvent(QCloseEvent *e) override
+    {
+        if (e->spontaneous())
+            Flyout::dismissAll();
+        QMenu::closeEvent(e);
+    }
+};
+} // namespace
+
 void clickBelow(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers keys)
 {
     using LayerShellQt::Window;
@@ -410,32 +435,6 @@ void clickBelow(const QPoint &at, Qt::MouseButton button, Qt::KeyboardModifiers 
             QCoreApplication::sendEvent(target, &e);
         }
 }
-
-class ShellMenu : public QMenu
-{
-public:
-    using QMenu::QMenu;
-
-protected:
-    // Qt keeps a click next to the menu for itself. In Windows it closes the menu and also does its usual work.
-    void mousePressEvent(QMouseEvent *e) override
-    {
-        const QPoint at = e->globalPosition().toPoint();
-        const auto button = e->button();
-        const auto keys = e->modifiers();
-        QMenu::mousePressEvent(e);
-        if (!QApplication::activePopupWidget())
-            QMetaObject::invokeMethod(qApp, [at, button, keys] { clickBelow(at, button, keys); }, Qt::QueuedConnection);
-    }
-    // labwc closes a menu when the click goes to another program or the desktop. The popup with that menu closes as well.
-    void closeEvent(QCloseEvent *e) override
-    {
-        if (e->spontaneous())
-            Flyout::dismissAll();
-        QMenu::closeEvent(e);
-    }
-};
-} // namespace
 
 QMenu *darkMenu(QWidget *parent, bool jumpList)
 {
@@ -530,7 +529,8 @@ public:
                 corner.setY(at.y() + arrow);
         }
         move(window->mapToGlobal(corner));
-        qApp->installEventFilter(this);
+        if (!on.isNull())
+            qApp->installEventFilter(this);
         QTimer::singleShot(10000, this, &QObject::deleteLater);
     }
 

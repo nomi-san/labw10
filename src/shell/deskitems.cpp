@@ -44,7 +44,7 @@ static void makeBin()
     }
 }
 
-static QString keyOf(const QByteArray &name) { return QStringLiteral("file/") + QString::fromLatin1(name.toPercentEncoding(" !$&'()+,;=@[]{}#")); }
+QString DeskItems::keyOf(const QByteArray &name) { return QStringLiteral("file/") + QString::fromLatin1(name.toPercentEncoding(" !$&'()+,;=@[]{}#")); }
 
 DeskItems::DeskItems() : QObject(qApp), m_watch(new FolderWatch(this))
 {
@@ -102,6 +102,12 @@ void DeskItems::reload()
             Q_EMIT self->changed();
         });
     });
+}
+
+void DeskItems::showName(const QString &key, const QString &name)
+{
+    if (const auto it = m_index.constFind(key); it != m_index.cend() && std::exchange(m_all[*it].name, name) != name)
+        Q_EMIT changed();
 }
 
 static QByteArray beginning(const QByteArray &file)

@@ -2,13 +2,15 @@
 #include "desktopicons.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/fileops.h"
 #include "deskactions.h"
 #include "deskitems.h"
 #include "deskview.h"
-#include "look.h"
+#include "renamefield.h"
 #include "shell.h"
 #include "thumbnails.h"
 
+#include <QApplication>
 #include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
@@ -18,7 +20,14 @@
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QWindow>
+
+static void refresh(const QList<DeskView *> &views, const QString &key)
+{
+    for (DeskView *v : views)
+        v->refresh(key);
+}
 
 DesktopIcons *DesktopIcons::instance()
 {
@@ -37,6 +46,12 @@ DesktopIcons::DesktopIcons() : QObject(qApp), m_actions(new DeskActions(this)), 
     connect(&m_saveSize, &QTimer::timeout, this, [this] {
         Labw10::settings().setValue(QStringLiteral("desktop/iconSize"), m_size);
         Labw10::settings().sync();
+    });
+    m_renameSoon.setSingleShot(true);
+    m_renameSoon.setInterval(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+    connect(&m_renameSoon, &QTimer::timeout, this, [this] {
+        if (m_active && !QApplication::activePopupWidget())
+            rename(m_current);
     });
     QTimer::singleShot(3000, this, [this] {
         m_places.settle();
@@ -129,6 +144,60 @@ void DesktopIcons::arrange()
         views[v]->setIcons(placed[v]);
     if (m_places.isFresh())
         m_save.start();
+    if (m_field && !there.contains(m_renamed)) // somebody else has deleted it
+        m_field->close();
+    if (there.contains(m_awaited))
+        rename(std::exchange(m_awaited, {}));
+}
+
+bool DesktopIcons::isChosen(const QString &key) const { return m_active && !m_field && m_chosen.contains(key); }
+bool DesktopIcons::isRenamed(const QString &key) const { return m_field && m_renamed == key; }
+
+void DesktopIcons::welcome(const QString &key, const QPoint &at)
+{
+    const QList<DeskView *> views = viewsInOrder();
+    for (qsizetype v = 0; v < views.size(); ++v)
+        if (views[v]->onScreen()->geometry().contains(at))
+            m_places.put(key, {int(v), views[v]->freeCell(at, key)}, roomsOf(views));
+    m_awaited = key;
+    DeskItems::instance()->find(key) ? arrange() : DeskItems::instance()->reload();
+}
+
+void DesktopIcons::rename(const QString &key)
+{
+    const DeskItem *i = DeskItems::instance()->find(key);
+    DeskView *v = viewOf(key);
+    if (!i || !v || !i->isFile())
+        return;
+    if (m_field)
+        m_field->close();
+    if (!m_chosen.contains(key))
+        choose({key});
+    setCurrent(key);
+    m_anchor = key;
+    m_renamed = key;
+    m_field = new RenameField(v, i->name, i->kind == DeskItem::File ? FileOps::stem(i->name, false) : i->name.size(), v->nameArea(key));
+    const auto again = [this] {
+        for (const QString &k : std::as_const(m_chosen))
+            refresh(m_views, k);
+    };
+    again();
+    connect(m_field, &RenameField::ended, this, [this, key, again](const QString &name, int next) {
+        m_field = nullptr;
+        again();
+        const QStringList all = inOrder();
+        if (!name.isEmpty()) {
+            QStringList keys = next ? QStringList() : chosen(); // The others get this name too, with numbers.
+            keys.removeAll(key);
+            m_actions->rename(QStringList{key} + keys, name);
+        }
+        if (const qsizetype at = all.indexOf(key); next && at >= 0) {
+            choose({});
+            for (qsizetype n = 1; n < all.size(); ++n)
+                if (const QString &k = all[(at + n * next + n * all.size()) % all.size()]; DeskItems::instance()->find(k) && DeskItems::instance()->find(k)->isFile())
+                    return rename(k);
+        }
+    });
 }
 
 void DesktopIcons::setSize(int size)
@@ -225,12 +294,6 @@ QString DesktopIcons::iconAt(const QPoint &p) const
 
 // --- how they look ---
 
-static void refresh(const QList<DeskView *> &views, const QString &key)
-{
-    for (DeskView *v : views)
-        v->refresh(key);
-}
-
 void DesktopIcons::choose(const QSet<QString> &keys)
 {
     const QSet<QString> before = std::exchange(m_chosen, keys);
@@ -255,6 +318,8 @@ void DesktopIcons::setActive(bool on)
         return;
     refresh(m_views, m_current); // with its present size
     m_active = on;
+    m_activeFor.start();
+    m_renameSoon.stop();
     for (const QString &k : std::as_const(m_chosen))
         refresh(m_views, k);
     refresh(m_views, m_current);
@@ -289,8 +354,11 @@ void DesktopIcons::press(const QPoint &at, Qt::MouseButton button, Qt::KeyboardM
     if (std::exchange(m_keys, false))
         refresh(m_views, m_current);
     m_onRelease = Nothing;
+    m_renameSoon.stop();
     m_pressed = iconAt(at);
     m_from = at;
+    // A second click on the name of the chosen icon opens the field for it, but not if this click has just taken the focus from a window.
+    m_onName = button == Qt::LeftButton && !keys && m_chosen == QSet<QString>{m_pressed} && m_active && m_activeFor.elapsed() > 100 && viewOf(m_pressed) && viewOf(m_pressed)->isOnName(m_pressed, at);
     if (m_pressed.isEmpty()) {
         m_framing = button == Qt::LeftButton;
         m_before = many ? m_chosen : QSet<QString>();
@@ -354,6 +422,8 @@ void DesktopIcons::release(const QPoint &at, Qt::MouseButton button)
     if (button == Qt::LeftButton && m_onRelease != Nothing && iconAt(at) == m_pressed)
         choose(m_onRelease == OnlyThis ? QSet<QString>{m_pressed} : m_chosen - QSet<QString>{m_pressed});
     m_onRelease = Nothing;
+    if (button == Qt::LeftButton && std::exchange(m_onName, false) && iconAt(at) == m_pressed)
+        m_renameSoon.start(); // unless it becomes a double click
 }
 
 void DesktopIcons::doubleClick(const QPoint &at, Qt::MouseButton button)
@@ -362,6 +432,8 @@ void DesktopIcons::doubleClick(const QPoint &at, Qt::MouseButton button)
     if (button != Qt::LeftButton || key.isEmpty())
         return press(at, button, Qt::NoModifier);
     m_onRelease = Nothing;
+    m_onName = false;
+    m_renameSoon.stop();
     m_actions->open(m_chosen.contains(key) ? chosen() : QStringList{key});
 }
 
@@ -453,6 +525,7 @@ bool DesktopIcons::key(QKeyEvent *e)
 {
     const Qt::KeyboardModifiers held = e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier);
     const bool ctrl = held & Qt::ControlModifier, shift = held & Qt::ShiftModifier;
+    m_renameSoon.stop();
     const auto go = [&](const QString &to) {
         if (to.isEmpty())
             return;
@@ -494,6 +567,9 @@ bool DesktopIcons::key(QKeyEvent *e)
         } else {
             choose({});
         }
+        return true;
+    case Qt::Key_F2:
+        rename(m_chosen.contains(m_current) ? m_current : chosen().value(0));
         return true;
     case Qt::Key_F5:
         DeskItems::instance()->reload();

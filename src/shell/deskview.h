@@ -24,6 +24,9 @@ public:
     QString at(const QPoint &pointer) const;
     QStringList touchedBy(const QRect &frame) const;
     QRect areaOf(const QString &key) const; // the icon with its name
+    QRect nameArea(const QString &key) const; // its cell from left to right, and the line above its name
+    bool isOnName(const QString &key, const QPoint &pointer) const;
+    QPoint freeCell(const QPoint &near, const QString &key) const; // for this icon
     QSizeF cellSize() const;
     void refresh(const QString &key);       // it looks different now
     void moveFrame(const QRect &from, const QRect &to);

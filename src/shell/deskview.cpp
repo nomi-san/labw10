@@ -116,6 +116,35 @@ QRect DeskView::areaOf(const QString &key) const
     return i ? everywhere(partsNow(*i).all().translated(i->corner)) : QRect();
 }
 
+QRect DeskView::nameArea(const QString &key) const
+{
+    const Icon *i = find(key);
+    return i ? everywhere({i->corner + QPoint(0, i->parts.name.top() - qRound(m_grid.scale)), QSize(m_grid.cell.width(), m_grid.line)}) : QRect();
+}
+
+bool DeskView::isOnName(const QString &key, const QPoint &pointer) const
+{
+    const Icon *i = find(key);
+    return i && partsNow(*i).name.contains(toPixels(pointer) - i->corner);
+}
+
+QPoint DeskView::freeCell(const QPoint &near, const QString &key) const
+{
+    const QSize cells = room().cells;
+    const QPoint p = toPixels(near) - toPixels(Shell::instance()->deskArea(onScreen()).topLeft()), wanted(p.x() / m_grid.cell.width(), p.y() / m_grid.cell.height());
+    QPoint best = wanted;
+    int way = INT_MAX;
+    for (int x = 0; x < cells.width(); ++x)
+        for (int y = 0; y < cells.height(); ++y) {
+            const QPoint d = QPoint(x, y) - wanted;
+            if (const int far = QPoint::dotProduct(d, d); far < way && std::none_of(m_placed.cbegin(), m_placed.cend(), [&](const Placed &o) { return o.cell == QPoint(x, y) && o.key != key; })) {
+                way = far;
+                best = {x, y};
+            }
+        }
+    return best;
+}
+
 QSizeF DeskView::cellSize() const { return QSizeF(m_grid.cell) / devicePixelRatioF(); }
 
 void DeskView::refresh(const QString &key)
@@ -188,7 +217,8 @@ void DeskView::paintIcon(QPainter &p, const Icon &i)
     p.drawPixmap(box.x() + (box.width() - picture.width()) / 2, box.y() + (box.height() - picture.height()) / 2, picture);
     if (item->shortcut)
         p.drawPixmap(box.x(), box.y() + box.height() - arrow().height(), arrow());
-    paintName(p, parts.name.translated(i.corner), parts.lines);
+    if (!desk->isRenamed(i.key))
+        paintName(p, parts.name.translated(i.corner), parts.lines);
     if (desk->isCurrent(i.key) && desk->withKeys()) {
         p.save();
         p.setCompositionMode(QPainter::CompositionMode_Difference); // dots that can be seen on every picture
