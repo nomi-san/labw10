@@ -35,7 +35,6 @@ add_executable(labw10-shell
 	taskbar.cpp taskbar.h
 	tasklist.cpp tasklist.h
 	thumbnails.cpp thumbnails.h
-	../common/thumbs.cpp ../common/thumbs.h
 	tray.cpp tray.h
 	../common/users.cpp ../common/users.h)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

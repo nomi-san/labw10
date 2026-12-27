@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Installed programs, from their .desktop files.
 #pragma once
+#include <QByteArrayList>
 #include <QHash>
 #include <QIcon>
 #include <QObject>
@@ -13,6 +14,7 @@ struct App {
     QStringList categories, keywords;
     QList<Action> actions;
     bool terminal = false, hidden = false; // hidden: not listed, but still used for window icons
+    bool usable = false; // It is there and can be started. That is also true for some hidden ones, which open certain files.
     bool ofSystem = false; // its file belongs to root, so no program of the user can have changed it
 };
 
@@ -39,6 +41,8 @@ public:
     static QPixmap picture(const QIcon &icon, int size, qreal dpr, QIcon::Mode mode = QIcon::Normal);
 
     static bool launch(const App *app);
+    // Opens files. The names are bytes, because they need not be valid text. A program that takes one at a time is started several times.
+    static bool open(const App *app, const QByteArrayList &files);
     static bool usedOften(const App *app); // more than once
     static bool launchAction(const App *app, const App::Action &action);
     // Runs a command line written like Exec= in a .desktop file.

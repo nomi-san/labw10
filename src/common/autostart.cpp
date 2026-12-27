@@ -43,7 +43,7 @@ QList<StartupItem> items()
             const Group g = read(dir + u'/' + file).value(QStringLiteral("Desktop Entry"));
             i.exec = g.value(QStringLiteral("Exec"));
             // "Hidden" means that the user has deleted it, and GNOME writes the other one for that.
-            if (i.exec.isEmpty() || yes(g, QStringLiteral("Hidden")) || g.value(QStringLiteral("X-GNOME-Autostart-enabled")).compare(u"false", Qt::CaseInsensitive) == 0 || !isForUs(g))
+            if (i.exec.isEmpty() || g.value(QStringLiteral("X-GNOME-Autostart-enabled")).compare(u"false", Qt::CaseInsensitive) == 0 || !isForUs(g))
                 continue;
             i.name = text(g, QStringLiteral("Name"));
             if (i.name.isEmpty())

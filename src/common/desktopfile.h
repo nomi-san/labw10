@@ -11,9 +11,13 @@ QHash<QString, Group> read(const QString &file);
 
 QString text(const Group &g, const QString &key); // in the user's language
 QStringList list(const QString &value);
+// The parts of a command line. .desktop files have rules of their own for quotes and backslashes.
+QStringList splitCommand(const QString &exec);
 bool yes(const Group &g, const QString &key);
 
-// Whether the program is there and meant for this desktop
+// Whether the user has not deleted it and its program is there
+bool isUsable(const Group &g);
+// The same, and it is meant for this desktop
 bool isForUs(const Group &g);
 
 } // namespace DesktopFile

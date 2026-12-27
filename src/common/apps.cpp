@@ -2,6 +2,7 @@
 #include "apps.h"
 #include "data.h"
 #include "desktopfile.h"
+#include "thumbs.h"
 
 #include <QCollator>
 #include <QDir>
@@ -9,7 +10,6 @@
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QProcess>
-#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -113,7 +113,8 @@ void Apps::reload()
             a->keywords = list(text(g, QStringLiteral("Keywords")));
             a->terminal = yes(g, QStringLiteral("Terminal"));
             a->ofSystem = QFileInfo(file).ownerId() == 0;
-            a->hidden = yes(g, QStringLiteral("NoDisplay")) || yes(g, QStringLiteral("Hidden")) || a->exec.isEmpty() || a->name.isEmpty() || !isForUs(g)
+            a->usable = isUsable(g) && !a->exec.isEmpty() && !a->name.isEmpty();
+            a->hidden = yes(g, QStringLiteral("NoDisplay")) || !a->usable || !isForUs(g)
                 || id == u"pcmanfm-qt-desktop-pref"; // for the desktop that PCManFM-Qt can show itself
             for (const QString &name : list(g.value(QStringLiteral("Actions")))) {
                 const Group ag = groups.value(QStringLiteral("Desktop Action ") + name);
@@ -193,17 +194,99 @@ QList<const App *> Apps::search(const QString &typed, int max) const
     return out;
 }
 
-bool Apps::run(const QString &exec, bool terminal, const QString &dir, const QString &id)
+// A command line with everything in it that its codes stand for. "many" becomes true if it takes more than one file at a time.
+static QByteArrayList filled(const QString &exec, const App *app, const QByteArrayList &files, bool *many = nullptr)
 {
-    // field codes stand for files that we do not pass
-    QString line = exec;
-    line.replace(QStringLiteral("%%"), QStringLiteral("\x01")).remove(QRegularExpression(QStringLiteral("%[a-zA-Z]"))).replace(QChar(1), u'%');
-    QStringList args = QProcess::splitCommand(line);
-    if (args.isEmpty())
+    QByteArrayList all;
+    bool passed = files.isEmpty();
+    const auto written = [&](QChar code, const QByteArray &file) { return code.toLower() == u'u' ? Thumbs::address(file) : file; };
+    for (const QString &part : DesktopFile::splitCommand(exec)) {
+        const QChar only = part.size() == 2 && part[0] == u'%' ? part[1] : QChar();
+        if (QStringView(u"fFuU").contains(only)) {
+            const bool list = only.isUpper();
+            for (qsizetype i = 0; i < files.size() && (list || i == 0); ++i)
+                all << written(only, files[i]);
+            if (many && list)
+                *many = true;
+            passed = true;
+            continue;
+        }
+        if (only == u'i') {
+            if (app && !app->icon.isEmpty())
+                all << "--icon" << app->icon.toUtf8();
+            continue;
+        }
+        QByteArray word;
+        for (qsizetype i = 0; i < part.size(); ++i) {
+            if (part[i] != u'%' || i + 1 == part.size()) {
+                const qsizetype from = i;
+                while (i + 1 < part.size() && part[i + 1] != u'%')
+                    ++i;
+                word += QStringView(part).mid(from, i + 1 - from).toUtf8();
+                continue;
+            }
+            const QChar code = part[++i];
+            if (code == u'%') {
+                word += '%';
+            } else if (QStringView(u"fFuU").contains(code) && !files.isEmpty()) {
+                word += written(code, files.first());
+                passed = true;
+            } else if (code == u'c' && app) {
+                word += app->name.toUtf8();
+            } else if (code == u'k' && app) {
+                word += QStandardPaths::locate(QStandardPaths::ApplicationsLocation, app->id + QStringLiteral(".desktop")).toUtf8();
+            }
+        }
+        all << word;
+    }
+    if (!passed) // It has no place for a file, although it is said to open some.
+        all << files.first();
+    return all;
+}
+
+static bool startParts(QByteArrayList command, bool terminal, const QString &dir, QString id)
+{
+    if (command.isEmpty())
         return false;
-    if (terminal)
-        args = QStringList{Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString(), QStringLiteral("-e")} + args;
-    return start(args, dir, id);
+    if (id.isEmpty())
+        id = QString::fromUtf8(command.first()).section(u'/', -1);
+    if (terminal) {
+        const QByteArray with = Labw10::settings().value(QStringLiteral("terminal"), QStringLiteral("qterminal")).toString().toUtf8();
+        if (with == "qterminal") // It makes one line of the parts, which it then splits again.
+            for (QByteArray &part : command)
+                if (part.isEmpty() || part.contains(' ') || part.contains('"'))
+                    part = '"' + part.replace('"', "\"\"\"") + '"';
+        command = QByteArrayList{with, "-e"} + command;
+    }
+    QStringList words;
+    for (const QByteArray &part : std::as_const(command))
+        words << QString::fromUtf8(part);
+    if (std::equal(words.cbegin(), words.cend(), command.cbegin(), [](const QString &w, const QByteArray &c) { return w.toUtf8() == c; }))
+        return Apps::start(words, dir, id);
+    // QProcess takes only valid text. For other names sh makes the bytes from numbers.
+    QString script = QStringLiteral("exec");
+    for (const QByteArray &part : std::as_const(command)) {
+        script += QStringLiteral(" \"$(printf %b '");
+        for (const char c : part)
+            script += QStringLiteral("\\0%1").arg(uchar(c), 3, 8, QLatin1Char('0'));
+        script += QStringLiteral("')\"");
+    }
+    return Apps::start({QStringLiteral("/bin/sh"), QStringLiteral("-c"), script}, dir, id);
+}
+
+bool Apps::run(const QString &exec, bool terminal, const QString &dir, const QString &id) { return startParts(filled(exec, nullptr, {}), terminal, dir, id); }
+
+bool Apps::open(const App *app, const QByteArrayList &files)
+{
+    if (!app)
+        return false;
+    bool many = false, worked = true;
+    const QByteArrayList once = filled(app->exec, app, files, &many);
+    if (many || files.size() < 2)
+        return startParts(once, app->terminal, app->path, app->id);
+    for (const QByteArray &f : files)
+        worked &= startParts(filled(app->exec, app, {f}), app->terminal, app->path, app->id);
+    return worked;
 }
 
 bool Apps::start(QStringList command, const QString &dir, const QString &id)
@@ -241,7 +324,7 @@ bool Apps::launch(const App *app)
     if (!app)
         return false;
     usage().setValue(app->id, usage().value(app->id).toInt() + 1);
-    return run(app->exec, app->terminal, app->path, app->id);
+    return open(app, {});
 }
 
-bool Apps::launchAction(const App *app, const App::Action &action) { return app && run(action.exec, app->terminal, app->path, app->id); }
+bool Apps::launchAction(const App *app, const App::Action &action) { return app && startParts(filled(action.exec, app, {}), app->terminal, app->path, app->id); }

@@ -3,6 +3,7 @@
 #include "ask.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/desktopfile.h"
 #include "state.h"
 
 #include <QApplication>
@@ -52,8 +53,9 @@ static QStringList commandNamed(const QString &name, bool asRoot)
 {
     for (const App *a : Apps::instance()->all())
         if ((a->ofSystem || !asRoot) && (a->name.compare(name, Qt::CaseInsensitive) == 0 || a->id.compare(name, Qt::CaseInsensitive) == 0)) {
-            static const QRegularExpression files(QStringLiteral("%[a-zA-Z]")); // stand for files that are not passed
-            return QProcess::splitCommand(QString(a->exec).remove(files));
+            QStringList command = DesktopFile::splitCommand(a->exec);
+            command.removeIf([](const QString &part) { return part.size() == 2 && part[0] == u'%'; }); // stands for files that are not passed
+            return command;
         }
     const std::pair<const char *, QString> others[] = {
         {"cmd", terminal(asRoot)}, {"explorer", QStringLiteral("pcmanfm-qt")}, {"notepad", QStringLiteral("featherpad")}, {"control", QStringLiteral("labw10-settings")}, {"taskmgr", QStringLiteral("labw10-taskmgr")},
