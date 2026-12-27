@@ -68,6 +68,8 @@ config=$settings/labwc
 [ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
 font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
 [ -n "$font" ] && fc-list -q "$font" || font=Selawik
+terminal=$(sed -n 's/^terminal=\([[:alnum:]_./-]\{1,\}\)$/\1/p' "$settings/labw10.conf" 2>/dev/null | tail -n 1)
+terminal=${terminal:-qterminal}
 
 # Title bars and window borders in the accent color. The writing is white or black, whichever can be read on it.
 accent=$(sed -n 's/^accent=#\([0-9a-fA-F]\{6\}\)$/\1/p' "$settings/labw10.conf" 2>/dev/null | tail -n 1)
@@ -113,6 +115,9 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 		printf '%s\n' "BackgroundNormal=#$accent" "BackgroundAlternate=#$accent" ForegroundNormal=#ffffff ForegroundInactive=#ffffff \
 			ForegroundActive=#ffffff ForegroundLink=#ffffff "DecorationFocus=#$accent" "DecorationHover=#$accent"
 	} >"$run/xdg/kdeglobals"
+	# Without settings of its own the file manager looks for xterm, which is often not there.
+	mkdir -p "$run/xdg/pcmanfm-qt/default"
+	printf '[System]\nTerminal=%s\n' "$terminal" >"$run/xdg/pcmanfm-qt/default/settings.conf"
 	export XDG_CONFIG_DIRS="$run/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 fi
 
@@ -147,6 +152,12 @@ old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$ol
 # Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
 [ -n "$GTK_THEME" ] || [ "$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)" != "'labw10'" ] || export GTK_THEME=labw10
 [ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
+
+# It also keeps that xterm among the settings of the user.
+files=${XDG_CONFIG_HOME:-$HOME/.config}/pcmanfm-qt/default/settings.conf
+chosen=$(sed -n 's/^Terminal=//p' "$files" 2>/dev/null | tail -n 1 | tr -d '"')
+[ -z "$chosen" ] || command -v "${chosen%% *}" >/dev/null || ! command -v "$terminal" >/dev/null ||
+	sed -i --follow-symlinks "s|^Terminal=.*|Terminal=$terminal|" "$files"
 
 prepare
 # Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
