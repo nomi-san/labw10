@@ -35,6 +35,8 @@ static QList<std::pair<QString, int>> kinds(const QString &type)
     for (const QString &general : own.allAncestors())
         if (general != u"application/octet-stream") // that is every file
             add(types.mimeTypeForName(general), ++far);
+    if (std::any_of(all.cbegin(), all.cend(), [](const auto &a) { return a.first.startsWith(u"text/"); })) // Not every version says so itself.
+        add(types.mimeTypeForName(QStringLiteral("text/plain")), ++far);
     return all;
 }
 

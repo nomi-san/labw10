@@ -120,7 +120,7 @@ Runnable Runnable::of(const QByteArray &given, const QString &type)
             r.kind = Guest;
         else if ((code || unknown) && (isProgram(begin, r.file) || (fd < 0 && mayRun)))
             r.kind = Program;
-        else if (mayRun && (begin.startsWith("#!") ? code || unknown || t.name().contains(u"/x-") : t.name() == u"application/x-shellscript"))
+        else if (mayRun && (begin.startsWith("#!") ? code || unknown || t.name().contains(u"/x-") : t.name().endsWith(u"/x-shellscript")))
             r.kind = Script;
         r.plain = !begin.startsWith("#!");
         r.missing = r.kind == Script && !r.plain ? ::missing(begin) : QString();

@@ -106,8 +106,10 @@ int main(int argc, char **argv)
     check("a more general type", usual("text/x-python"), QStringLiteral("text"));
     check("nobody", usual("audio/mpeg"), QStringLiteral("-"));
     check("only a program that is missing", usual("text/html"), QStringLiteral("text"));
-    check("not the archive program", usual("application/vnd.oasis.opendocument.text"), QStringLiteral("-"));
-    check("but it is offered", all("application/vnd.oasis.opendocument.text"), QStringLiteral("zipper"));
+    check("shell script", usual("application/x-shellscript"), QStringLiteral("text"));
+    check("other code", usual("text/javascript") + usual("text/x-csrc") + usual("text/x-c++hdr"), QStringLiteral("texttexttext"));
+    check("not the archive program", usual("application/epub+zip"), QStringLiteral("-"));
+    check("but it is offered", all("application/epub+zip"), QStringLiteral("zipper"));
     check("all for a picture", all("image/png"), QStringLiteral("other paint photos"));
     check("the same program once", all("text/csv"), QStringLiteral("twice text"));
     write(QStringLiteral("data/applications/mimeinfo.cache"), "[MIME Cache]\nimage/png=photos.desktop;paint.desktop;\nimage/pngx=text.desktop;\ntext/plain=text.desktop;\n");
