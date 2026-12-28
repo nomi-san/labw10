@@ -13,7 +13,11 @@ class LockWindow : public QRasterWindow
     Q_OBJECT
 public:
     explicit LockWindow(LockScreen *lock) : m_lock(lock) {}
+    // The black layer in front of the picture. With this one, white text can be read on every part of any picture.
+    static constexpr qreal clockDark = 0.2, signInDark = 0.45;
+    static void readFonts(int width); // the ones of the clock on a screen of this width
     void updateMiddle(); // the password box and what takes its place
+    void updateClock();
 
 protected:
     bool event(QEvent *e) override;
@@ -46,6 +50,7 @@ private:
     LockScreen *const m_lock;
 
     QPixmap m_still, m_face; // the picture behind everything, and the one of the user
+    QSize m_stillFor; // the size that the first one was made for
     QHash<int, QPixmap> m_faces; // small ones for the list of users
     int m_hover = 0, m_down = 0, m_faceOf = -1;
 };

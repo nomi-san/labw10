@@ -52,6 +52,7 @@ if [ "$1" = --login ]; then
 	last=
 	[ ! -r "${XDG_STATE_HOME:-$HOME/.local/state}/labw10/last-user" ] || read -r last <"${XDG_STATE_HOME:-$HOME/.local/state}/labw10/last-user"
 	export LABWC_OUTPUTS="${LABW10_LOGIN:-/var/lib/labw10/login}/$last/labw10.conf"
+	export LABWC_FIRST_PICTURE="${XDG_CACHE_HOME:-$HOME/.cache}/labw10/background-lock-" # what labw10-lock has shown before
 	signed_in=$XDG_RUNTIME_DIR/labw10-signed-in # labw10-lock makes this file
 	trap 'stop=yes; kill "$labwc"' TERM HUP
 	for try in 1 2; do

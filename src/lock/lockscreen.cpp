@@ -8,6 +8,7 @@
 #include "common/data.h"
 #include "common/effects.h"
 #include "common/login.h"
+#include "common/outputs.h"
 #include "common/screens.h"
 #include "lockwindow.h"
 
@@ -76,8 +77,9 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
     for (QVariantAnimation *a : {&m_move, &m_clock}) {
         a->setStartValue(0.0);
         a->setEndValue(1.0);
-        connect(a, &QVariantAnimation::valueChanged, this, &LockScreen::updateAll);
     }
+    connect(&m_move, &QVariantAnimation::valueChanged, this, &LockScreen::updateAll);
+    connect(&m_clock, &QVariantAnimation::valueChanged, this, [this] { if (m_main) m_main->updateClock(); });
     m_move.setDuration(Effects::time(Effects::Motion, 500));
     m_clock.setDuration(Effects::time(Effects::Motion, 300));
     m_minute.setSingleShot(true);
@@ -107,7 +109,8 @@ bool LockScreen::start()
     if (m_users.isEmpty())
         return false;
     m_pictureOnSignIn = Labw10::settings().value(QStringLiteral("lock/pictureOnSignIn"), true).toBool();
-    m_picture = readPicture(Backdrop::lockPicture()); // before locking, so that the screen does not turn black in between
+    m_file = Backdrop::lockPicture();
+    prepare();
     connect(&m_session, &SessionLock::refused, this, [] { QCoreApplication::exit(AlreadyLocked); });
     connect(&m_session, &SessionLock::locked, this, [this] {
         setLockedHint(true);
@@ -138,6 +141,36 @@ bool LockScreen::start()
             QDBusConnection::systemBus().connect(login, r.value().path(), session, QStringLiteral("Unlock"), this, SLOT(unlock()));
     });
     return true;
+}
+
+// Everything slow before the lock begins. After that, labwc waits only 100 ms for the windows until it turns the screens black.
+void LockScreen::prepare()
+{
+    const auto screens = QGuiApplication::screens();
+    for (const QScreen *s : screens)
+        LockWindow::readFonts(s->size().width());
+    if (m_file.isEmpty() || std::all_of(screens.begin(), screens.end(), [](const QScreen *s) { return s->name().isEmpty(); }))
+        return;
+    Labw10::awaitScreens(); // for their size in pixels
+    for (const ScreenInfo &s : Outputs::instance()->screens())
+        if (s.now.on)
+            m_pictures[s.name] = picture(s.name, pixelsOf(s.name));
+}
+
+QSize LockScreen::pixelsOf(const QString &screen) const
+{
+    const ScreenInfo *s = Outputs::instance()->find(screen);
+    return !s || !s->now.on ? QSize() : s->now.turn & 1 ? s->now.size.transposed() : s->now.size;
+}
+
+// A copy of the result stays in a file, so usually this takes 10 ms and not a quarter of a second.
+QPixmap LockScreen::picture(const QString &screen, const QSize &pixels)
+{
+    if (const QPixmap ready = m_pictures.take(screen); ready.size() == pixels)
+        return ready;
+    if (m_file.isEmpty() || pixels.isEmpty())
+        return {};
+    return QPixmap::fromImage(Backdrop::paintKept({m_file, Backdrop::Fill, QColor(0x00, 0x4e, 0x8c), LockWindow::clockDark}, pixels, QRect(QPoint(), pixels), QStringLiteral("lock-") + screen));
 }
 
 // Without keyboard and mouse the screens go dark after a minute here, as in Windows.

@@ -26,9 +26,10 @@ static constexpr ClockLook clockLooks[] = {
     {601, 96, 46, 24, 140.4, 78.4, 16, 40, 28},
     {0, 72, 24, 24, 112, 72, 0, 0, 0},
 };
-
-// The black layer in front of the picture. With this one, white text can be read on every part of any picture.
-static constexpr qreal clockDark = 0.2, signInDark = 0.45;
+static const ClockLook &clockLook(int width)
+{
+    return *std::find_if(std::begin(clockLooks), std::end(clockLooks), [width](const ClockLook &l) { return width >= l.from; });
+}
 
 // The sign-in page, measured from the top of the round picture of the user
 static constexpr int faceSize = 192, middleTop = 286, boxTop = 294, capsTop = 338, signInTo = 28, boxWidth = 296, boxHeight = 36, cornerSize = 48;
@@ -58,6 +59,16 @@ static void headline(QPainter &p, const QFont &f, qreal x, qreal line, bool midd
     p.drawText(QPointF(x - before - (middle ? (m.horizontalAdvance(text) - before - after) / 2 : 0), line), text);
 }
 static QColor white(int alpha) { return QColor(0xff, 0xff, 0xff, alpha); }
+
+// For the first text, this takes longer than drawing the whole page.
+void LockWindow::readFonts(int width)
+{
+    const ClockLook &l = clockLook(width);
+    QPixmap nowhere(1, 1);
+    QPainter p(&nowhere);
+    headline(p, font(l.time, QFont::Light), 0, 0, false, QStringLiteral("0"));
+    headline(p, font(l.date, 350), 0, 0, false, QStringLiteral("0"));
+}
 
 // Text in lines of 20 px. Returns the height. middle centres the lines, otherwise x is where they start.
 static int paragraph(QPainter *p, const QFont &f, qreal x, qreal y, int width, bool middle, const QString &text)
@@ -182,6 +193,13 @@ int LockWindow::itemAt(const QPointF &p) const
 
 void LockWindow::updateMiddle() { update(QRect(width() / 2 - 210, top() + middleTop - 4, 420, capsTop - middleTop + 32 + (m_lock->desktops().isEmpty() ? 0 : signInTo))); }
 
+void LockWindow::updateClock()
+{
+    const ClockLook &l = clockLook(width());
+    const int high = qCeil(l.timeUp) + l.time;
+    update(QRect(0, height() - high, width(), high));
+}
+
 // ------------------------------------------------------------------------------------------------- input
 
 bool LockWindow::event(QEvent *e)
@@ -265,7 +283,7 @@ void LockWindow::paintEvent(QPaintEvent *e)
     const qreal progress = m_lock->progress();
     paintPicture(p, progress);
     if (this == m_lock->main()) {
-        if (!m_lock->isOpen() || progress < 0.5)
+        if (m_lock->clockProgress() > 0 && (!m_lock->isOpen() || progress < 0.5))
             paintClock(p);
         if (m_lock->isOpen()) {
             p.setOpacity(progress);
@@ -285,13 +303,25 @@ void LockWindow::paintEvent(QPaintEvent *e)
 void LockWindow::paintPicture(QPainter &p, qreal progress)
 {
     const QRect all(QPoint(), size());
-    if (m_lock->picture().isNull())
-        p.fillRect(all, QColor(0x00, 0x4e, 0x8c));
-    else
-        p.drawPixmap(0, 0, fitted(m_still, m_lock->picture(), size() * devicePixelRatio(), devicePixelRatio()));
-    const bool plain = !m_lock->pictureOnSignIn();
-    p.fillRect(all, QColor(0, 0, 0, qRound(255 * (plain ? clockDark : clockDark + (signInDark - clockDark) * progress))));
-    if (plain) {
+    const QSize own = size() * devicePixelRatio();
+    QSize pixels = m_lock->pixelsOf(screen()->name());
+    if (pixels.isEmpty())
+        pixels = own;
+    if (std::exchange(m_stillFor, pixels) != pixels)
+        m_still = m_lock->picture(screen()->name(), pixels);
+    // With a scale such as 150 %, a new window has another size for a moment, until it knows the scale. And sizes are rounded differently.
+    const QSize differs = own - pixels;
+    if (m_still.isNull()) {
+        p.fillRect(all, QColor(0x00, 0x3e, 0x70));
+    } else if (qAbs(differs.width()) <= 2 && qAbs(differs.height()) <= 2) {
+        m_still.setDevicePixelRatio(devicePixelRatio());
+        p.drawPixmap(0, 0, m_still); // as dark as the clock needs it
+    } else {
+        p.drawPixmap(all, m_still);
+    }
+    if (m_lock->pictureOnSignIn()) {
+        p.fillRect(all, QColor(0, 0, 0, qRound(255 * (signInDark - clockDark) / (1 - clockDark) * progress)));
+    } else {
         p.setOpacity(progress);
         p.fillRect(all, Labw10::accent(-1));
         p.setOpacity(1);
@@ -318,7 +348,7 @@ void LockWindow::paintNetwork(QPainter &p, const QPointF &at, int size)
 
 void LockWindow::paintClock(QPainter &p)
 {
-    const ClockLook &l = *std::find_if(std::begin(clockLooks), std::end(clockLooks), [this](const ClockLook &c) { return width() >= c.from; });
+    const ClockLook &l = clockLook(width());
     // it leaves upwards when the sign-in page comes, and fades in when it comes back
     const qreal bottom = height() * (1 - (m_lock->isOpen() ? QEasingCurve(QEasingCurve::InCubic).valueForProgress(m_lock->progress() * 2) : 0));
     p.setOpacity(m_lock->clockProgress());

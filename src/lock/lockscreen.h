@@ -11,7 +11,7 @@
 #include <QBitArray>
 #include <QElapsedTimer>
 #include <QHash>
-#include <QImage>
+#include <QPixmap>
 #include <QPointer>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -41,7 +41,8 @@ public:
 
     LockWindow *main() const { return m_main; } // the window with the clock and the password. The others show the picture only.
     void moveTo(LockWindow *window);
-    const QImage &picture() const { return m_picture; }
+    QSize pixelsOf(const QString &screen) const; // what the screen really has. Null: unknown
+    QPixmap picture(const QString &screen, const QSize &pixels); // behind everything on this screen. Null: there is only a colour
     bool pictureOnSignIn() const { return m_pictureOnSignIn; }
     const QList<User> &users() const { return m_users; } // more than one only on the login screen
     int user() const { return m_user; } // the one whose password is asked for
@@ -80,6 +81,7 @@ private Q_SLOTS:
     void unlock();
 
 private:
+    void prepare();
     void addScreen(QScreen *screen);
     void removeScreen(QScreen *screen);
     void pickMain();
@@ -107,7 +109,8 @@ private:
     Secret m_secret;
     QHash<QScreen *, LockWindow *> m_windows;
     LockWindow *m_main = nullptr;
-    QImage m_picture;
+    QString m_file; // of the picture
+    QHash<QString, QPixmap> m_pictures; // for each screen, until its window takes it
     QString m_message;
     QVariantAnimation m_move, m_clock;
     QTimer m_minute, m_idle, m_blink, m_frame;

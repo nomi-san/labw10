@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:56 +0700
+Subject: [PATCH] session-lock: give clients more time before the screens turn
+ black
+
+After 100 ms the screens turned black until the lock screen had drawn its first
+picture. With two large ones that can take longer, and they flickered. Input is
+locked at once in any case.
+---
+ src/session-lock.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/session-lock.c b/src/session-lock.c
+index 8707570..80e2bd9 100644
+--- a/src/session-lock.c
++++ b/src/session-lock.c
+@@ -226,15 +226,16 @@ session_lock_output_create(struct session_lock_manager *manager, struct output *
+ 	struct wlr_scene_rect *background = lab_wlr_scene_rect_create(tree, 0, 0, black);
+ 
+ 	/*
+-	 * Delay blanking output by 100ms to prevent flicker. If the session is
+-	 * already locked, blank immediately.
++	 * Delay blanking output by 300ms to prevent flicker. With several large
++	 * screens, a client can need more than 100ms for the first picture of
++	 * the last one. If the session is already locked, blank immediately.
+ 	 */
+ 	lock_output->blank_timer =
+ 		wl_event_loop_add_timer(server.wl_event_loop,
+ 			handle_output_blank_timeout, lock_output);
+ 	if (!manager->locked) {
+ 		wlr_scene_node_set_enabled(&background->node, false);
+-		wl_event_source_timer_update(lock_output->blank_timer, 100);
++		wl_event_source_timer_update(lock_output->blank_timer, 300);
+ 	}
+ 
+ 	align_session_lock_tree(output);
