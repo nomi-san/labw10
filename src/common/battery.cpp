@@ -43,7 +43,6 @@ void Battery::ask(const QString &path, const QString &interface, void (Battery::
         const QDBusPendingReply<QVariantMap> r = *w;
         w->deleteLater();
         (this->*take)(r.isError() ? QVariantMap() : r.value());
-        Q_EMIT changed();
     });
 }
 
@@ -54,21 +53,39 @@ void Battery::takeBattery(const QVariantMap &v)
     m_state = v.value(QStringLiteral("State")).toInt();
     m_toEmpty = v.value(QStringLiteral("TimeToEmpty")).toLongLong();
     m_toFull = v.value(QStringLiteral("TimeToFull")).toLongLong();
+    m_known = true; // both, because the answers come in the order of the questions
+    Q_EMIT changed();
 }
 
 QString Battery::symbol() const { return (charging() ? QStringLiteral("battery-charging-%1") : QStringLiteral("battery-%1")).arg(qBound(0, (m_percent + 5) / 10, 10)); }
 
-static QString span(qint64 seconds)
+static QString inWords(qint64 seconds)
+{
+    const qint64 h = seconds / 3600, m = seconds % 3600 / 60;
+    const QString minutes = m == 1 ? QObject::tr("1 minute") : QObject::tr("%1 minutes").arg(m), hours = h == 1 ? QObject::tr("1 hour") : QObject::tr("%1 hours").arg(h);
+    return !h ? minutes : m ? hours + u' ' + minutes : hours;
+}
+
+static QString inShort(qint64 seconds)
 {
     const qint64 h = seconds / 3600, m = seconds % 3600 / 60;
     return h ? QObject::tr("%1 hr %2 min").arg(h).arg(m, 2, 10, QLatin1Char('0')) : QObject::tr("%1 min").arg(m);
 }
 
+QString Battery::time() const
+{
+    if (onBattery())
+        return m_toEmpty >= 60 ? tr("%1\nremaining").arg(inWords(m_toEmpty)) : QString();
+    if (m_state == 4)
+        return tr("Fully charged");
+    return m_state == 1 && m_toFull >= 60 ? tr("%1\nuntil fully charged").arg(inWords(m_toFull)) : tr("Plugged in");
+}
+
 QString Battery::summary() const
 {
+    if (onBattery())
+        return m_toEmpty >= 60 ? tr("%1 (%2%) remaining").arg(inShort(m_toEmpty)).arg(m_percent) : tr("%1% remaining").arg(m_percent);
     if (m_state == 4)
         return tr("Fully charged (%1%)").arg(m_percent);
-    if (charging())
-        return m_toFull > 0 ? tr("%1 until fully charged").arg(span(m_toFull)) : tr("Plugged in, charging");
-    return m_toEmpty > 0 ? tr("%1 remaining").arg(span(m_toEmpty)) : tr("On battery");
+    return m_state == 1 && m_toFull >= 60 ? tr("%1 to full charge").arg(inShort(m_toFull)) : tr("%1% available (plugged in)").arg(m_percent);
 }

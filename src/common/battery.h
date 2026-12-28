@@ -9,12 +9,14 @@ class Battery : public QObject
     Q_OBJECT
 public:
     static Battery *instance();
+    bool known() const { return m_known; } // false until UPower has answered
     bool present() const { return m_present; }
     bool onBattery() const { return m_present && m_onBattery; } // and not plugged in
     int percent() const { return m_percent; }
     bool charging() const { return m_state == 1 || m_state == 4 || m_state == 5; }
     QString symbol() const; // name for Labw10::symbol()
-    QString summary() const;
+    QString time() const; // for the popup, such as "6 hours 43 minutes" and "remaining" in a second line
+    QString summary() const; // for the tooltip, such as "6 hr 43 min (57%) remaining"
 
 Q_SIGNALS:
     void changed();
@@ -28,7 +30,7 @@ private:
     void ask(const QString &path, const QString &interface, void (Battery::*take)(const QVariantMap &));
     void takeBattery(const QVariantMap &v);
     void takeComputer(const QVariantMap &v) { m_onBattery = v.value(QStringLiteral("OnBattery")).toBool(); }
-    bool m_present = false, m_onBattery = false;
+    bool m_known = false, m_present = false, m_onBattery = false;
     int m_percent = 0, m_state = 0;
     qint64 m_toEmpty = 0, m_toFull = 0;
 };

@@ -24,6 +24,7 @@
 #include "network.h"
 #include "notifications.h"
 #include "power.h"
+#include "powercare.h"
 #include "preview.h"
 #include "search.h"
 #include "standby.h"
@@ -164,6 +165,8 @@ void Shell::start()
         {"lock/wallpaper", QString()}, // the same for the lock screen
         {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
         {"power/lockOnSleep", true},
+        {"power/mode", QString()}, // power-saver, balanced or performance: when plugged in, and also without a battery
+        {"power/modeOnBattery", QString()},
         {"power/screenOff", real ? 10 : 0}, // minutes without keyboard and mouse. 0: never
         {"power/screenOffOnBattery", real ? 5 : 0},
         {"power/sleep", 0},
@@ -200,6 +203,7 @@ void Shell::start()
         cfg.remove(QLatin1StringView(former));
     cfg.sync();
     m_standby = new Standby(this);
+    new PowerCare(this);
     Graphics::share();
     // Editors often replace the file instead of changing it, so watch the folder as well.
     auto *w = new QFileSystemWatcher({cfg.fileName(), QFileInfo(cfg.fileName()).path()}, this);

@@ -409,6 +409,12 @@ void TrayArea::mousePressEvent(QMouseEvent *e)
         Audio::instance()->setMuted(!Audio::instance()->muted());
         return;
     }
+    if (c.kind == BatteryIcon && e->button() == Qt::RightButton) {
+        Flyout::dismissAll();
+        QMenu *m = Look::lightMenu(this);
+        m->addAction(tr("Power Options"), shell, [shell] { shell->openSettings(QStringLiteral("powersleep")); });
+        return Look::popUpAt(m, this, pointer);
+    }
     if (e->button() != Qt::LeftButton) {
         e->ignore(); // the taskbar's own menu
         return;
@@ -446,7 +452,7 @@ bool TrayArea::event(QEvent *e)
             case Chevron: t = tr("Show hidden icons"); break;
             case Program: t = m_cells[i].item ? m_cells[i].item->tip : QString(); break;
             case BluetoothIcon: t = Bluetooth::instance()->enabled() ? tr("Bluetooth") : tr("Bluetooth: Off"); break;
-            case BatteryIcon: t = QStringLiteral("%1% %2").arg(Battery::instance()->percent()).arg(Battery::instance()->summary()); break;
+            case BatteryIcon: t = Battery::instance()->summary(); break;
             case NetworkIcon: t = Network::instance()->summary(); break;
             case VolumeIcon: t = Audio::instance()->muted() ? tr("Speakers: Muted") : tr("Speakers: %1%").arg(Audio::instance()->percent()); break;
             }

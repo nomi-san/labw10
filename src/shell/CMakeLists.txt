@@ -9,6 +9,8 @@ add_executable(labw10-shell
 	../common/appscope.cpp ../common/appscope.h
 	../common/filemanager.cpp ../common/filemanager.h
 	../common/battery.cpp ../common/battery.h
+	../common/powermode.cpp ../common/powermode.h
+	../common/powerslider.cpp ../common/powerslider.h
 	../common/bluetoothswitch.cpp ../common/bluetoothswitch.h
 	audio.cpp audio.h
 	awake.cpp awake.h
@@ -34,6 +36,7 @@ add_executable(labw10-shell
 	network.cpp network.h
 	notifications.cpp notifications.h
 	power.cpp power.h
+	powercare.cpp powercare.h
 	preview.cpp preview.h
 	renamefield.cpp renamefield.h
 	search.cpp search.h searchbox.cpp searchbox.h
