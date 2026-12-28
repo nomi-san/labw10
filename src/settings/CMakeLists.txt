@@ -17,6 +17,7 @@ add_executable(labw10-settings
 	pages.cpp pages.h
 	picturechoice.cpp picturechoice.h
 	pictures.cpp pictures.h
+	power.cpp
 	preview.cpp preview.h
 	activation.cpp
 	arrange.cpp arrange.h

@@ -33,6 +33,7 @@ Page *newColorsPage();
 Page *newFontsPage();
 Page *newGraphicsPage();
 Page *newLockScreenPage();
+Page *newPowerPage();
 Page *newStartMenuPage();
 Page *newStartFoldersPage();
 Page *newTaskbarPage();
