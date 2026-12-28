@@ -328,28 +328,39 @@ void Toasts::leaveEvent(QEvent *)
     update();
 }
 
-void Toasts::mousePressEvent(QMouseEvent *e)
+Toasts::Hit Toasts::at(const QPoint &pos) const
 {
-    const QPoint pos = e->position().toPoint();
     for (const Item &i : std::as_const(m_items)) {
         if (!i.rect.contains(pos))
             continue;
-        const uint id = i.id;
-        const Note *n = Notifications::instance()->find(id);
-        if (!n)
-            return drop(id);
-        if (QRect(i.rect.right() - 32, i.rect.y(), 33, 33).contains(pos)) {
-            drop(id); // closes the pop-up; the message stays in the list
-            if (n->transient)
-                Notifications::instance()->remove(id, Notifications::Dismissed);
-            return;
-        }
+        const Note *n = Notifications::instance()->find(i.id);
+        if (!n || QRect(i.rect.right() - 32, i.rect.y(), 33, 33).contains(pos))
+            return {i.id, {}};
         const QStringList b = buttonsOf(*n);
         for (qsizetype k = 0; k < b.size(); k += 2)
             if (actionRect(i.rect, int(k / 2), int(b.size() / 2)).contains(pos))
-                return Notifications::instance()->invoke(id, b[k]);
-        return Notifications::instance()->invoke(id, QStringLiteral("default"));
+                return {i.id, b[k]};
+        return {i.id, QStringLiteral("default")};
     }
+    return {};
+}
+
+void Toasts::mousePressEvent(QMouseEvent *e) { m_pressed = at(e->position().toPoint()); }
+
+// Not before the button is released: if the window goes away while it is down, labwc gives the next click to nobody.
+void Toasts::mouseReleaseEvent(QMouseEvent *e)
+{
+    const auto [id, action] = at(e->position().toPoint());
+    if (!id || std::exchange(m_pressed, {}) != Hit(id, action))
+        return;
+    auto *all = Notifications::instance();
+    if (!action.isEmpty())
+        return all->invoke(id, action);
+    const Note *n = all->find(id);
+    const bool keep = n && !n->transient;
+    drop(id); // closes the pop-up; the message stays in the list
+    if (!keep)
+        all->remove(id, Notifications::Dismissed);
 }
 
 // --- Action Center -------------------------------------------------------------------------------

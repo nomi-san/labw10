@@ -9,6 +9,7 @@
 #include <QVariantAnimation>
 #include <QVariantMap>
 #include <QWidget>
+#include <utility>
 
 struct Note {
     uint id = 0;
@@ -68,6 +69,7 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void enterEvent(QEnterEvent *) override;
     void leaveEvent(QEvent *) override;
@@ -75,11 +77,14 @@ protected:
 
 private:
     struct Item { uint id; int left; QRect rect; };
+    using Hit = std::pair<uint, QString>; // a message and what a click does: an action, or nothing if it is on the cross
+    Hit at(const QPoint &pos) const;
     void refresh();
     void drop(uint id);
     QList<Item> m_items;
     QTimer m_tick;
     QPoint m_mouse{-1, -1};
+    Hit m_pressed;
     QVariantAnimation m_slide; // how much of the way is still ahead, from 1 to 0
     uint m_new = 0; // the message that slides in
     bool m_first = false; // it begins with the next picture
