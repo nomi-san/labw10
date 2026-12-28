@@ -246,6 +246,7 @@ public static class Glyphs {
         foreach (var s in sizes) using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) {
             using (var g = Graphics.FromImage(b)) using (var f = new Font(Family(font), s, FontStyle.Regular, GraphicsUnit.Pixel)) {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                if (s > 72) g.PixelOffsetMode = PixelOffsetMode.Half; // these are drawn as outlines, which are half a pixel off otherwise
                 g.DrawString(char.ConvertFromUtf32(code), f, Brushes.White, 0, 0, StringFormat.GenericTypographic);
             }
             b.Save(Path.Combine(dir, name + "-" + s + ".png"), ImageFormat.Png);
