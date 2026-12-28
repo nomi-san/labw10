@@ -102,16 +102,19 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
-    void mouseReleaseEvent(QMouseEvent *) override { m_drag = false; update(); }
+    void mouseReleaseEvent(QMouseEvent *) override { m_drag = m_tell = false; restOnThumb(); }
     void wheelEvent(QWheelEvent *) override;
-    void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; update(); }
+    void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; restOnThumb(); }
     void resizeEvent(QResizeEvent *) override { m_height = -1; } // the list has another height
+    void hideEvent(QHideEvent *) override { m_drag = false; m_mouse = {-1, -1}; restOnThumb(); }
 
 private:
     struct Hit { QRect rect; uint id; QString action; bool close; QString group; };
     QRect clearLink() const;
     int bottom() const; // where the brightness slider begins, if there is one
-    bool m_drag = false;
+    void restOnThumb(); // when the pointer does that for a while, the slider tells its value
+    bool m_drag = false, m_tell = false;
+    QTimer m_rest;
     QStringList m_expanded; // programs that show all of their messages
     QList<Hit> m_hits;
     QPoint m_mouse{-1, -1};

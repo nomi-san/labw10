@@ -127,8 +127,8 @@ void VolumePanel::paintEvent(QPaintEvent *)
     p.drawPixmap(23, y - 11, Labw10::symbol(!a->output() || a->muted() ? QStringLiteral("volume-mute") : QStringLiteral("volume-%1").arg(v == 0 ? 0 : v < 33 ? 1 : v < 66 ? 2 : 3), 24, Qt::white, dpr));
     if (!a->output())
         return;
-    const Look::Slider slider{sliderLeft, sliderRight, y};
-    slider.paint(p, v, m_drag || slider.area().contains(m_mouse));
+    const Look::Slider slider{sliderLeft, sliderRight, y, true};
+    slider.paint(p, v, slider.state(m_drag, m_mouse));
     f.setPixelSize(24);
     p.setFont(f);
     p.setPen(Qt::white);

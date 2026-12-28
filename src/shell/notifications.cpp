@@ -14,6 +14,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QTextDocumentFragment>
 #include <QUrl>
@@ -375,6 +376,9 @@ void Toasts::mouseReleaseEvent(QMouseEvent *e)
 ActionCenter::ActionCenter()
 {
     setMouseTracking(true);
+    m_rest.setSingleShot(true);
+    m_rest.setInterval(1000);
+    connect(&m_rest, &QTimer::timeout, this, [this] { m_tell = true; update(); });
     connect(Notifications::instance(), &Notifications::changed, this, qOverload<>(&QWidget::update));
     connect(Backlight::instance(), &Backlight::changed, this, qOverload<>(&QWidget::update));
     connect(m_bar, &OverlayBar::moved, this, qOverload<>(&QWidget::update));
@@ -405,8 +409,12 @@ void ActionCenter::paintEvent(QPaintEvent *)
         const Look::Slider s = brightness(this);
         p.drawPixmap(20, s.y - 8, Labw10::symbol(QStringLiteral("brightness-low"), 16, Qt::white, dpr));
         p.drawPixmap(width() - 40, s.y - 10, Labw10::symbol(QStringLiteral("brightness"), 20, Qt::white, dpr));
-        s.paint(p, Backlight::instance()->percent(), m_drag || s.area().contains(m_mouse));
+        s.paint(p, Backlight::instance()->percent(), s.state(m_drag, m_mouse));
     }
+    const auto last = qScopeGuard([&] { // over everything else
+        if (m_drag || m_tell)
+            brightness(this).tell(p, Backlight::instance()->percent());
+    });
     const auto numbers = [this](int total) { // of the scroll bar, once everything is drawn
         if (std::exchange(m_height, total) != total)
             QTimer::singleShot(0, this, [this] { m_bar->setNumbers(m_height, {0, 0, width(), bottom() - clearRoom}); });
@@ -521,6 +529,18 @@ void ActionCenter::mouseMoveEvent(QMouseEvent *e)
     m_mouse = e->position().toPoint();
     if (m_drag)
         Backlight::instance()->setPercent(brightness(this).percentAt(m_mouse.x()));
+    restOnThumb();
+}
+
+void ActionCenter::restOnThumb()
+{
+    const bool there = !m_drag && Backlight::instance()->available() && brightness(this).thumbAt(Backlight::instance()->percent()).contains(m_mouse);
+    if (!there) {
+        m_rest.stop();
+        m_tell = false;
+    } else if (!m_tell && !m_rest.isActive()) {
+        m_rest.start();
+    }
     update();
 }
 

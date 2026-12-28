@@ -98,10 +98,15 @@ int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &
 // The slider of the volume popup and the Action Center. y is the middle of the track.
 struct Slider {
     int left, right, y;
+    bool pale = false; // the line is lighter than the thumb, as that of the volume
+    enum State { Rest, Hover, Held };
     static constexpr int thumb = 8;
     int percentAt(int x) const { return qBound(0, qRound(100.0 * (x - left - thumb / 2) / (right - left - thumb)), 100); }
     QRect area() const { return {left - 6, y - 22, right - left + 12, 44}; }
-    void paint(QPainter &p, int percent, bool hot) const;
+    QRect thumbAt(int percent) const { return {left + (right - left - thumb) * qBound(0, percent, 100) / 100, y - 12, thumb, 24}; }
+    State state(bool held, const QPoint &mouse) const { return held ? Held : area().contains(mouse) ? Hover : Rest; }
+    void paint(QPainter &p, int percent, State state) const;
+    void tell(QPainter &p, int percent) const; // the value in a box above the thumb
 };
 
 // A switch such as "Wi-Fi": blue when on, and pale when the computer has no such device.

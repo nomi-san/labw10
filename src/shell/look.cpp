@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "look.h"
 #include "common/data.h"
+#include "common/ui.h"
 #include "flyout.h"
 #include "taskbar.h"
 
@@ -694,17 +695,22 @@ int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &
     return height;
 }
 
-void Slider::paint(QPainter &p, int percent, bool hot) const
+void Slider::paint(QPainter &p, int percent, State state) const
 {
-    const int x = left + (right - left - thumb) * qBound(0, percent, 100) / 100;
-    p.fillRect(left, y - 1, right - left, 2, QColor(0x79, 0x79, 0x79));
-    p.fillRect(left, y - 1, x - left, 2, over(Labw10::accent(), 0x43));
+    const QRect t = thumbAt(percent);
+    p.fillRect(left, y - 1, right - left, 2, state == Hover ? QColor(0xa5, 0xa5, 0xa5) : QColor(0x79, 0x79, 0x79));
+    p.fillRect(left, y - 1, t.x() - left, 2, pale ? over(Labw10::accent(), 0x43) : Labw10::accent());
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(hot ? QColor(0xf2, 0xf2, 0xf2) : Labw10::accent());
-    p.drawRoundedRect(QRectF(x, y - 12, thumb, 24), 4, 4);
+    p.setBrush(state == Held ? QColor(0x76, 0x76, 0x76) : state == Hover ? QColor(0xf2, 0xf2, 0xf2) : Labw10::accent());
+    p.drawRoundedRect(t, 4, 4);
     p.restore();
+}
+
+void Slider::tell(QPainter &p, int percent) const
+{
+    Ui::valueTip(&p, thumbAt(percent).topLeft() + QPointF(thumb / 2.0, 0), percent, QColor(0x2b, 0x2b, 0x2b), QColor(0x1c, 0x1c, 0x1c), Qt::white, p.device()->devicePixelRatio());
 }
 
 void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse)
