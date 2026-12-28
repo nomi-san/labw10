@@ -106,6 +106,7 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	[ "$font" = Selawik ] || change="s|<name>Selawik</name>|<name>$font</name>|;"
 	[ "$theme" = labw10 ] || change="$change s|<name>labw10</name>|<name>$theme</name>|;"
 	! is variableRefresh=true || change="$change s|<core>|&<adaptiveSync>fullscreen</adaptiveSync>|;" # for games
+	! is animations=false && ! is windows=false || change="$change s|<windowAnimations>yes<|<windowAnimations>no<|;"
 	! is shadows=false && ! is windowShadow=false || change="$change s|<dropShadows>yes<|<dropShadows>no<|;"
 	if [ -n "$change" ]; then
 		rm "$run/rc.xml"

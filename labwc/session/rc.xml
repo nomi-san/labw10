@@ -4,6 +4,8 @@
   <core>
     <decoration>server</decoration>
     <gap>0</gap>
+    <!-- needs patch 0027. The script labw10-session turns it off if the user wants no animations. -->
+    <windowAnimations>yes</windowAnimations>
   </core>
   <theme>
     <name>labw10</name>

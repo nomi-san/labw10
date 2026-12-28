@@ -1,0 +1,1355 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Mon, 28 Dec 2026 17:50:42 +0700
+Subject: [PATCH] view: animate opening, closing, minimizing and new sizes
+
+With <core><windowAnimations>yes</windowAnimations>, windows grow a little and
+fade in when they open, shrink and fade out when they close, go to their button
+in the panel when they are minimized, and settle into place when they are
+maximized, restored or snapped. Distances, times and curves are those of
+Windows 10.
+
+A picture of the window stands in for it in the scene meanwhile. The window
+itself has its final geometry from the start, so input, focus and clients do
+not depend on the animation.
+
+Panels tell the place of the button with the set_rectangle request of
+wlr-foreign-toplevel-management.
+---
+ docs/labwc-config.5.scd                |   9 +
+ include/animation.h                    |  44 ++
+ include/config/rcxml.h                 |   1 +
+ include/foreign-toplevel/wlr-foreign.h |   1 +
+ include/view.h                         |  11 +
+ src/action.c                           |   4 +
+ src/animation.c                        | 845 +++++++++++++++++++++++++
+ src/config/rcxml.c                     |   3 +
+ src/cycle/cycle.c                      |   3 +
+ src/desktop.c                          |   4 +-
+ src/foreign-toplevel/wlr-foreign.c     |  18 +
+ src/input/tablet.c                     |   3 +-
+ src/input/touch.c                      |   3 +-
+ src/meson.build                        |   1 +
+ src/output.c                           |   4 +
+ src/overlay.c                          |   2 +-
+ src/show-desktop.c                     |   3 +
+ src/view.c                             |  10 +-
+ 18 files changed, 962 insertions(+), 7 deletions(-)
+ create mode 100644 include/animation.h
+ create mode 100644 src/animation.c
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index 5fe2ae9..38a593c 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -179,6 +179,7 @@ this is for compatibility with Openbox.
+   <reuseOutputMode>no</reuseOutputMode>
+   <xwaylandPersistence>no</xwaylandPersistence>
+   <primarySelection>yes</primarySelection>
++  <windowAnimations>no</windowAnimations>
+   <promptCommand>[see details below]</promptCommand>
+   <errorCommand>[see details below]</errorCommand>
+ </core>
+@@ -268,6 +269,14 @@ this is for compatibility with Openbox.
+ 	up/down) in Chromium and electron based clients without inadvertently
+ 	pasting the primary clipboard. Default is yes.
+ 
++*<core><windowAnimations>* [yes|no]
++	Let windows grow and fade in when they open, fade out when they close,
++	shrink towards their button in the panel when they are minimized, and
++	settle into place when they are maximized or snapped. Default is no.
++
++	Panels tell the place of the button with the *set_rectangle* request of
++	the wlr-foreign-toplevel-management protocol.
++
+ *<core><promptCommand>*
+ 	Set command to be invoked for an action prompt (*<action><prompt>*)
+ 
+diff --git a/include/animation.h b/include/animation.h
+new file mode 100644
+index 0000000..24eda8c
+--- /dev/null
++++ b/include/animation.h
+@@ -0,0 +1,44 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_ANIMATION_H
++#define LABWC_ANIMATION_H
++
++#include <stdbool.h>
++#include <time.h>
++
++struct output;
++struct view;
++struct wlr_box;
++struct wlr_scene_node;
++struct wlr_surface;
++
++/* Whether the view is on the screen or on its way there */
++bool animation_view_is_shown(struct view *view);
++
++/* Shows or hides the view, with an animation if possible */
++void animation_show_view(struct view *view, bool show);
++
++/* The place on a panel that the view goes to when it is minimized */
++void animation_set_button(struct view *view, struct wlr_surface *panel,
++	struct wlr_box button);
++
++/*
++ * To be called before the view is maximized, snapped or restored, and when its
++ * geometry has changed. If it has got a new size then, it settles into place.
++ */
++void animation_expect_resize(struct view *view);
++void animation_handle_resize(struct view *view);
++
++/* To be called for each frame, before and after it is drawn */
++void animation_update(struct output *output);
++void animation_send_frame_done(struct output *output, struct timespec *now);
++
++/* Like wlr_scene_node_at(), but also finds views that are still moving */
++struct wlr_scene_node *animation_node_at(double x, double y,
++	double *sx, double *sy);
++
++/* While paused, views appear and vanish at once */
++void animation_pause(bool pause);
++void animation_finish_all(void);
++void animation_handle_view_destroy(struct view *view);
++
++#endif /* LABWC_ANIMATION_H */
+diff --git a/include/config/rcxml.h b/include/config/rcxml.h
+index da96ae6..f914e8d 100644
+--- a/include/config/rcxml.h
++++ b/include/config/rcxml.h
+@@ -86,6 +86,7 @@ struct rcxml {
+ 	uint32_t allowed_interfaces;
+ 	bool xwayland_persistence;
+ 	bool primary_selection;
++	bool window_animations;
+ 	char *prompt_command;
+ 	char *error_command;
+ 
+diff --git a/include/foreign-toplevel/wlr-foreign.h b/include/foreign-toplevel/wlr-foreign.h
+index 2da4475..009cee0 100644
+--- a/include/foreign-toplevel/wlr-foreign.h
++++ b/include/foreign-toplevel/wlr-foreign.h
+@@ -15,6 +15,7 @@ struct wlr_foreign_toplevel {
+ 		struct wl_listener request_fullscreen;
+ 		struct wl_listener request_activate;
+ 		struct wl_listener request_close;
++		struct wl_listener set_rectangle;
+ 		struct wl_listener handle_destroy;
+ 	} on;
+ 
+diff --git a/include/view.h b/include/view.h
+index 55f1efc..b14cd9a 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -252,6 +252,17 @@ struct view {
+ 	uint32_t pending_configure_serial;
+ 	struct wl_event_source *pending_configure_timeout;
+ 
++	/* Used by animation.c */
++	struct {
++		struct animation *current; /* NULL at rest */
++		bool is_minimized;
++		struct wlr_surface *panel; /* with a button of the view, or NULL */
++		struct wl_listener panel_destroy;
++		struct wlr_box button; /* relative to the panel */
++		struct wlr_box old_frame; /* before a resize */
++		int64_t resize_timeout_us; /* 0 if no resize is expected */
++	} animation;
++
+ 	struct ssd *ssd;
+ 	struct resize_indicator {
+ 		int width, height;
+diff --git a/src/action.c b/src/action.c
+index d0354a7..5854c43 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -10,6 +10,7 @@
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
+ #include "action-prompt-codes.h"
++#include "animation.h"
+ #include "common/buf.h"
+ #include "common/macros.h"
+ #include "common/list.h"
+@@ -1137,6 +1138,7 @@ run_action(struct view *view, struct action *action,
+ 					&& !view->fullscreen
+ 					&& view_is_tiled(view)
+ 					&& view->tiled == edge) {
++				animation_expect_resize(view);
+ 				view_set_untiled(view);
+ 				view_apply_natural_geometry(view);
+ 				break;
+@@ -1445,6 +1447,7 @@ run_action(struct view *view, struct action *action,
+ 					&& !view->fullscreen
+ 					&& view_is_tiled(view)
+ 					&& view->tiled_region == region) {
++				animation_expect_resize(view);
+ 				view_set_untiled(view);
+ 				view_apply_natural_geometry(view);
+ 				break;
+@@ -1457,6 +1460,7 @@ run_action(struct view *view, struct action *action,
+ 	}
+ 	case ACTION_TYPE_UNSNAP:
+ 		if (view && !view->fullscreen && !view_is_floating(view)) {
++			animation_expect_resize(view);
+ 			view_maximize(view, VIEW_AXIS_NONE);
+ 			view_set_untiled(view);
+ 			view_apply_natural_geometry(view);
+diff --git a/src/animation.c b/src/animation.c
+new file mode 100644
+index 0000000..749a4cf
+--- /dev/null
++++ b/src/animation.c
+@@ -0,0 +1,845 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Windows grow a little and fade in when they appear, and shrink and fade out
++ * when they vanish, towards their button in the taskbar when they are
++ * minimized. When a window gets a new size all at once, it settles into place.
++ *
++ * Meanwhile a picture of the window, with its frame and shadow, stands in for
++ * it in the scene. The window itself has its final place and size from the
++ * start, so it gets input at once and nothing else has to know.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include "animation.h"
++#include <drm_fourcc.h>
++#include <math.h>
++#include <string.h>
++#include <time.h>
++#include <wlr/render/pass.h>
++#include <wlr/render/pixman.h>
++#include <wlr/render/swapchain.h>
++#include <wlr/render/wlr_texture.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_layer_shell_v1.h>
++#include <wlr/types/wlr_output_layout.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/util/transform.h>
++#include "common/box.h"
++#include "common/list.h"
++#include "common/macros.h"
++#include "common/mem.h"
++#include "common/scene-helpers.h"
++#include "config/rcxml.h"
++#include "labwc.h"
++#include "output.h"
++#include "session-lock.h"
++#include "ssd.h"
++#include "view.h"
++
++/* So long a program may take to draw itself with a new size */
++#define RESIZE_TIMEOUT_US 500000
++
++/* How the picture differs from the window itself */
++struct pose {
++	double scale; /* around the middle of the window */
++	double x, y; /* way from there */
++	double opacity;
++};
++
++static const struct pose AT_REST = {.scale = 1, .opacity = 1};
++
++struct animation {
++	struct wl_list link; /* animations */
++	struct view *view; /* NULL once the window is gone for good */
++	bool vanishing;
++	bool on_top; /* although another window is active meanwhile */
++	bool was_enabled; /* see animation_node_at() */
++
++	struct pose from, to, now;
++	bool from_button; /* .from is to be set when the size is known */
++	int duration_ms, fade_ms;
++	int64_t start_us; /* 0 before the first frame */
++
++	struct wlr_scene_buffer *picture;
++	struct wl_listener destroy;
++	struct wlr_swapchain *swapchain;
++	uint64_t drawn; /* changes with everything that is in the picture */
++
++	/* Layout coordinates */
++	struct wlr_box frame; /* of the window */
++	struct wlr_box area; /* of the picture, when the window is at rest */
++	struct wlr_box limits; /* nothing is shown beyond */
++	int origin_x, origin_y; /* of the output */
++	int unit; /* so many layout pixels are whole pixels of the output */
++};
++
++static struct wl_list animations = WL_LIST_INIT(&animations);
++static bool is_paused;
++
++static int64_t
++now_us(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
++
++/* From 0 to 1, fast at first and slow at the end */
++static double
++ease(double x)
++{
++	if (x >= 1) {
++		return 1;
++	}
++	double r = 1 - x;
++	return 2.5 * x * r * r + x * x * (3 - 2 * x) - 0.4 * x * x * r;
++}
++
++static double
++between(double from, double to, double progress)
++{
++	return from + (to - from) * progress;
++}
++
++static int
++round_down(double value, int unit)
++{
++	return (int)floor(value / unit) * unit;
++}
++
++static int
++round_up(double value, int unit)
++{
++	return (int)ceil(value / unit) * unit;
++}
++
++typedef void (*node_func_t)(struct wlr_scene_node *node,
++	const struct wlr_box *box, void *data);
++
++/* Calls func for everything that is drawn, from the bottom to the top */
++static void
++for_each_node(struct wlr_scene_node *node, int x, int y,
++		node_func_t func, void *data)
++{
++	struct wlr_box box = {.x = x, .y = y};
++	if (node->type == WLR_SCENE_NODE_TREE) {
++		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
++		struct wlr_scene_node *child;
++		wl_list_for_each(child, &tree->children, link) {
++			if (child->enabled) {
++				for_each_node(child, x + child->x, y + child->y,
++					func, data);
++			}
++		}
++	} else if (node->type == WLR_SCENE_NODE_RECT) {
++		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
++		/* The edges for resizing are invisible */
++		if (rect->color[3] > 0) {
++			box.width = rect->width;
++			box.height = rect->height;
++		}
++	} else {
++		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
++		box.width = buffer->dst_width;
++		box.height = buffer->dst_height;
++		if (wlr_box_empty(&box)) {
++			box.width = buffer->WLR_PRIVATE.buffer_width;
++			box.height = buffer->WLR_PRIVATE.buffer_height;
++			wlr_output_transform_coords(buffer->transform,
++				&box.width, &box.height);
++		}
++	}
++	if (!wlr_box_empty(&box)) {
++		func(node, &box, data);
++	}
++}
++
++/* Finds out how large the picture has to be and whether anything is new */
++struct survey {
++	struct wlr_box box;
++	uint64_t hash;
++};
++
++static void
++add_to_hash(struct survey *survey, uint64_t value)
++{
++	survey->hash = (survey->hash ^ value) * 0x100000001b3;
++}
++
++static void
++survey_node(struct wlr_scene_node *node, const struct wlr_box *box, void *data)
++{
++	struct survey *survey = data;
++	struct wlr_box node_box = *box;
++	box_union(&survey->box, &survey->box, &node_box);
++
++	add_to_hash(survey, (uintptr_t)node);
++	add_to_hash(survey, (uint64_t)box->x << 32 | (uint32_t)box->y);
++	add_to_hash(survey, (uint64_t)box->width << 32 | box->height);
++	if (node->type == WLR_SCENE_NODE_RECT) {
++		uint64_t color[2];
++		memcpy(color, wlr_scene_rect_from_node(node)->color, sizeof(color));
++		add_to_hash(survey, color[0]);
++		add_to_hash(survey, color[1]);
++	} else {
++		struct wlr_surface *surface = lab_wlr_surface_from_node(node);
++		add_to_hash(survey, surface ? surface->current.seq
++			: (uintptr_t)wlr_scene_buffer_from_node(node)->buffer);
++	}
++}
++
++struct canvas {
++	struct wlr_render_pass *pass;
++	float scale;
++	int left, top; /* on the output, in its pixels */
++};
++
++static void
++draw_node(struct wlr_scene_node *node, const struct wlr_box *box, void *data)
++{
++	struct canvas *canvas = data;
++	/* Rounded like in wlroots, so that nothing jumps in the end */
++	int left = round(box->x * canvas->scale);
++	int top = round(box->y * canvas->scale);
++	struct wlr_box dst = {
++		.x = left - canvas->left,
++		.y = top - canvas->top,
++		.width = round((box->x + box->width) * canvas->scale) - left,
++		.height = round((box->y + box->height) * canvas->scale) - top,
++	};
++	if (wlr_box_empty(&dst)) {
++		return;
++	}
++
++	if (node->type == WLR_SCENE_NODE_RECT) {
++		float *color = wlr_scene_rect_from_node(node)->color;
++		wlr_render_pass_add_rect(canvas->pass, &(struct wlr_render_rect_options){
++			.box = dst,
++			.color = {color[0], color[1], color[2], color[3]},
++		});
++		return;
++	}
++
++	struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
++	struct wlr_texture *texture = buffer->WLR_PRIVATE.texture;
++	struct wlr_texture *own_texture = NULL;
++	if (!texture && buffer->buffer) {
++		struct wlr_client_buffer *client_buffer =
++			wlr_client_buffer_get(buffer->buffer);
++		if (client_buffer) {
++			texture = client_buffer->texture;
++		} else {
++			own_texture = wlr_texture_from_buffer(server.renderer,
++				buffer->buffer);
++			texture = own_texture;
++		}
++	}
++	if (texture) {
++		wlr_render_pass_add_texture(canvas->pass, &(struct wlr_render_texture_options){
++			.texture = texture,
++			.src_box = buffer->src_box,
++			.dst_box = dst,
++			.alpha = &buffer->opacity,
++			.transform = wlr_output_transform_invert(buffer->transform),
++			.filter_mode = buffer->filter_mode,
++			.color_encoding = buffer->color_encoding,
++			.color_range = buffer->color_range,
++			.wait_timeline = buffer->WLR_PRIVATE.wait_timeline,
++			.wait_point = buffer->WLR_PRIVATE.wait_point,
++		});
++	}
++	wlr_texture_destroy(own_texture);
++}
++
++/* Draws the window into the picture, unless nothing has changed since */
++static bool
++take_picture(struct animation *animation)
++{
++	struct view *view = animation->view;
++	struct wlr_output *output = view->output->wlr_output;
++	struct wlr_box screen;
++	wlr_output_layout_get_box(server.output_layout, output, &screen);
++	float scale = output->scale;
++	int unit = 1;
++	while (unit < 8 && fabs(unit * scale - round(unit * scale)) > 0.01) {
++		unit++;
++	}
++
++	struct wlr_scene_node *node = &view->scene_tree->node;
++	struct survey survey = {.hash = 0xcbf29ce484222325};
++	for_each_node(node, 0, 0, survey_node, &survey);
++	if (wlr_box_empty(&survey.box)) {
++		return false;
++	}
++	int x = view->current.x - screen.x;
++	int y = view->current.y - screen.y;
++
++	/* An empty margin, because show_picture() may cut a unit off */
++	int margin = 3 * unit + 2;
++	int left = round_down(x + survey.box.x - margin, unit);
++	int top = round_down(y + survey.box.y - margin, unit);
++	int right = round_up(x + survey.box.x + survey.box.width + margin, unit);
++	int bottom = round_up(y + survey.box.y + survey.box.height + margin, unit);
++	animation->area = (struct wlr_box){
++		.x = screen.x + left,
++		.y = screen.y + top,
++		.width = right - left,
++		.height = bottom - top,
++	};
++	animation->frame = ssd_max_extents(view);
++	animation->origin_x = screen.x;
++	animation->origin_y = screen.y;
++	animation->unit = unit;
++	/* A window that lies on one screen never shows up on the one beside it */
++	animation->limits = screen;
++	if (!wlr_box_contains_box(&screen, &animation->frame)) {
++		box_union(&animation->limits, &screen, &animation->area);
++	}
++
++	struct canvas canvas = {
++		.scale = scale,
++		.left = round(left * scale),
++		.top = round(top * scale),
++	};
++	int width = round(right * scale) - canvas.left;
++	int height = round(bottom * scale) - canvas.top;
++	add_to_hash(&survey, x - left);
++	add_to_hash(&survey, y - top);
++
++	struct wlr_swapchain *swapchain = animation->swapchain;
++	if (!swapchain || swapchain->width != width || swapchain->height != height) {
++		wlr_swapchain_destroy(swapchain);
++		/* Like the buffers of the output, but with transparency */
++		struct wlr_drm_format format = output->swapchain->format;
++		format.format = DRM_FORMAT_ARGB8888;
++		swapchain = wlr_swapchain_create(server.allocator,
++			width, height, &format);
++		animation->swapchain = swapchain;
++	} else if (survey.hash == animation->drawn) {
++		return true;
++	}
++
++	struct wlr_buffer *buffer =
++		swapchain ? wlr_swapchain_acquire(swapchain) : NULL;
++	if (!buffer) {
++		return false;
++	}
++	bool success = false;
++	canvas.pass = wlr_renderer_begin_buffer_pass(server.renderer, buffer, NULL);
++	if (canvas.pass) {
++		wlr_render_pass_add_rect(canvas.pass, &(struct wlr_render_rect_options){
++			.box = {.width = width, .height = height},
++			.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++		});
++		for_each_node(node, x, y, draw_node, &canvas);
++		success = wlr_render_pass_submit(canvas.pass);
++	}
++	if (success) {
++		wlr_scene_buffer_set_buffer(animation->picture, buffer);
++		animation->drawn = survey.hash;
++	}
++	wlr_buffer_unlock(buffer);
++	return success;
++}
++
++/* wlroots disables the content before it tells that the surface is unmapped */
++static bool
++take_last_picture(struct animation *animation)
++{
++	struct view *view = animation->view;
++	if (view->mapped || view->shaded || !view->content_tree) {
++		return take_picture(animation);
++	}
++	struct wlr_scene_node *tree = &view->content_tree->node, *child;
++	child = wl_container_of(view->content_tree->children.next, child, link);
++	bool tree_enabled = tree->enabled, child_enabled = child->enabled;
++	tree->enabled = true;
++	child->enabled = true;
++	bool success = take_picture(animation);
++	tree->enabled = tree_enabled;
++	child->enabled = child_enabled;
++	return success;
++}
++
++static void
++show_picture(struct animation *animation)
++{
++	struct pose *pose = &animation->now;
++	struct wlr_box *area = &animation->area;
++	int unit = animation->unit;
++
++	/* Where the picture belongs, relative to the output */
++	double middle_x = animation->frame.x + animation->frame.width / 2.0;
++	double middle_y = animation->frame.y + animation->frame.height / 2.0;
++	double x1 = middle_x + pose->x + (area->x - middle_x) * pose->scale
++		- animation->origin_x;
++	double y1 = middle_y + pose->y + (area->y - middle_y) * pose->scale
++		- animation->origin_y;
++	double x2 = x1 + area->width * pose->scale;
++	double y2 = y1 + area->height * pose->scale;
++	if (wlr_renderer_is_pixman(server.renderer)) {
++		/* It can not draw between pixels. This way nothing trembles. */
++		x1 = round_down(x1 + unit / 2.0, unit);
++		y1 = round_down(y1 + unit / 2.0, unit);
++		x2 = round_down(x2 + unit / 2.0, unit);
++		y2 = round_down(y2 + unit / 2.0, unit);
++	}
++
++	/*
++	 * The scene only knows whole layout pixels. To move smoothly
++	 * nevertheless, show the matching part of the picture.
++	 */
++	struct wlr_box *limits = &animation->limits;
++	double limit_x = limits->x - animation->origin_x;
++	double limit_y = limits->y - animation->origin_y;
++	int left = round_up(MAX(x1, limit_x), unit);
++	int top = round_up(MAX(y1, limit_y), unit);
++	int right = round_down(MIN(x2, limit_x + limits->width), unit);
++	int bottom = round_down(MIN(y2, limit_y + limits->height), unit);
++	double pixels_x = animation->swapchain->width / (x2 - x1);
++	double pixels_y = animation->swapchain->height / (y2 - y1);
++
++	/* While the node is disabled, it is not updated with every step */
++	struct wlr_scene_buffer *picture = animation->picture;
++	wlr_scene_node_set_enabled(&picture->node, false);
++	if (left < right && top < bottom) {
++		wlr_scene_node_set_position(&picture->node,
++			animation->origin_x + left, animation->origin_y + top);
++		wlr_scene_buffer_set_dest_size(picture, right - left, bottom - top);
++		wlr_scene_buffer_set_source_box(picture, &(struct wlr_fbox){
++			.x = MAX(0, (left - x1) * pixels_x),
++			.y = MAX(0, (top - y1) * pixels_y),
++			.width = (right - left) * pixels_x,
++			.height = (bottom - top) * pixels_y,
++		});
++		wlr_scene_buffer_set_opacity(picture, pose->opacity);
++		wlr_scene_node_set_enabled(&picture->node, true);
++	}
++}
++
++static bool
++accept_no_input(struct wlr_scene_buffer *buffer, double *sx, double *sy)
++{
++	return false;
++}
++
++static void
++handle_destroy(struct wl_listener *listener, void *data)
++{
++	struct animation *animation =
++		wl_container_of(listener, animation, destroy);
++	struct view *view = animation->view;
++	if (view) {
++		view->animation.current = NULL;
++		if (!animation->vanishing) {
++			/* Now the window itself again */
++			wlr_scene_node_set_enabled(&view->scene_tree->node, true);
++		}
++	}
++	wlr_swapchain_destroy(animation->swapchain);
++	wl_list_remove(&animation->destroy.link);
++	wl_list_remove(&animation->link);
++	free(animation);
++}
++
++static void
++finish(struct animation *animation)
++{
++	wlr_scene_node_destroy(&animation->picture->node);
++}
++
++static struct animation *
++create_animation(struct view *view)
++{
++	struct animation *animation = znew(*animation);
++	animation->view = view;
++	animation->now = AT_REST;
++	/* It goes with the scene, for example when a workspace is removed */
++	animation->picture = lab_wlr_scene_buffer_create(
++		view->scene_tree->node.parent, NULL);
++	animation->picture->point_accepts_input = accept_no_input;
++	animation->destroy.notify = handle_destroy;
++	wl_signal_add(&animation->picture->node.events.destroy,
++		&animation->destroy);
++	wlr_scene_node_place_above(&animation->picture->node,
++		&view->scene_tree->node);
++	wl_list_insert(&animations, &animation->link);
++	view->animation.current = animation;
++	return animation;
++}
++
++static bool
++is_enabled(void)
++{
++	return rc.window_animations && !is_paused
++		&& server.input_mode != LAB_INPUT_STATE_CYCLE
++		&& !server.session_lock_manager->locked;
++}
++
++static bool
++can_animate(struct view *view)
++{
++	if (!is_enabled() || view->fullscreen || !view->surface
++			|| !output_is_usable(view->output)
++			|| !view->output->wlr_output->swapchain) {
++		return false;
++	}
++	/* Windows without any frame, such as splash screens, just appear */
++	return view->ssd || !view_has_fixed_size(view)
++		|| view->surface->current.width > view->current.width
++		|| view->surface->current.height > view->current.height;
++}
++
++static void
++handle_panel_destroy(struct wl_listener *listener, void *data)
++{
++	struct view *view =
++		wl_container_of(listener, view, animation.panel_destroy);
++	animation_set_button(view, NULL, (struct wlr_box){0});
++}
++
++void
++animation_set_button(struct view *view, struct wlr_surface *panel,
++		struct wlr_box button)
++{
++	if (view->animation.panel) {
++		wl_list_remove(&view->animation.panel_destroy.link);
++	}
++	view->animation.panel = panel;
++	view->animation.button = button;
++	if (panel) {
++		view->animation.panel_destroy.notify = handle_panel_destroy;
++		wl_signal_add(&panel->events.destroy,
++			&view->animation.panel_destroy);
++	}
++}
++
++/* Way from the middle of the window to its button in the taskbar */
++static void
++get_way_to_button(struct view *view, double *x, double *y)
++{
++	struct wlr_box frame = ssd_max_extents(view), button;
++	if (!view->animation.panel) {
++		/* Dialogs have no button of their own */
++		view = view_get_root(view);
++	}
++	struct wlr_surface *panel = view->animation.panel;
++	if (panel && panel->data
++			&& wlr_layer_surface_v1_try_from_wlr_surface(panel)) {
++		struct wlr_scene_tree *tree = panel->data;
++		wlr_scene_node_coords(&tree->node, &button.x, &button.y);
++		button.x += view->animation.button.x;
++		button.y += view->animation.button.y;
++		button.width = view->animation.button.width;
++		button.height = view->animation.button.height;
++	} else {
++		/* Without a taskbar, it goes to the lower edge of the screen */
++		wlr_output_layout_get_box(server.output_layout,
++			view->output->wlr_output, &button);
++		button.y += button.height;
++		button.height = 0;
++	}
++	*x = button.x + button.width / 2.0 - frame.x - frame.width / 2.0;
++	*y = button.y + button.height / 2.0 - frame.y - frame.height / 2.0;
++}
++
++static void
++start(struct animation *animation, struct pose from, struct pose to,
++		int duration_ms, int fade_ms)
++{
++	animation->from = from;
++	animation->to = to;
++	animation->duration_ms = duration_ms;
++	animation->fade_ms = fade_ms;
++	animation->from_button = false;
++	/* The clock starts with the next frame */
++	animation->start_us = 0;
++	wlr_output_schedule_frame(animation->view->output->wlr_output);
++}
++
++static void
++appear(struct view *view)
++{
++	bool was_minimized = view->animation.is_minimized;
++	view->animation.is_minimized = false;
++
++	/* The picture takes its place before the next frame is drawn */
++	wlr_scene_node_set_enabled(&view->scene_tree->node, true);
++
++	struct animation *animation = view->animation.current;
++	if (animation) {
++		/* On its way into the taskbar, from where it turns back */
++		animation->vanishing = false;
++		if (can_animate(view)) {
++			start(animation, animation->now, AT_REST, 175, 175);
++		} else {
++			finish(animation);
++		}
++	} else if (is_enabled() && output_is_usable(view->output)) {
++		/* The rest is decided when the window has got its size */
++		animation = create_animation(view);
++		int duration_ms = was_minimized ? 175 : 250;
++		start(animation, (struct pose){.scale = 0.95}, AT_REST,
++			duration_ms, duration_ms);
++		animation->from_button = was_minimized;
++	}
++}
++
++static void
++vanish(struct view *view)
++{
++	bool is_minimized = view->mapped;
++	view->animation.is_minimized = is_minimized;
++	view->animation.resize_timeout_us = 0;
++
++	struct view *active = server.active_view
++		? server.active_view : server.seat.last_active_view;
++	bool on_top = active && view_get_root(active) == view_get_root(view);
++
++	struct animation *animation = view->animation.current;
++	/* Nobody has seen it yet */
++	bool is_new = animation && !animation->drawn && !animation->from.opacity;
++	bool animate = !is_new && can_animate(view);
++	if (animate && !animation) {
++		animation = create_animation(view);
++	}
++	if (animation) {
++		animation->vanishing = true;
++		if (!animate || !take_last_picture(animation)) {
++			finish(animation);
++			animation = NULL;
++		}
++	}
++
++	/* The X server has to hear of it, even when the picture was there */
++	view->scene_tree->node.enabled = true;
++	wlr_scene_node_set_enabled(&view->scene_tree->node, false);
++	if (!animation) {
++		return;
++	}
++
++	animation->on_top = on_top;
++	if (is_minimized) {
++		/* Shrinks around the middle of the button */
++		struct pose to = {.scale = 0.47};
++		get_way_to_button(view, &to.x, &to.y);
++		to.x *= 1 - to.scale;
++		to.y *= 1 - to.scale;
++		start(animation, animation->now, to, 175, 175);
++	} else {
++		start(animation, animation->now, (struct pose){.scale = 0.95},
++			175, 150);
++		animation->view = NULL;
++		view->animation.current = NULL;
++	}
++}
++
++bool
++animation_view_is_shown(struct view *view)
++{
++	struct animation *animation = view->animation.current;
++	return animation ? !animation->vanishing : view->scene_tree->node.enabled;
++}
++
++void
++animation_show_view(struct view *view, bool show)
++{
++	if (show) {
++		appear(view);
++	} else {
++		vanish(view);
++	}
++}
++
++void
++animation_expect_resize(struct view *view)
++{
++	struct animation *animation = view->animation.current;
++	bool is_appearing = animation && !animation->from.opacity;
++	if (animation_view_is_shown(view) && !is_appearing) {
++		view->animation.old_frame = ssd_max_extents(view);
++		view->animation.resize_timeout_us = now_us() + RESIZE_TIMEOUT_US;
++	}
++}
++
++void
++animation_handle_resize(struct view *view)
++{
++	if (!view->animation.resize_timeout_us) {
++		return;
++	}
++	struct wlr_box *old = &view->animation.old_frame;
++	struct wlr_box frame = ssd_max_extents(view);
++	if (frame.width == old->width && frame.height == old->height) {
++		return;
++	}
++	bool is_late = now_us() > view->animation.resize_timeout_us;
++	view->animation.resize_timeout_us = 0;
++	if (is_late || !can_animate(view) || !animation_view_is_shown(view)) {
++		return;
++	}
++
++	/* From a little smaller or larger, around the middle of both sizes */
++	double excess = (int64_t)frame.width * frame.height
++		> (int64_t)old->width * old->height ? -0.05 : 0.05;
++	struct animation *animation = view->animation.current;
++	if (!animation) {
++		animation = create_animation(view);
++	}
++	start(animation, (struct pose){
++		.scale = 1 + excess,
++		.x = -excess * old->width / 2,
++		.y = -excess * old->height / 2,
++		.opacity = animation->now.opacity,
++	}, AT_REST, 175, 175);
++}
++
++static bool
++update(struct animation *animation, int64_t time_us, int64_t interval_us)
++{
++	struct view *view = animation->view;
++	struct wlr_scene_node *picture = &animation->picture->node;
++
++	if (!animation->vanishing && (!can_animate(view)
++			|| !take_picture(animation))) {
++		return false;
++	}
++	if (animation->from_button) {
++		animation->from_button = false;
++		animation->from.scale = 0.8;
++		get_way_to_button(view, &animation->from.x, &animation->from.y);
++		animation->from.x *= 0.2;
++		animation->from.y *= 0.26;
++	}
++	if (!animation->start_us) {
++		/* This frame already shows some movement */
++		animation->start_us = time_us - interval_us;
++		if (animation->vanishing && animation->on_top) {
++			wlr_scene_node_raise_to_top(picture);
++		}
++	}
++
++	double time_ms = (time_us - animation->start_us) / 1000.0;
++	if (time_ms >= animation->duration_ms) {
++		return false;
++	}
++	double progress = ease(time_ms / animation->duration_ms);
++	struct pose *from = &animation->from, *to = &animation->to;
++	animation->now = (struct pose){
++		.scale = between(from->scale, to->scale, progress),
++		.x = between(from->x, to->x, progress),
++		.y = between(from->y, to->y, progress),
++		.opacity = between(from->opacity, to->opacity,
++			ease(time_ms / animation->fade_ms)),
++	};
++	show_picture(animation);
++
++	if (!animation->vanishing) {
++		struct wlr_scene_node *node = &view->scene_tree->node;
++		if (picture->parent != node->parent) {
++			wlr_scene_node_reparent(picture, node->parent);
++		}
++		wlr_scene_node_place_above(picture, node);
++		wlr_scene_node_set_enabled(node, false);
++	}
++	return true;
++}
++
++void
++animation_update(struct output *output)
++{
++	if (wl_list_empty(&animations)) {
++		return;
++	}
++	int refresh = output->wlr_output->refresh; /* mHz */
++	int64_t interval_us = refresh > 0 ? 1000000000 / refresh : 16667;
++	int64_t time_us = now_us();
++
++	struct animation *animation, *tmp;
++	wl_list_for_each_safe(animation, tmp, &animations, link) {
++		/* X11 windows keep their order while pictures stand in */
++		bool restack = server.scene->restack_xwayland_surfaces;
++		server.scene->restack_xwayland_surfaces = false;
++		bool goes_on = update(animation, time_us, interval_us);
++		server.scene->restack_xwayland_surfaces = restack;
++		if (!goes_on) {
++			finish(animation);
++		}
++	}
++	wlr_output_schedule_frame(output->wlr_output);
++}
++
++static void
++send_frame_done(struct wlr_surface *surface, int sx, int sy, void *data)
++{
++	wlr_surface_send_frame_done(surface, data);
++}
++
++void
++animation_send_frame_done(struct output *output, struct timespec *now)
++{
++	struct animation *animation;
++	wl_list_for_each(animation, &animations, link) {
++		struct view *view = animation->view;
++		if (!animation->vanishing && view->output == output
++				&& !view->scene_tree->node.enabled) {
++			wlr_surface_for_each_surface(view->surface,
++				send_frame_done, now);
++		}
++	}
++}
++
++struct wlr_scene_node *
++animation_node_at(double x, double y, double *sx, double *sy)
++{
++	/*
++	 * Input goes to the windows themselves. They are only enabled for this
++	 * question, without telling the scene about it.
++	 */
++	struct animation *animation;
++	wl_list_for_each(animation, &animations, link) {
++		if (!animation->vanishing) {
++			struct wlr_scene_tree *tree = animation->view->scene_tree;
++			animation->was_enabled = tree->node.enabled;
++			tree->node.enabled = true;
++		}
++	}
++	struct wlr_scene_node *node =
++		wlr_scene_node_at(&server.scene->tree.node, x, y, sx, sy);
++	wl_list_for_each(animation, &animations, link) {
++		if (!animation->vanishing) {
++			animation->view->scene_tree->node.enabled =
++				animation->was_enabled;
++		}
++	}
++	return node;
++}
++
++void
++animation_pause(bool pause)
++{
++	is_paused = pause;
++}
++
++void
++animation_finish_all(void)
++{
++	struct animation *animation, *tmp;
++	wl_list_for_each_safe(animation, tmp, &animations, link) {
++		finish(animation);
++	}
++}
++
++void
++animation_handle_view_destroy(struct view *view)
++{
++	animation_set_button(view, NULL, (struct wlr_box){0});
++	struct animation *animation = view->animation.current;
++	if (animation) {
++		view->animation.current = NULL;
++		animation->view = NULL;
++		if (!animation->vanishing) {
++			finish(animation);
++		}
++	}
++}
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index d5f3c3a..8dc36b1 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -1211,6 +1211,8 @@ entry(xmlNode *node, char *nodename, char *content)
+ 		set_bool(content, &rc.xwayland_persistence);
+ 	} else if (!strcasecmp(nodename, "primarySelection.core")) {
+ 		set_bool(content, &rc.primary_selection);
++	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
++		set_bool(content, &rc.window_animations);
+ 
+ 	} else if (!strcasecmp(nodename, "promptCommand.core")) {
+ 		xstrdup_replace(rc.prompt_command, content);
+@@ -1594,6 +1596,7 @@ rcxml_init(void)
+ 	rc.allowed_interfaces = UINT32_MAX;
+ 	rc.xwayland_persistence = false;
+ 	rc.primary_selection = true;
++	rc.window_animations = false;
+ 
+ 	init_font_defaults(&rc.font_activewindow);
+ 	init_font_defaults(&rc.font_inactivewindow);
+diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
+index 8d10061..cd39594 100644
+--- a/src/cycle/cycle.c
++++ b/src/cycle/cycle.c
+@@ -4,6 +4,7 @@
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/box.h>
+ #include <wlr/util/log.h>
++#include "animation.h"
+ #include "common/lab-scene-rect.h"
+ #include "common/list.h"
+ #include "common/mem.h"
+@@ -161,6 +162,8 @@ cycle_begin(enum lab_cycle_dir direction,
+ 	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
+ 		return;
+ 	}
++	/* The preview takes the windows out of their place in the scene */
++	animation_finish_all();
+ 
+ 	if (!init_cycle(filter)) {
+ 		return;
+diff --git a/src/desktop.c b/src/desktop.c
+index 93ce33e..2dfbf49 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -9,6 +9,7 @@
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/types/wlr_subcompositor.h>
+ #include <wlr/types/wlr_xdg_shell.h>
++#include "animation.h"
+ #include "common/scene-helpers.h"
+ #include "config/rcxml.h"
+ #include "dnd.h"
+@@ -439,8 +440,7 @@ get_unblocked_cursor_context(void)
+ 	}
+ 
+ 	struct wlr_scene_node *node =
+-		wlr_scene_node_at(&server.scene->tree.node,
+-			cursor->x, cursor->y, &ret.sx, &ret.sy);
++		animation_node_at(cursor->x, cursor->y, &ret.sx, &ret.sy);
+ 
+ 	if (server.seat.drag.active) {
+ 		dnd_icons_show(&server.seat, true);
+diff --git a/src/foreign-toplevel/wlr-foreign.c b/src/foreign-toplevel/wlr-foreign.c
+index bf86838..deb72cd 100644
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -2,6 +2,7 @@
+ #include "foreign-toplevel/wlr-foreign.h"
+ #include <assert.h>
+ #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
++#include "animation.h"
+ #include "common/macros.h"
+ #include "labwc.h"
+ #include "output.h"
+@@ -68,6 +69,21 @@ handle_request_close(struct wl_listener *listener, void *data)
+ 	view_close(wlr_toplevel->view);
+ }
+ 
++static void
++handle_set_rectangle(struct wl_listener *listener, void *data)
++{
++	struct wlr_foreign_toplevel *wlr_toplevel =
++		wl_container_of(listener, wlr_toplevel, on.set_rectangle);
++	struct wlr_foreign_toplevel_handle_v1_set_rectangle_event *event = data;
++
++	animation_set_button(wlr_toplevel->view, event->surface, (struct wlr_box){
++		.x = event->x,
++		.y = event->y,
++		.width = event->width,
++		.height = event->height,
++	});
++}
++
+ static void
+ handle_handle_destroy(struct wl_listener *listener, void *data)
+ {
+@@ -80,6 +96,7 @@ handle_handle_destroy(struct wl_listener *listener, void *data)
+ 	wl_list_remove(&wlr_toplevel->on.request_fullscreen.link);
+ 	wl_list_remove(&wlr_toplevel->on.request_activate.link);
+ 	wl_list_remove(&wlr_toplevel->on.request_close.link);
++	wl_list_remove(&wlr_toplevel->on.set_rectangle.link);
+ 	wl_list_remove(&wlr_toplevel->on.handle_destroy.link);
+ 
+ 	/* Compositor side state changes */
+@@ -221,6 +238,7 @@ wlr_foreign_toplevel_init(struct wlr_foreign_toplevel *wlr_toplevel,
+ 	CONNECT_SIGNAL(wlr_toplevel->handle, &wlr_toplevel->on, request_fullscreen);
+ 	CONNECT_SIGNAL(wlr_toplevel->handle, &wlr_toplevel->on, request_activate);
+ 	CONNECT_SIGNAL(wlr_toplevel->handle, &wlr_toplevel->on, request_close);
++	CONNECT_SIGNAL(wlr_toplevel->handle, &wlr_toplevel->on, set_rectangle);
+ 	wlr_toplevel->on.handle_destroy.notify = handle_handle_destroy;
+ 	wl_signal_add(&wlr_toplevel->handle->events.destroy, &wlr_toplevel->on.handle_destroy);
+ 
+diff --git a/src/input/tablet.c b/src/input/tablet.c
+index 84a2b52..42d21f5 100644
+--- a/src/input/tablet.c
++++ b/src/input/tablet.c
+@@ -9,6 +9,7 @@
+ #include <wlr/util/log.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
++#include "animation.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
+@@ -245,7 +246,7 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
+ 
+ 	double sx, sy;
+ 	struct wlr_scene_node *node =
+-		wlr_scene_node_at(&server.scene->tree.node, lx, ly, &sx, &sy);
++		animation_node_at(lx, ly, &sx, &sy);
+ 
+ 	/* find the surface and return it if it accepts tablet events */
+ 	struct wlr_surface *surface = lab_wlr_surface_from_node(node);
+diff --git a/src/input/touch.c b/src/input/touch.c
+index 356daf7..785246a 100644
+--- a/src/input/touch.c
++++ b/src/input/touch.c
+@@ -7,6 +7,7 @@
+ #include <wlr/types/wlr_touch.h>
+ #include <linux/input-event-codes.h>
+ #include "action.h"
++#include "animation.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
+@@ -63,7 +64,7 @@ touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
+ 
+ 	double sx, sy;
+ 	struct wlr_scene_node *node =
+-		wlr_scene_node_at(&server.scene->tree.node, lx, ly, &sx, &sy);
++		animation_node_at(lx, ly, &sx, &sy);
+ 
+ 	*x_offset = lx - sx;
+ 	*y_offset = ly - sy;
+diff --git a/src/meson.build b/src/meson.build
+index 05163cf..d56a607 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -1,5 +1,6 @@
+ labwc_sources = files(
+   'action.c',
++  'animation.c',
+   'buffer.c',
+   'debug.c',
+   'desktop.c',
+diff --git a/src/output.c b/src/output.c
+index 1308f56..2b1e78e 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -24,6 +24,7 @@
+ #include <wlr/types/wlr_xdg_output_v1.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
++#include "animation.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
+@@ -274,11 +275,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
+ 
+ 	pending->tearing_page_flip = output_get_tearing_allowance(output);
+ 
++	animation_update(output);
+ 	lab_wlr_scene_output_commit(scene_output, pending);
+ 
+ 	struct timespec now = { 0 };
+ 	clock_gettime(CLOCK_MONOTONIC, &now);
+ 	wlr_scene_output_send_frame_done(output->scene_output, &now);
++	animation_send_frame_done(output, &now);
+ }
+ 
+ static void
+@@ -305,6 +308,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+ 		wlr_scene_output_destroy(output->scene_output);
+ 		output->scene_output = NULL;
+ 	}
++	animation_finish_all();
+ 
+ 	wl_list_remove(&output->link);
+ 	wl_list_remove(&output->frame.link);
+diff --git a/src/overlay.c b/src/overlay.c
+index 573d739..2b79aed 100644
+--- a/src/overlay.c
++++ b/src/overlay.c
+@@ -171,7 +171,7 @@ show_overlay(struct seat *seat, struct theme_snapping_overlay *overlay_theme,
+ 	}
+ 	add_shadow(&seat->overlay, margin);
+ 
+-	if (rc.theme->snapping_overlay_growth_ms > 0) {
++	if (rc.window_animations && rc.theme->snapping_overlay_growth_ms > 0) {
+ 		if (wlr_box_empty(&seat->overlay.from)) {
+ 			seat->overlay.from = ssd_max_extents(view);
+ 		}
+diff --git a/src/show-desktop.c b/src/show-desktop.c
+index a15c04c..675bb77 100644
+--- a/src/show-desktop.c
++++ b/src/show-desktop.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "show-desktop.h"
+ #include <wlr/types/wlr_seat.h>
++#include "animation.h"
+ #include "common/array.h"
+ #include "config/types.h"
+ #include "labw10-show-desktop-v1-protocol.h"
+@@ -27,10 +28,12 @@ set_showing_desktop(bool showing)
+ static void
+ minimize_views(struct wl_array *views, bool minimize)
+ {
++	animation_pause(true);
+ 	struct view **view;
+ 	wl_array_for_each_reverse(view, views) {
+ 		view_minimize(*view, minimize);
+ 	}
++	animation_pause(false);
+ }
+ 
+ static void
+diff --git a/src/view.c b/src/view.c
+index dc191db..7b4b300 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -9,6 +9,7 @@
+ #include <wlr/types/wlr_security_context_v1.h>
+ #include <wlr/types/wlr_xdg_shell.h>
+ #include "action.h"
++#include "animation.h"
+ #include "buffer.h"
+ #include "common/box.h"
+ #include "common/list.h"
+@@ -572,6 +573,7 @@ view_moved(struct view *view)
+ 	}
+ 	view_update_outputs(view);
+ 	ssd_update_geometry(view->ssd);
++	animation_handle_resize(view);
+ 	cursor_update_focus();
+ 	if (rc.resize_indicator && server.grabbed_view == view) {
+ 		resize_indicator_update(view);
+@@ -1479,6 +1481,7 @@ view_maximize(struct view *view, enum view_axis axis)
+ 		return;
+ 	}
+ 
++	animation_expect_resize(view);
+ 	bool store_natural_geometry = !in_interactive_move(view);
+ 	view_set_shade(view, false);
+ 
+@@ -2105,6 +2108,7 @@ view_snap_to_edge(struct view *view, enum lab_edge edge,
+ 		return;
+ 	}
+ 
++	animation_expect_resize(view);
+ 	bool store_natural_geometry = !in_interactive_move(view);
+ 	view_set_shade(view, false);
+ 
+@@ -2180,6 +2184,7 @@ view_snap_to_region(struct view *view, struct region *region)
+ 		return;
+ 	}
+ 
++	animation_expect_resize(view);
+ 	bool store_natural_geometry = !in_interactive_move(view);
+ 	view_set_shade(view, false);
+ 
+@@ -2540,11 +2545,11 @@ void
+ view_update_visibility(struct view *view)
+ {
+ 	bool visible = view->mapped && !view->minimized;
+-	if (visible == view->scene_tree->node.enabled) {
++	if (visible == animation_view_is_shown(view)) {
+ 		return;
+ 	}
+ 
+-	wlr_scene_node_set_enabled(&view->scene_tree->node, visible);
++	animation_show_view(view, visible);
+ 
+ 	/*
+ 	 * Show top layer when a fullscreen view is hidden.
+@@ -2660,6 +2665,7 @@ view_destroy(struct view *view)
+ 
+ 	wl_signal_emit_mutable(&view->events.destroy, NULL);
+ 	snap_constraints_invalidate(view);
++	animation_handle_view_destroy(view);
+ 
+ 	if (view->mappable.connected) {
+ 		mappable_disconnect(&view->mappable);
