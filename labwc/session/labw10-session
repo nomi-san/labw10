@@ -2,6 +2,7 @@
 # Starts the labw10 desktop. The login screen runs this.
 # "labw10-session --login" shows the login screen. greetd runs that when the computer starts and after signing out.
 # "labw10-session --reload" makes the running labwc read its settings again, for example after the font was changed.
+# "labw10-session --update" is for the shell and leaves labwc alone if nothing is new for it. A reload interrupts it for a moment.
 prefix=/opt/labw10
 
 # What the desktop and the login screen both need
@@ -71,10 +72,14 @@ fi
 [ ! -r "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc" ] ||
 	eval "$(sed -n 's/^\(LANG\|LANGUAGE\|LC_[A-Z]*\)=\([[:alnum:]_.@:-]*\)$/export \1=\2/p' "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc")"
 
-if [ "$1" = --reload ]; then # one after the other, so that the last one leaves the newest settings
+for_labwc() { (cd "$XDG_RUNTIME_DIR/labw10-labwc" && cat rc.xml themerc-override environment) 2>/dev/null; } # what it reads
+case $1 in
+--reload | --update) # one after the other, so that the last one leaves the newest settings
 	exec 9>"$XDG_RUNTIME_DIR/labw10-reload"
 	flock 9
-fi
+	before=$(for_labwc)
+	;;
+esac
 # The screen stays black until all this is done, so it starts as few other programs as possible.
 nl='
 '
@@ -265,7 +270,12 @@ if [ -d "$run" ]; then
 fi
 # Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
 [ -n "$GTK_THEME" ] || [ -z "$gtk" ] || export GTK_THEME=labw10
-[ "$1" != --reload ] || exec /opt/labwc/bin/labwc --reconfigure
+case $1 in
+--reload | --update)
+	[ "$1" = --update ] && [ "$(for_labwc)" = "$before" ] || exec /opt/labwc/bin/labwc --reconfigure
+	exit
+	;;
+esac
 rm -f "$XDG_RUNTIME_DIR/labw10-started" # the list that src/shell/startup.cpp makes
 
 # It also keeps that xterm among the settings of the user.

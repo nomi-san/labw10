@@ -246,7 +246,7 @@ void Shell::applyLook()
     const bool vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool(), varyNew = std::exchange(m_vary, vary) != vary;
     const int effects = effectsElsewhere();
     if ((std::exchange(m_titles, titles) != titles) | (std::exchange(m_effects, effects) != effects) | font | varyNew)
-        QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
+        QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--update")});
     if (varyNew && !vary)
         Outputs::instance()->stopVarying(); // labwc leaves it on if a window is in full screen just now
 }
