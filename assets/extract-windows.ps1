@@ -24,7 +24,7 @@ $S = "$env:windir\System32"; $R = "$env:windir\SystemResources"
 
 # Since Windows 10 1903 most icons are in the .mun files. The DLL is the fallback for older builds.
 $files = [ordered]@{}
-foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'filemgmt.dll', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe', 'themecpl.dll', 'display.dll', 'fontext.dll', 'msxml3.dll') {
+foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'stobject.dll', 'twinui.dll', 'netshell.dll', 'mmres.dll', 'ddores.dll', 'ExplorerFrame.dll', 'ActionCenter.dll', 'InputSwitch.dll', 'Taskmgr.exe', 'filemgmt.dll', 'batmeter.dll', 'notepad.exe', 'cmd.exe', 'mspaint.exe', 'calc.exe', 'control.exe', 'themecpl.dll', 'display.dll', 'fontext.dll', 'msxml3.dll') {
 	$files[$n] = if (Test-Path "$R\$n.mun") { "$R\$n.mun" } else { "$S\$n" }
 }
 $files['explorer.exe'] = "$env:windir\explorer.exe"
@@ -49,6 +49,9 @@ if (Test-Path "$PSScriptRoot\icon-map.tsv") {
 			$done++
 		}
 	} finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
+	# the battery in the taskbar: nine levels, ten while it charges, and small signs that lie over them
+	$row = New-Object string[] 44; 0..8 | ForEach-Object { $row[$_] = "battery-$_" }; 0..9 | ForEach-Object { $row[33 + $_] = "battery-charging-$_" }; $row[18] = 'battery-low'; $row[19] = 'battery-critical'; $row[43] = 'battery-saver'
+	$rows = 353..356 | Where-Object { [Res]::Row($files['batmeter.dll'], $_, $row, "$Out\icons") }; "battery icons        $(@($rows).Count) sizes"
 	$sizes = Get-ChildItem "$Out\icons" -Directory | ForEach-Object { [int]($_.Name -split 'x')[0] } | Sort-Object
 	$dirs = foreach ($z in $sizes) { Get-ChildItem "$Out\icons\${z}x$z" -Directory | Where-Object Name -ne 'shell' | ForEach-Object { "${z}x$z/$($_.Name)" } }
 	$ini = "[Icon Theme]`nName=labw10`nComment=Icons from this Windows PC`nInherits=breeze,Adwaita,hicolor`nDirectories=$($dirs -join ','),scalable/labw10`n`n[scalable/labw10]`nSize=16`nMinSize=8`nMaxSize=512`nType=Scalable`nContext=Actions`n"

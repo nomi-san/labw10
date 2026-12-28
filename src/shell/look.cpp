@@ -749,14 +749,13 @@ QPixmap shellIcon(const QString &name, int size, qreal dpr)
     if (QPixmapCache::find(key, &pm))
         return pm;
     const int want = qRound(size * dpr);
-    for (int s : {16, 20, 24, 28, 32, 40, 48, 64}) {
-        if (s < want)
-            continue;
-        const QString f = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
-                                                 QStringLiteral("icons/labw10/%1x%1/shell/%2.png").arg(s).arg(name));
-        if (!f.isEmpty() && pm.load(f))
-            break;
-    }
+    const auto load = [&](int s) {
+        const QString f = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("icons/labw10/%1x%1/shell/%2.png").arg(s).arg(name));
+        return !f.isEmpty() && pm.load(f);
+    };
+    // the nearest size that is large enough, or else the largest one
+    static constexpr int sizes[] = {16, 20, 24, 28, 32, 40, 48, 64};
+    std::any_of(std::begin(sizes), std::end(sizes), [&](int s) { return s >= want && load(s); }) || std::any_of(std::rbegin(sizes), std::rend(sizes), load);
     if (pm.isNull()) { // no Windows files: similar icons from the icon theme, in white
         static const QHash<QString, QString> names = {
             {QStringLiteral("net-ethernet"), QStringLiteral("network-wired")}, {QStringLiteral("net-ethernet-limited"), QStringLiteral("network-wired")},
@@ -769,8 +768,14 @@ QPixmap shellIcon(const QString &name, int size, qreal dpr)
             {QStringLiteral("volume-3"), QStringLiteral("audio-volume-high")},
         };
         static const char *const strength[] = {"none", "weak", "ok", "good", "excellent"};
-        const QString icon = name.startsWith(u"net-wifi-") && name.back().isDigit()
-            ? QStringLiteral("network-wireless-signal-") + QLatin1StringView(strength[qBound(0, name.back().digitValue(), 4)]) : names.value(name);
+        QString icon = names.value(name);
+        const int level = name.back().digitValue();
+        if (level >= 0 && name.startsWith(u"net-wifi-"))
+            icon = QStringLiteral("network-wireless-signal-") + QLatin1StringView(strength[qBound(0, level, 4)]);
+        else if (level >= 0 && name.startsWith(u"battery-charging-"))
+            icon = QStringLiteral("battery-%1-charging").arg(qRound(level / 0.9) * 10, 3, 10, QLatin1Char('0'));
+        else if (level >= 0 && name.startsWith(u"battery-"))
+            icon = QStringLiteral("battery-%1").arg(qRound(level / 0.8) * 10, 3, 10, QLatin1Char('0'));
         QImage i = QIcon::fromTheme(icon).pixmap(QSize(want, want), 1.0).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
         if (i.isNull())
             return {};

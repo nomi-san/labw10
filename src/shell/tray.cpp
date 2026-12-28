@@ -363,7 +363,14 @@ void TrayArea::paintEvent(QPaintEvent *)
         case Chevron: p.drawPixmap(o.x() + 2, o.y() + 2, Labw10::symbol(arrow(), 12, Qt::white, dpr)); break;
         case Program: if (c.item) p.drawPixmap(o, Look::pixmap(c.item->icon, 16, dpr)); break;
         case BluetoothIcon: p.drawPixmap(o, Labw10::symbol(QStringLiteral("bluetooth"), 16, Bluetooth::instance()->enabled() ? QColor(Qt::white) : QColor(0x80, 0x80, 0x80), dpr)); break;
-        case BatteryIcon: p.drawPixmap(o.x() - 2, o.y() - 2, Labw10::symbol(Battery::instance()->symbol(), 20, Qt::white, dpr)); break;
+        case BatteryIcon: {
+            const Battery *b = Battery::instance();
+            const QString icon = b->onBattery() ? QStringLiteral("battery-%1").arg(qMin(8, b->percent() * 9 / 100)) : QStringLiteral("battery-charging-%1").arg(qMin(9, b->percent() / 10));
+            p.drawPixmap(o, Look::shellIcon(icon, 16, dpr));
+            if (const char *sign = b->veryLow() ? "battery-critical" : b->low() ? "battery-low" : b->saving() ? "battery-saver" : nullptr) // in its lower right corner
+                p.drawPixmap(o, Look::shellIcon(QLatin1StringView(sign), 16, dpr));
+            break;
+        }
         case NetworkIcon: p.drawPixmap(o, Look::shellIcon(Network::instance()->icon(), 16, dpr)); break;
         case VolumeIcon: p.drawPixmap(o, Look::shellIcon(Audio::instance()->icon(), 16, dpr)); break;
         }

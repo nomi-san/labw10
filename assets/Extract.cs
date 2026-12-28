@@ -65,6 +65,22 @@ public static class Res {
     }
     static string NameOf(IntPtr n) { long v = n.ToInt64(); return v >> 16 == 0 ? v.ToString() : Marshal.PtrToStringUni(n); }
 
+    // A bitmap with square images in a row. Saves those that have a name: <dir>/<size>x<size>/shell/<name>.png
+    public static bool Row(string file, int id, string[] names, string dir) {
+        var m = LoadLibraryExW(file, IntPtr.Zero, 0x22); if (m == IntPtr.Zero) return false;
+        var f = Bytes(m, FindResourceW(m, (IntPtr)id, (IntPtr)2)); FreeLibrary(m);
+        if (f == null || BitConverter.ToUInt16(f, 14) != 32) return false;
+        int start = BitConverter.ToInt32(f, 0), w = BitConverter.ToInt32(f, 4), s = BitConverter.ToInt32(f, 8);
+        if (s <= 0 || w != s * names.Length) return false;
+        dir = Path.Combine(dir, s + "x" + s, "shell"); Directory.CreateDirectory(dir);
+        for (int i = 0; i < names.Length; i++) {
+            if (string.IsNullOrEmpty(names[i])) continue;
+            var px = new int[s * s]; for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) px[y * s + x] = BitConverter.ToInt32(f, start + ((s - 1 - y) * w + i * s + x) * 4);
+            using (var b = Pixels.FromArgb(px, s, s)) b.Save(Path.Combine(dir, names[i] + ".png"), ImageFormat.Png);
+        }
+        return true;
+    }
+
     // Saves the best version of every size in every icon group: <dir>/<group>/<size>.png
     public static int Icons(string file, string dir, HashSet<string> only) {
         var m = LoadLibraryExW(file, IntPtr.Zero, 0x22); if (m == IntPtr.Zero) return 0; int n = 0;
