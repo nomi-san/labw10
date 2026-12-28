@@ -50,8 +50,9 @@ const QList<PageInfo> &pages()
         {QStringLiteral("effects"), QStringLiteral("ease"), QStringLiteral("effects"), tr("Visual effects"),
          {tr("Show animations|motion effects performance reduce turn off fade slide"), tr("Windows (opening, closing, minimizing and maximizing)|animations motion restore snap fade"),
           tr("Start menu, taskbar popups and notifications|animations motion slide fade"),
+          tr("Menus, drop-down lists and tooltips|animations motion fade slide"),
           tr("Buttons, scrolling and other controls in apps|animations motion smooth"), tr("Show shadows|effects performance drop shadow turn off"),
-          tr("Under windows|drop shadow"), tr("Under the names of desktop icons|drop shadow labels")}, newEffectsPage},
+          tr("Under windows|drop shadow"), tr("Under menus|drop shadow lists tooltips"), tr("Under the names of desktop icons|drop shadow labels")}, newEffectsPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),
          {tr("Watermark|activate linux windows license")}, newActivationPage},
     };

@@ -8,8 +8,9 @@
 namespace Effects {
 
 static const struct { const char *key; Effect main; } boxes[] = { // in the order of the enum
-    {"effects/animations", Motion}, {"effects/windows", Motion}, {"effects/popups", Motion}, {"effects/controls", Motion},
-    {"effects/shadows", Shadow}, {"effects/windowShadow", Shadow}, {"effects/iconShadow", Shadow}};
+    {"effects/animations", Motion}, {"effects/windows", Motion}, {"effects/popups", Motion}, {"effects/menus", Motion},
+    {"effects/controls", Motion}, {"effects/shadows", Shadow}, {"effects/windowShadow", Shadow}, {"effects/menuShadow", Shadow},
+    {"effects/iconShadow", Shadow}};
 
 bool on(Effect effect)
 {

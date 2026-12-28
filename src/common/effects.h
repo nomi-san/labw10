@@ -5,7 +5,7 @@
 namespace Effects {
 
 // Motion and Shadow are the main switches, the others the boxes below them. What belongs to none of the boxes asks for Motion alone.
-enum Effect { Motion, Windows, Popups, Controls, Shadow, WindowShadow, IconShadow };
+enum Effect { Motion, Windows, Popups, Menus, Controls, Shadow, WindowShadow, MenuShadow, IconShadow };
 
 bool on(Effect effect);
 inline int time(Effect motion, int ms) { return on(motion) ? ms : 0; } // for animations, which are over at once then

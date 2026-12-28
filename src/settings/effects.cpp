@@ -17,11 +17,13 @@ public:
         toggle(tr("Show animations"), motion, true, 21);
         box(motion, tr("Windows (opening, closing, minimizing and maximizing)"), QStringLiteral("effects/windows"), true, 14);
         box(motion, tr("Start menu, taskbar popups and notifications"), QStringLiteral("effects/popups"), true);
+        box(motion, tr("Menus, drop-down lists and tooltips"), QStringLiteral("effects/menus"), true);
         box(motion, tr("Buttons, scrolling and other controls in apps"), QStringLiteral("effects/controls"), true);
 
         heading(tr("Shadows"), 28);
         toggle(tr("Show shadows"), shadow, true, 21);
         box(shadow, tr("Under windows"), QStringLiteral("effects/windowShadow"), true, 14);
+        box(shadow, tr("Under menus"), QStringLiteral("effects/menuShadow"), true);
         box(shadow, tr("Under the names of desktop icons"), QStringLiteral("effects/iconShadow"), true);
     }
 

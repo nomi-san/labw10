@@ -53,7 +53,13 @@ Shell *Shell::instance()
 }
 
 // labwc and programs made with GTK learn about these from labw10-session.
-static int effectsElsewhere() { return Effects::on(Effects::Controls) | Effects::on(Effects::WindowShadow) << 1 | Effects::on(Effects::Windows) << 2; }
+static int effectsElsewhere()
+{
+    int all = 0;
+    for (const auto e : {Effects::Windows, Effects::Menus, Effects::Controls, Effects::WindowShadow, Effects::MenuShadow})
+        all = all << 1 | Effects::on(e);
+    return all;
+}
 
 void Shell::start()
 {
@@ -139,9 +145,11 @@ void Shell::start()
         {"effects/animations", true}, // the main switch for what moves. These and the shadows count for all programs
         {"effects/windows", true}, // when they open, close and get another size
         {"effects/popups", true}, // Start and what opens from the taskbar
+        {"effects/menus", true}, // also lists and tooltips
         {"effects/controls", true}, // buttons, scrolling and so on
         {"effects/shadows", true}, // the main switch for shadows
         {"effects/windowShadow", true},
+        {"effects/menuShadow", true}, // also under lists and tooltips
         {"effects/iconShadow", true}, // under the names of the icons on the desktop
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
