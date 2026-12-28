@@ -14,6 +14,8 @@ class Frames : public QAnimationDriver
     Q_OBJECT
 public:
     static void install(QCoreApplication *app);
+    // For an animation that starts while a window is drawn: the first step comes when the screen has taken that picture.
+    static void after(QWindow *window);
 
     void advance() override;
     qint64 elapsed() const override { return qRound64(m_time); }
@@ -28,6 +30,7 @@ private:
     void draw();
     void follow();
 
+    QPointer<QWindow> m_first;  // see after()
     QPointer<QWindow> m_drawn;  // the last one
     QPointer<QWindow> m_window; // the compositor will say when it wants the next picture of this one
     QTimer m_timer;

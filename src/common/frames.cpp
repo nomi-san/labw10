@@ -3,14 +3,23 @@
 
 #include <QScreen>
 #include <QWidget>
+#include <utility>
+
+static Frames *installed = nullptr;
 
 void Frames::install(QCoreApplication *app)
 {
-    auto *f = new Frames(app);
+    auto *f = installed = new Frames(app);
     f->m_timer.setSingleShot(true);
     f->m_timer.setTimerType(Qt::PreciseTimer);
     connect(&f->m_timer, &QTimer::timeout, f, [f] { f->m_window = nullptr; f->advance(); });
     f->QAnimationDriver::install();
+}
+
+void Frames::after(QWindow *window)
+{
+    if (installed && !installed->isRunning())
+        installed->m_first = window;
 }
 
 void Frames::start()
@@ -33,7 +42,7 @@ void Frames::stop()
 // Draws what has changed
 void Frames::draw()
 {
-    m_drawn = nullptr;
+    m_drawn = std::exchange(m_first, nullptr);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
     if (!isRunning())
         return;
