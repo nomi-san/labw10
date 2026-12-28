@@ -12,6 +12,7 @@ struct Scene {
     QString file; // empty: only the colour
     Fit fit = Fill;
     QColor color;
+    double dark = 0; // a black layer in front of it, up to 1
     bool operator==(const Scene &) const = default;
 };
 
@@ -30,7 +31,7 @@ QStringList patterns();            // *.jpg and so on
 QImage paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom = 1, const QImage &copy = {});
 
 // The same, but the result stays in a file for the next time. Then it takes 10 ms, and reading a large photo more than half a second.
-// keep: a name for the file, such as the one of the screen. Without it no file is used.
+// keep: a name for the file, such as the one of the screen. Without it no file is used. labwc shows the file while the desktop starts.
 QImage paintKept(const Scene &scene, const QSize &desk, const QRect &part, const QString &keep);
 
 } // namespace Backdrop

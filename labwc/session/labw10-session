@@ -288,6 +288,8 @@ done
 
 prepare
 export LABWC_OUTPUTS="$settings/labw10.conf" # the screens start as the user has set them up
+# and with the copy of the desktop picture that labw10-shell has left there, which takes a moment longer to start
+is kind=color || is kind=slideshow || export LABWC_FIRST_PICTURE="${XDG_CACHE_HOME:-$HOME/.cache}/labw10/background-"
 [ -z "$run" ] || export XDG_DATA_DIRS="$run/share:$XDG_DATA_DIRS" # for the GTK theme without shadows
 # Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
 [ -f /dev/stdout ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"

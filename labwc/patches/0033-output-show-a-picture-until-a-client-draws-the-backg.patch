@@ -1,0 +1,284 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:56 +0700
+Subject: [PATCH] output: show a picture until a client draws the background
+
+The screen was black from the start of labwc until the desktop had started.
+
+LABWC_FIRST_PICTURE is the beginning of the names of bitmap files, and the name
+of the output is the rest. Such a picture is there from the beginning. It goes
+when a client has drawn a background or a lock screen that covers the output.
+---
+ include/first-picture.h |  25 +++++++++
+ include/output.h        |   2 +
+ src/first-picture.c     | 114 ++++++++++++++++++++++++++++++++++++++++
+ src/layers.c            |  13 +++++
+ src/meson.build         |   1 +
+ src/output.c            |   3 ++
+ src/session-lock.c      |   2 +
+ 7 files changed, 160 insertions(+)
+ create mode 100644 include/first-picture.h
+ create mode 100644 src/first-picture.c
+
+diff --git a/include/first-picture.h b/include/first-picture.h
+new file mode 100644
+index 0000000..d13ad68
+--- /dev/null
++++ b/include/first-picture.h
+@@ -0,0 +1,25 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_FIRST_PICTURE_H
++#define LABWC_FIRST_PICTURE_H
++
++struct output;
++struct wlr_surface;
++
++/*
++ * While a desktop starts, a new output is black. It can show a picture instead
++ * until a client has drawn the background.
++ *
++ * LABWC_FIRST_PICTURE is the beginning of the names of bitmap files. The rest is
++ * the name of the output: with /home/me/.cache/background- it would be
++ * /home/me/.cache/background-DP-1. The client that draws the background can
++ * leave them there. They have to have as many pixels as the output, with 32 bits
++ * each and the top line first, so that reading one takes only a few milliseconds.
++ */
++void first_picture_show(struct output *output);
++
++/* A client has drawn something. The picture goes if that covers the output. */
++void first_picture_yield(struct output *output, struct wlr_surface *surface);
++
++void first_picture_remove(struct output *output);
++
++#endif /* LABWC_FIRST_PICTURE_H */
+diff --git a/include/output.h b/include/output.h
+index 4055487..6e975cf 100644
+--- a/include/output.h
++++ b/include/output.h
+@@ -17,6 +17,8 @@ struct output {
+ 	struct wlr_scene_tree *cycle_osd_tree;
+ 	struct wlr_scene_tree *session_lock_tree;
+ 	struct wlr_scene_buffer *workspace_osd;
++	/* Below everything else, see first-picture.h */
++	struct wlr_scene_buffer *first_picture;
+ 
+ 	/* In output-relative scene coordinates */
+ 	struct wlr_box usable_area;
+diff --git a/src/first-picture.c b/src/first-picture.c
+new file mode 100644
+index 0000000..823b0a0
+--- /dev/null
++++ b/src/first-picture.c
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#define _POSIX_C_SOURCE 200809L
++#include "first-picture.h"
++#include <drm_fourcc.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/util/log.h>
++#include "buffer.h"
++#include "common/scene-helpers.h"
++#include "common/string-helpers.h"
++#include "labwc.h"
++#include "output.h"
++
++/* The lowest byte comes first */
++static int32_t
++read_number(const unsigned char *bytes)
++{
++	return (int32_t)(bytes[0] | bytes[1] << 8 | bytes[2] << 16
++		| (uint32_t)bytes[3] << 24);
++}
++
++static struct lab_data_buffer *
++read_picture(FILE *file, int output_width, int output_height)
++{
++	unsigned char header[54];
++	if (fread(header, sizeof(header), 1, file) != 1
++			|| header[0] != 'B' || header[1] != 'M'
++			/* where the pixels begin */
++			|| read_number(header + 10) != sizeof(header)
++			/* bits per pixel, and two bytes that say "not packed" */
++			|| read_number(header + 28) != 32) {
++		return NULL;
++	}
++	int64_t width = read_number(header + 18);
++	/* below zero if the top line is the first one */
++	int64_t height = -(int64_t)read_number(header + 22);
++
++	/* Clients round the size with a scale such as 150% */
++	if (width <= 0 || height <= 0 || llabs(width - output_width) > 2
++			|| llabs(height - output_height) > 2) {
++		return NULL;
++	}
++
++	size_t size = (size_t)width * height * 4;
++	void *pixels = malloc(size);
++	if (!pixels || fread(pixels, size, 1, file) != 1) {
++		free(pixels);
++		return NULL;
++	}
++	struct lab_data_buffer *buffer =
++		buffer_create_from_data(pixels, width, height, width * 4);
++	buffer->format = DRM_FORMAT_XRGB8888;
++	return buffer;
++}
++
++static bool
++accepts_no_input(struct wlr_scene_buffer *buffer, double *sx, double *sy)
++{
++	return false;
++}
++
++void
++first_picture_show(struct output *output)
++{
++	const char *prefix = getenv("LABWC_FIRST_PICTURE");
++	if (string_null_or_empty(prefix)) {
++		return;
++	}
++	char *path = strdup_printf("%s%s", prefix, output->wlr_output->name);
++	FILE *file = fopen(path, "re");
++	if (file) {
++		int width, height;
++		wlr_output_transformed_resolution(output->wlr_output,
++			&width, &height);
++		struct lab_data_buffer *buffer =
++			read_picture(file, width, height);
++		if (buffer) {
++			output->first_picture = lab_wlr_scene_buffer_create(
++				&server.scene->tree, &buffer->base);
++			output->first_picture->point_accepts_input =
++				accepts_no_input;
++			wlr_scene_node_lower_to_bottom(
++				&output->first_picture->node);
++			wlr_buffer_drop(&buffer->base);
++		} else {
++			wlr_log(WLR_INFO, "%s does not fit on the output", path);
++		}
++		fclose(file);
++	}
++	free(path);
++}
++
++void
++first_picture_yield(struct output *output, struct wlr_surface *surface)
++{
++	int width, height;
++	wlr_output_effective_resolution(output->wlr_output, &width, &height);
++	if (surface->current.width >= width && surface->current.height >= height) {
++		first_picture_remove(output);
++	}
++}
++
++void
++first_picture_remove(struct output *output)
++{
++	if (output->first_picture) {
++		wlr_scene_node_destroy(&output->first_picture->node);
++		output->first_picture = NULL;
++	}
++}
+diff --git a/src/layers.c b/src/layers.c
+index fd10d65..474764b 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -20,6 +20,7 @@
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "config/rcxml.h"
++#include "first-picture.h"
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
+@@ -115,6 +116,13 @@ layers_arrange(struct output *output)
+ 			scene_output->y);
+ 	}
+ 
++	if (output->first_picture) {
++		wlr_scene_buffer_set_dest_size(output->first_picture,
++			full_area.width, full_area.height);
++		wlr_scene_node_set_position(&output->first_picture->node,
++			scene_output->x, scene_output->y);
++	}
++
+ 	output->usable_area = usable_area;
+ }
+ 
+@@ -397,6 +405,11 @@ handle_map(struct wl_listener *listener, void *data)
+ 	struct wlr_output *wlr_output = layer_surface->output;
+ 	if (wlr_output) {
+ 		output_update_usable_area(wlr_output->data);
++		if (layer_surface->current.layer
++				== ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND) {
++			first_picture_yield(wlr_output->data,
++				layer_surface->surface);
++		}
+ 	}
+ 
+ 	/*
+diff --git a/src/meson.build b/src/meson.build
+index 049b922..a8045c2 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -6,6 +6,7 @@ labwc_sources = files(
+   'desktop.c',
+   'dnd.c',
+   'edges.c',
++  'first-picture.c',
+   'idle.c',
+   'interactive.c',
+   'layers.c',
+diff --git a/src/output.c b/src/output.c
+index ee0abf0..822449a 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -34,6 +34,7 @@
+ #include "common/scene-helpers.h"
+ #include "common/string-helpers.h"
+ #include "config/rcxml.h"
++#include "first-picture.h"
+ #include "labwc.h"
+ #include "layers.h"
+ #include "node.h"
+@@ -333,6 +334,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+ 		wlr_scene_node_destroy(&output->workspace_osd->node);
+ 		output->workspace_osd = NULL;
+ 	}
++	first_picture_remove(output);
+ 
+ 	struct view *view;
+ 	wl_list_for_each(view, &server.views, link) {
+@@ -733,6 +735,7 @@ configure_new_output(struct output *output)
+ 	 * layout above.
+ 	 */
+ 	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
++	first_picture_show(output);
+ 
+ 	/*
+ 	 * Collect the effective resolution after the final commit.
+diff --git a/src/session-lock.c b/src/session-lock.c
+index 4e5eb8a..8707570 100644
+--- a/src/session-lock.c
++++ b/src/session-lock.c
+@@ -7,6 +7,7 @@
+ #include <wlr/types/wlr_session_lock_v1.h>
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
++#include "first-picture.h"
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
+@@ -70,6 +71,7 @@ handle_surface_map(struct wl_listener *listener, void *data)
+ {
+ 	struct session_lock_output *output =
+ 		wl_container_of(listener, output, surface_map);
++	first_picture_yield(output->output, output->surface->surface);
+ 	/*
+ 	 * In order to update cursor shape on map, the call to
+ 	 * cursor_update_focus() should be delayed because only the

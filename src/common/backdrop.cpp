@@ -72,8 +72,9 @@ QStringList Backdrop::patterns()
 
 bool Backdrop::isPicture(const QString &file) { return QImageReader(file).canRead(); }
 
-QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom, const QImage &copy)
+static QImage paintBright(const Backdrop::Scene &scene, const QSize &desk, const QRect &part, double zoom, const QImage &copy)
 {
+    using namespace Backdrop;
     const auto plain = [&] {
         QImage out((QSizeF(part.size()) * zoom).toSize().expandedTo({1, 1}), QImage::Format_RGB32);
         out.fill(scene.color);
@@ -127,6 +128,27 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
     return out;
 }
 
+QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom, const QImage &copy)
+{
+    QImage out = paintBright(scene, desk, part, zoom, copy);
+    if (scene.dark > 0)
+        QPainter(&out).fillRect(out.rect(), QColor(0, 0, 0, qRound(255 * scene.dark)));
+    return out;
+}
+
+// The beginning of a bitmap file (.bmp) with 32 bits per pixel
+static QByteArray headerFor(const QSize &size)
+{
+    const quint32 bytes = size.width() * size.height() * 4, before = 54;
+    QByteArray h;
+    QDataStream s(&h, QIODevice::WriteOnly);
+    s.setByteOrder(QDataStream::LittleEndian);
+    s.writeRawData("BM", 2);
+    s << before + bytes << 0 << before << 40 << size.width() << -size.height() // below zero: the top line is the first one
+      << quint16(1) << quint16(32) << 0 << bytes << 0 << 0 << 0 << 0;
+    return h;
+}
+
 // The file has the pixels as they are, because it takes ten times longer to open a packed one. Behind them stands what they were made of.
 QImage Backdrop::paintKept(const Scene &scene, const QSize &desk, const QRect &part, const QString &keep)
 {
@@ -134,19 +156,20 @@ QImage Backdrop::paintKept(const Scene &scene, const QSize &desk, const QRect &p
     if (keep.isEmpty() || !from.isFile())
         return paint(scene, desk, part);
     QByteArray source;
-    QDataStream(&source, QIODevice::WriteOnly) << 1 << scene.file << from.lastModified().toMSecsSinceEpoch() << from.size() << int(scene.fit) << scene.color << desk << part;
+    QDataStream(&source, QIODevice::WriteOnly) << 1 << scene.file << from.lastModified().toMSecsSinceEpoch() << from.size() << int(scene.fit) << scene.color << scene.dark << desk << part;
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/labw10"), name = folder + QStringLiteral("/background-") + keep;
     QImage picture(part.size(), QImage::Format_RGB32);
     const qint64 bytes = picture.sizeInBytes();
-    if (QFile f(name); bytes && f.open(QIODevice::ReadOnly | QIODevice::Unbuffered) && f.size() == bytes + source.size() && f.seek(bytes) && f.readAll() == source
-        && f.seek(0) && f.read(reinterpret_cast<char *>(picture.bits()), bytes) == bytes)
+    const QByteArray header = headerFor(picture.size());
+    if (QFile f(name); bytes && f.open(QIODevice::ReadOnly | QIODevice::Unbuffered) && f.size() == header.size() + bytes + source.size() && f.read(header.size()) == header
+        && f.read(reinterpret_cast<char *>(picture.bits()), bytes) == bytes && f.readAll() == source)
         return picture;
 
     picture = paint(scene, desk, part);
-    QThreadPool::globalInstance()->start([picture, source, folder, name] { // nobody has to wait for the disk
+    QThreadPool::globalInstance()->start([picture, header, source, folder, name] { // nobody has to wait for the disk
         QDir().mkpath(folder);
         QSaveFile f(name);
-        if (f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+        if (f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) && f.write(header) == header.size()
             && f.write(reinterpret_cast<const char *>(picture.constBits()), picture.sizeInBytes()) == picture.sizeInBytes() && f.write(source) == source.size())
             f.commit();
     });

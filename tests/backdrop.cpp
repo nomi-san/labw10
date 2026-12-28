@@ -126,14 +126,19 @@ int main(int argc, char **argv)
     check(QStringLiteral("kept: the first time"), get(fill, all) == right && QFileInfo::exists(kept));
     check(QStringLiteral("kept: only for its owner"), !(QFileInfo(kept).permissions() & (QFile::ReadGroup | QFile::ReadOther)));
     check(QStringLiteral("kept: the second time"), get(fill, all) == right);
+    check(QStringLiteral("kept: others can open it"), QImage(kept, "bmp") == right);
     const auto mark = [&] { // a pixel that is not in the photo tells whether the copy was used
         QFile f(kept);
-        return f.open(QIODevice::ReadWrite) && f.write("\x12\x34\x56\xff", 4) == 4;
+        return f.open(QIODevice::ReadWrite) && f.seek(54) && f.write("\x12\x34\x56\xff", 4) == 4;
     };
     const auto isMarked = [](const QImage &i) { return i.pixel(0, 0) == qRgb(0x56, 0x34, 0x12); };
     check(QStringLiteral("kept: the copy is used"), mark() && isMarked(get(fill, all)));
     check(QStringLiteral("kept: not for another place"), !isMarked(get({photo, Backdrop::Center, blue}, all)) && mark() && get(fill, all) == right);
     check(QStringLiteral("kept: not for another colour"), mark() && !isMarked(get({photo, Backdrop::Fill, Qt::red}, all)));
+    const Backdrop::Scene dark{photo, Backdrop::Fill, blue, 0.2};
+    const QColor bright = right.pixelColor(300, 200), dim = Backdrop::paint(dark, desk, all).pixelColor(300, 200);
+    check(QStringLiteral("a dark layer in front"), qAbs(dim.red() - bright.red() * 0.8) < 2 && qAbs(dim.blue() - bright.blue() * 0.8) < 2 && dim.red() < bright.red());
+    check(QStringLiteral("kept: not for another darkness"), get(fill, all) == right && mark() && !isMarked(get(dark, all)));
     check(QStringLiteral("kept: not for another part"), get(fill, all) == right && mark() && !isMarked(get(fill, {10, 0, 300, 400})));
     check(QStringLiteral("kept: not for another photo of that name"), get(fill, all) == right && mark() && sample({901, 500}).save(photo) && !isMarked(get(fill, all)));
     const QImage newer = Backdrop::paint(fill, desk, all);
