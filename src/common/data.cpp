@@ -171,7 +171,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("background"), QStringLiteral("view-preview")}, {QStringLiteral("colors"), QStringLiteral("color-management")},
         {QStringLiteral("lockscreen"), QStringLiteral("system-lock-screen")}, {QStringLiteral("fonts"), QStringLiteral("font")},
         {QStringLiteral("start"), QStringLiteral("view-grid")}, {QStringLiteral("taskbar"), QStringLiteral("user-desktop-symbolic")},
-        {QStringLiteral("activation"), QStringLiteral("dialog-ok")}, {QStringLiteral("document"), QStringLiteral("text-x-generic")},
+        {QStringLiteral("activation"), QStringLiteral("dialog-ok")}, {QStringLiteral("help"), QStringLiteral("help-contents")}, {QStringLiteral("document"), QStringLiteral("text-x-generic")},
         {QStringLiteral("music"), QStringLiteral("folder-music-symbolic")}, {QStringLiteral("picture"), QStringLiteral("folder-pictures-symbolic")},
         {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},

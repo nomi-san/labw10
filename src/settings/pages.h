@@ -16,6 +16,8 @@ struct PageInfo {
     // For the search: titles of the entries, each with more words after a |
     QStringList entries;
     Page *(*create)();
+    QStringList related = {}; // other pages that fit
+    QList<std::pair<QString, QString>> help = {}; // questions, and the articles of the ArchWiki that answer them
 };
 
 const QList<Category> &categories();

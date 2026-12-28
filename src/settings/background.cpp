@@ -65,9 +65,7 @@ public:
         m_fit->setItems({tr("Fill"), tr("Fit"), tr("Stretch"), tr("Tile"), tr("Center"), tr("Span")}, 0);
         connect(m_fit, &Combo::chosen, this, [](int i) { Store::set(QStringLiteral("background/fit"), Backdrop::nameOf(Backdrop::Fit(i))); });
 
-        heading(tr("Related Settings"), 43);
-        auto *icons = add(new Link(tr("Desktop icon settings")), 20);
-        connect(icons, &QPushButton::clicked, this, [this] {
+        connect(aside(Related, tr("Desktop icon settings")), &QPushButton::clicked, this, [this] {
             if (!m_icons)
                 m_icons = new DesktopIconSettings(window());
             m_icons->show();

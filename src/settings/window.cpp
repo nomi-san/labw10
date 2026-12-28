@@ -238,6 +238,7 @@ void Window::show(const QString &id)
     m_page = nullptr;
     if (now) {
         m_page = now->create();
+        m_page->addLinks(*now);
         connect(m_page, &Page::open, this, [this](const QString &page) { open(page); });
         m_scroll = new ThinScroll(m_page, this, OverlayBar::light);
         m_scroll->show();

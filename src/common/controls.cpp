@@ -47,6 +47,14 @@ void Text::setText(const QString &text)
     update();
 }
 
+void Text::setKind(Kind kind)
+{
+    if (std::exchange(m_kind, kind) == kind)
+        return;
+    updateGeometry();
+    update();
+}
+
 static int pixels(Text::Kind k) { return k == Text::Heading ? 20 : k == Text::Small ? Ui::small : Ui::body; }
 static int weight(Text::Kind k) { return k == Text::Strong ? QFont::DemiBold : QFont::Normal; }
 int Text::heightForWidth(int width) const { return wrapped(m_text, pixels(m_kind), width, weight(m_kind)); }
@@ -239,15 +247,21 @@ void Button::paintEvent(QPaintEvent *)
     Ui::line(p, QPointF((width() - QFontMetricsF(p.font()).horizontalAdvance(text())) / 2, 6), text());
 }
 
-Link::Link(const QString &text, QWidget *parent) : QPushButton(text, parent) { prepare(this); }
-QSize Link::sizeHint() const { return {Ui::widthOf(Ui::font(Ui::body), text()), lineHeight}; }
+Link::Link(const QString &text, QWidget *parent, const QString &symbol) : QPushButton(text, parent), m_symbol(symbol), m_left(symbol.isEmpty() ? 0 : 32) { prepare(this); }
+QSize Link::sizeHint() const { return {m_left + Ui::widthOf(Ui::font(Ui::body), text()), lineHeight}; }
+int Link::heightForWidth(int width) const { return wrapped(text(), Ui::body, width - m_left); }
 
 void Link::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    p.setPen(!isEnabled() || isDown() ? ink(40) : underMouse() ? ink(60) : Ui::accent());
+    if (m_left)
+        p.drawPixmap(0, 2, Labw10::symbol(m_symbol, 16, ink(100), devicePixelRatioF()));
+    const QColor color = !isEnabled() || isDown() ? ink(40) : underMouse() ? ink(60) : Ui::accent();
+    if (width() < sizeHint().width())
+        return wrap(p, rect().adjusted(m_left, 0, 0, 0), text(), Ui::body, color);
+    p.setPen(color);
     p.setFont(Ui::font(Ui::body));
-    Ui::line(p, QPointF(), text());
+    Ui::line(p, QPointF(m_left, 0), text());
 }
 
 // -------------------------------------------------------------------------------------------------

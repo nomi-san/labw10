@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "page.h"
 #include "common/scroll.h"
+#include "pages.h"
 #include "store.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QEvent>
 #include <QSignalBlocker>
+#include <QUrl>
 #include <algorithm>
 
 Page::Page(QWidget *parent) : QWidget(parent)
@@ -44,23 +47,38 @@ void Page::setEdge(int left)
     updateGeometry();
 }
 
-int Page::arrange(int width, bool apply) const
+// Puts the entries below each other, or only measures them. Returns where the last one ends.
+int Page::stack(const QList<Entry> &all, QPoint corner, int room, bool apply)
 {
-    const int room = width - 2 * m_edge;
-    int y = 8;
-    for (const Entry &e : m_entries) {
+    int y = corner.y();
+    for (const Entry &e : all) {
         if (e.widget->isHidden() && e.widget->testAttribute(Qt::WA_WState_ExplicitShowHide))
             continue;
         const QSize hint = e.widget->sizeHint();
         const bool wraps = e.widget->hasHeightForWidth();
         const int w = wraps ? qMin(room, e.widest) : std::min({room, e.widest, hint.width()});
-        const int h = wraps ? e.widget->heightForWidth(w) : hint.height();
+        const int h = qMax(wraps ? 0 : hint.height(), e.widget->heightForWidth(w));
         y += e.above;
         if (apply)
-            e.widget->setGeometry(m_edge, y, w, h);
+            e.widget->setGeometry(corner.x(), y, w, h);
         y += h;
     }
-    return y + 32;
+    return y;
+}
+
+int Page::arrange(int width, bool apply) const
+{
+    static constexpr int links = 240, wide = 1136; // the column with the links, and the width of the window from which on there is one
+    const bool two = window()->width() >= wide;
+    const int right = width - m_edge - links;
+    const int end = stack(m_entries, {m_edge, 8}, (two ? right - 24 : width - m_edge) - m_edge, apply);
+    if (m_links.isEmpty())
+        return end + 32;
+    if (apply)
+        for (const Entry &e : m_links)
+            if (auto *title = qobject_cast<Text *>(e.widget))
+                title->setKind(two ? Text::Body : Text::Heading);
+    return 32 + (two ? qMax(end, stack(m_links, {right, 5}, links, apply)) : stack(m_links, {m_edge, end + 66}, width - 2 * m_edge, apply));
 }
 
 bool Page::event(QEvent *e)
@@ -104,9 +122,36 @@ Link *Page::link(const QString &text, const QString &page, int above)
     return l;
 }
 
+Link *Page::aside(Group group, const QString &text)
+{
+    const auto put = [this](QWidget *w, int above) {
+        w->setParent(this);
+        m_links.append({w, above, column});
+    };
+    const bool first = m_links.isEmpty() || std::exchange(m_group, group) != group;
+    m_group = group;
+    if (first)
+        put(new Text(group == Related ? tr("Related settings") : tr("Help from the web")), m_links.isEmpty() ? 0 : 48);
+    auto *l = new Link(text);
+    put(l, group == Related ? (first ? 8 : 20) : first ? 16 : 8);
+    return l;
+}
+
+void Page::addLinks(const PageInfo &info)
+{
+    const auto leadTo = [this](Link *l, const QString &address) { connect(l, &QPushButton::clicked, this, [address] { QDesktopServices::openUrl(QUrl(address)); }); };
+    for (const QString &id : info.related)
+        connect(aside(Related, pageInfo(id)->title), &QPushButton::clicked, this, [this, id] { Q_EMIT open(id); });
+    for (const auto &[text, article] : info.help)
+        leadTo(aside(Help, text), QStringLiteral("https://wiki.archlinux.org/title/") + article);
+    auto *more = new Link(tr("Get help"), this, QStringLiteral("help"));
+    m_links.append({more, m_links.isEmpty() ? 0 : 48, column});
+    leadTo(more, QStringLiteral("https://github.com/nomi-san/labw10"));
+}
+
 void Page::reveal(const QString &title)
 {
-    for (const Entry &e : m_entries) {
+    for (const Entry &e : m_entries + m_links) {
         auto *b = qobject_cast<QAbstractButton *>(e.widget);
         if (e.widget->isHidden() || (b ? b->text() : e.widget->accessibleName()) != title)
             continue;

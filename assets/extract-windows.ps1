@@ -85,7 +85,9 @@ $glyphs = [ordered]@{
 $sizes = 10, 12, 13, 14, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96
 foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, $(if ($k -eq 'user') { $sizes + 100, 125, 150, 200 } else { $sizes }), "$Out\glyphs") }
 [Glyphs]::SaveFitted('Segoe UI Symbol', 0xE2F9, 'gear', $sizes, "$Out\glyphs", 0.75)
-"symbols              $($glyphs.Count + 1)"
+if ([Glyphs]::Add("$R\Windows.UI.SettingsAppThreshold\SystemSettings\Assets\Fonts\SetMDL2.ttf")) { [Glyphs]::Save('Settings MDL2 Assets', 0xEA6B, 'help', $sizes, "$Out\glyphs") }
+else { [Glyphs]::Save('Segoe MDL2 Assets', 0xE897, 'help', $sizes, "$Out\glyphs") }
+"symbols              $($glyphs.Count + 2)"
 
 # The "Windows Default" pointers, or with -MyPointers the ones this PC uses.
 $names = [ordered]@{

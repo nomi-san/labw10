@@ -19,6 +19,7 @@ public:
     enum Kind { Body, Grey, Heading, Small, Strong, Wrong }; // the last one is for errors
     explicit Text(const QString &text, Kind kind = Body, QWidget *parent = nullptr);
     void setText(const QString &text);
+    void setKind(Kind kind);
     QString text() const { return m_text; }
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override;
@@ -116,16 +117,21 @@ private:
     bool m_strong = false;
 };
 
-// Blue text that opens something
+// Blue text that opens something, maybe with a symbol in front of it
 class Link : public QPushButton
 {
     Q_OBJECT
 public:
-    explicit Link(const QString &text, QWidget *parent = nullptr);
+    explicit Link(const QString &text, QWidget *parent = nullptr, const QString &symbol = {});
     QSize sizeHint() const override;
+    int heightForWidth(int width) const override; // a long one wraps where there is less room
 
 protected:
     void paintEvent(QPaintEvent *) override;
+
+private:
+    const QString m_symbol;
+    const int m_left; // where the text begins
 };
 
 // A symbol in a square with a text next to it: a button, or with an accent coloured square only information

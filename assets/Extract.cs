@@ -215,6 +215,11 @@ public static class Theme {
 }
 
 public static class Glyphs {
+    // Fonts that are not installed because only one part of Windows uses them
+    static readonly System.Drawing.Text.PrivateFontCollection own = new System.Drawing.Text.PrivateFontCollection();
+    public static bool Add(string file) { if (!File.Exists(file)) return false; own.AddFontFile(file); return true; }
+    static FontFamily Family(string name) { foreach (var f in own.Families) if (f.Name == name) return f; return new FontFamily(name); }
+
     public static void Tinted(string font, int code, int rgb, int s, string file) {
         using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) {
             using (var g = Graphics.FromImage(b)) using (var f = new Font(font, s, FontStyle.Regular, GraphicsUnit.Pixel)) using (var br = new SolidBrush(Color.FromArgb(255, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255))) {
@@ -239,7 +244,7 @@ public static class Glyphs {
     public static void Save(string font, int code, string name, int[] sizes, string dir) {
         Directory.CreateDirectory(dir);
         foreach (var s in sizes) using (var b = new Bitmap(s, s, PixelFormat.Format32bppArgb)) {
-            using (var g = Graphics.FromImage(b)) using (var f = new Font(font, s, FontStyle.Regular, GraphicsUnit.Pixel)) {
+            using (var g = Graphics.FromImage(b)) using (var f = new Font(Family(font), s, FontStyle.Regular, GraphicsUnit.Pixel)) {
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 g.DrawString(char.ConvertFromUtf32(code), f, Brushes.White, 0, 0, StringFormat.GenericTypographic);
             }
