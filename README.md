@@ -6,9 +6,9 @@ labw10 is a desktop for Debian 13, Arch Linux, Fedora 45 and openSUSE Tumbleweed
 taskbar, the start menu, the tray popups, the window frames, and a matching style for Qt and GTK programs. It runs on Wayland
 with the [labwc](https://labwc.github.io) window manager. The shell is written from scratch in C++ and Qt 6.
 
-> **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery and
-> brightness have had little testing on real hardware. Reports from other computers are very welcome. The messages of the
-> desktop help with that: `journalctl -b -t labw10 -t labw10-login`
+> **Status:** young. It is developed in a virtual machine, and one laptop runs it so far. Wi-Fi, Bluetooth, battery,
+> brightness, power modes and sleep have had little testing on real hardware. Reports from other computers are very welcome.
+> The messages of the desktop help with that: `journalctl -b -t labw10 -t labw10-login`
 
 ## What you get
 
@@ -19,9 +19,11 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type. Its button shows the logo of
   your distribution.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
+- **Power settings** as on a Windows laptop: when the screen goes off and the computer sleeps, the power mode, and battery
+  saver.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Animations and shadows** as in Windows 10, for windows, menus, the taskbar and its popups. You can turn off each kind.
-- **Settings app** for displays, background, colors, fonts, the lock screen, Start, the taskbar and visual effects.
+- **Settings app** for displays, power, background, colors, fonts, the lock screen, Start, the taskbar and visual effects.
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu. The login
   screen can start other desktops too.
@@ -90,6 +92,8 @@ password of root.
   work on your computer, a login with text takes its place.
 - Programs that are registered to start at sign-in start here too. [Task Manager](#task-manager) can turn them off.
 - A small service for Task Manager is added. It runs as root, but only while Task Manager is open.
+- The service `power-profiles-daemon` is installed for the [power modes](#battery-and-power). A computer that already has
+  TLP, `tuned-ppd` or another program of this kind keeps it, and nothing is added.
 - On Arch, Fedora and openSUSE, another service builds labw10 again [after updates of Qt](#after-updates-of-qt).
 - On Debian, NetworkManager takes over network cards that use plain DHCP, including Wi-Fi with a normal password. If that
   fails, the old setup comes back. The original file is kept as `/etc/network/interfaces.before-labw10`.
@@ -195,6 +199,8 @@ Win+I opens the Settings app. Changes apply at once.
 | Page | What you can change |
 | --- | --- |
 | Display | brightness, scale, resolution, orientation, refresh rate, how several screens are arranged, and the graphics settings |
+| Power & sleep | when the screen goes off and the computer sleeps, and the power mode |
+| Battery | battery saver. This page is only there on computers with a battery |
 | Background | a picture, a color, a slideshow, or a new picture every day |
 | Colors | the accent color, and whether the taskbar, Start and title bars show it |
 | Lock screen | the picture of the lock screen and the login screen |
@@ -226,11 +232,31 @@ This page is behind a link on the Display page.
   card, as in VMware, it is off from the start. There, each of these programs would load a driver that draws with the
   processor and takes 50 to 120 MB. GTK 3 programs never use the graphics card for their windows.
 
+### Battery and power
+
+These are the times at first. You can change them under Power & sleep.
+
+| | The screen goes off after | The computer sleeps after |
+| --- | --- | --- |
+| Laptop on battery | 5 minutes | 15 minutes |
+| Laptop that is plugged in, or a computer without a battery | 10 minutes | never |
+| Virtual machine | never | never |
+
+- A video keeps the screen on, and music keeps the computer awake. Firefox reports only videos with sound.
+- After sleep you need your password again, but not if only the screen was off.
+- The lock screen and the login screen go dark after a minute, except in virtual machines.
+- **Power mode:** the slider in the battery popup and under Power & sleep chooses between battery life and speed. A laptop
+  remembers one choice for battery and one for when it is plugged in. If the slider is missing, the computer has no service
+  for it, or uses TLP or laptop-mode-tools, which labw10 cannot change.
+- **Battery saver** turns on by itself at 20%, and off again when you plug in the computer. Meanwhile the most economical
+  power mode counts, the screen is 30% darker, nothing moves, and the slideshow and new daily pictures have to wait.
+  Notifications still appear.
+
 ### Visual effects
 
 This page is behind the tile **Ease of Access**. One switch is for everything that moves and one for all shadows. The boxes
 below them turn off single kinds, such as the animations of windows or the shadow under menus. GTK programs and Firefox follow
-the switch for animations too.
+the switch for animations too. While battery saver is on, nothing moves, whatever you have chosen here.
 
 - The shadow under the mouse pointer is off at first, as in Windows 10. Programs made with Qt 5 and those that use the older
   window system X11 change their pointer only when you start them again.
