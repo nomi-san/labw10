@@ -1,0 +1,1153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Mon, 28 Dec 2026 19:30:32 +0700
+Subject: [PATCH] menu: give menus, lists and tooltips shadows and motion
+
+With <menu><dropShadows>yes</dropShadows>, menus, drop-down lists and tooltips
+cast the small shadow of Windows 10. With <menu><animations>yes</animations>
+they fade in, lists come out of their box like a drawer, and the chosen entry
+of a menu fades out. This applies to labwc's own menus and to those of all
+programs, on Wayland and X11.
+
+To fade in a popup, a picture of the place as it was before is laid over it
+and fades out. So the popup gets input at once, and it does not matter what it
+consists of.
+
+A program can tell which entry was chosen: it limits the input region of the
+menu to this entry before the menu closes.
+---
+ docs/labwc-config.5.scd  |  13 +
+ include/animation.h      |   9 +
+ include/config/rcxml.h   |   2 +
+ include/popup-effects.h  |  33 ++
+ src/animation.c          |  58 +++-
+ src/config/rcxml.c       |   6 +
+ src/desktop.c            |  12 +-
+ src/input/cursor.c       |   2 +
+ src/input/touch.c        |   2 +
+ src/layers.c             |   3 +
+ src/menu/menu.c          |   6 +
+ src/meson.build          |   1 +
+ src/output.c             |   3 +
+ src/popup-effects.c      | 681 +++++++++++++++++++++++++++++++++++++++
+ src/xdg-popup.c          |   3 +
+ src/xwayland-unmanaged.c |  15 +-
+ 16 files changed, 824 insertions(+), 25 deletions(-)
+ create mode 100644 include/popup-effects.h
+ create mode 100644 src/popup-effects.c
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index 38a593c..3a3c743 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -1573,6 +1573,8 @@ situation.
+ <menu>
+   <ignoreButtonReleasePeriod>250</ignoreButtonReleasePeriod>
+   <showIcons>yes</showIcons>
++  <animations>no</animations>
++  <dropShadows>no</dropShadows>
+ </menu>
+ ```
+ 
+@@ -1591,6 +1593,17 @@ situation.
+ 	Default is yes. Requires libsfdo. If labwc is built without it, no
+ 	icons will be shown.
+ 
++*<menu><animations>* [yes|no]
++	Fade in menus and tooltips, slide drop-down lists out of their box, and
++	fade out the chosen entry of a menu. This applies to menus of labwc and
++	of all programs. A menu that is opened with the keyboard still appears
++	at once. Default is no.
++
++*<menu><dropShadows>* [yes|no]
++	Draw a small shadow at the right side of menus, drop-down lists and
++	tooltips and below them, if they are opaque. A shadow that a program
++	draws around such a popup itself is never shown. Default is no.
++
+ ## MAGNIFIER
+ 
+ ```
+diff --git a/include/animation.h b/include/animation.h
+index 24eda8c..d450de6 100644
+--- a/include/animation.h
++++ b/include/animation.h
+@@ -8,6 +8,8 @@
+ struct output;
+ struct view;
+ struct wlr_box;
++struct wlr_buffer;
++struct wlr_output;
+ struct wlr_scene_node;
+ struct wlr_surface;
+ 
+@@ -36,6 +38,13 @@ void animation_send_frame_done(struct output *output, struct timespec *now);
+ struct wlr_scene_node *animation_node_at(double x, double y,
+ 	double *sx, double *sy);
+ 
++/*
++ * Draws the node, with everything below it, as it looks on the output. The new
++ * buffer shows the box, which is in layout coordinates.
++ */
++struct wlr_buffer *animation_draw_node(struct wlr_scene_node *node,
++	const struct wlr_box *box, struct wlr_output *output);
++
+ /* While paused, views appear and vanish at once */
+ void animation_pause(bool pause);
+ void animation_finish_all(void);
+diff --git a/include/config/rcxml.h b/include/config/rcxml.h
+index f914e8d..c7f60da 100644
+--- a/include/config/rcxml.h
++++ b/include/config/rcxml.h
+@@ -217,6 +217,8 @@ struct rcxml {
+ 	/* Menu */
+ 	unsigned int menu_ignore_button_release_period;
+ 	bool menu_show_icons;
++	bool menu_animations;
++	bool menu_shadows;
+ 
+ 	/* Magnifier */
+ 	int mag_width;
+diff --git a/include/popup-effects.h b/include/popup-effects.h
+new file mode 100644
+index 0000000..ddc77c2
+--- /dev/null
++++ b/include/popup-effects.h
+@@ -0,0 +1,33 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_POPUP_EFFECTS_H
++#define LABWC_POPUP_EFFECTS_H
++
++#include <stdbool.h>
++
++struct wlr_output;
++struct wlr_scene_node;
++struct wlr_scene_tree;
++struct wlr_surface;
++
++/*
++ * Gives a popup of a program its shadow, and lets it appear with an animation.
++ * The tree holds the surface and nothing else, and has the place of the popup.
++ */
++void popup_effects_attach(struct wlr_scene_tree *tree,
++	struct wlr_surface *surface);
++
++/* The same for a menu of labwc itself, each time when it opens */
++void popup_effects_show_menu(struct wlr_scene_tree *tree, int width, int height,
++	bool is_submenu);
++
++/* Lets an entry of a menu that is about to close stay and fade out */
++void popup_effects_leave_entry(struct wlr_scene_node *entry, int width,
++	int height);
++
++/* To be called when a button is pressed or the screen is touched */
++void popup_effects_handle_press(void);
++
++/* To be called before each frame is drawn */
++void popup_effects_update(struct wlr_output *output);
++
++#endif /* LABWC_POPUP_EFFECTS_H */
+diff --git a/src/animation.c b/src/animation.c
+index 749a4cf..9030bc5 100644
+--- a/src/animation.c
++++ b/src/animation.c
+@@ -14,6 +14,7 @@
+ #include <math.h>
+ #include <string.h>
+ #include <time.h>
++#include <wlr/render/allocator.h>
+ #include <wlr/render/pass.h>
+ #include <wlr/render/pixman.h>
+ #include <wlr/render/swapchain.h>
+@@ -251,6 +252,52 @@ draw_node(struct wlr_scene_node *node, const struct wlr_box *box, void *data)
+ 	wlr_texture_destroy(own_texture);
+ }
+ 
++static bool
++draw(struct wlr_scene_node *node, int x, int y, struct canvas *canvas,
++		struct wlr_buffer *buffer)
++{
++	canvas->pass = wlr_renderer_begin_buffer_pass(server.renderer, buffer, NULL);
++	if (!canvas->pass) {
++		return false;
++	}
++	wlr_render_pass_add_rect(canvas->pass, &(struct wlr_render_rect_options){
++		.box = {.width = buffer->width, .height = buffer->height},
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	for_each_node(node, x, y, draw_node, canvas);
++	return wlr_render_pass_submit(canvas->pass);
++}
++
++struct wlr_buffer *
++animation_draw_node(struct wlr_scene_node *node, const struct wlr_box *box,
++		struct wlr_output *output)
++{
++	if (!output->swapchain || wlr_box_empty(box)) {
++		return NULL;
++	}
++	struct wlr_box screen;
++	wlr_output_layout_get_box(server.output_layout, output, &screen);
++	float scale = output->scale;
++	struct canvas canvas = {
++		.scale = scale,
++		.left = round((box->x - screen.x) * scale),
++		.top = round((box->y - screen.y) * scale),
++	};
++	int right = round((box->x + box->width - screen.x) * scale);
++	int bottom = round((box->y + box->height - screen.y) * scale);
++	struct wlr_drm_format format = output->swapchain->format;
++	format.format = DRM_FORMAT_ARGB8888;
++	struct wlr_buffer *buffer = wlr_allocator_create_buffer(server.allocator,
++		right - canvas.left, bottom - canvas.top, &format);
++	int x, y;
++	wlr_scene_node_coords(node, &x, &y);
++	if (buffer && !draw(node, x - screen.x, y - screen.y, &canvas, buffer)) {
++		wlr_buffer_drop(buffer);
++		return NULL;
++	}
++	return buffer;
++}
++
+ /* Draws the window into the picture, unless nothing has changed since */
+ static bool
+ take_picture(struct animation *animation)
+@@ -324,16 +371,7 @@ take_picture(struct animation *animation)
+ 	if (!buffer) {
+ 		return false;
+ 	}
+-	bool success = false;
+-	canvas.pass = wlr_renderer_begin_buffer_pass(server.renderer, buffer, NULL);
+-	if (canvas.pass) {
+-		wlr_render_pass_add_rect(canvas.pass, &(struct wlr_render_rect_options){
+-			.box = {.width = width, .height = height},
+-			.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+-		});
+-		for_each_node(node, x, y, draw_node, &canvas);
+-		success = wlr_render_pass_submit(canvas.pass);
+-	}
++	bool success = draw(node, x, y, &canvas, buffer);
+ 	if (success) {
+ 		wlr_scene_buffer_set_buffer(animation->picture, buffer);
+ 		animation->drawn = survey.hash;
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index 8dc36b1..40fbb30 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -1490,6 +1490,10 @@ entry(xmlNode *node, char *nodename, char *content)
+ 		rc.menu_ignore_button_release_period = atoi(content);
+ 	} else if (!strcasecmp(nodename, "showIcons.menu")) {
+ 		set_bool(content, &rc.menu_show_icons);
++	} else if (!strcasecmp(nodename, "animations.menu")) {
++		set_bool(content, &rc.menu_animations);
++	} else if (!strcasecmp(nodename, "dropShadows.menu")) {
++		set_bool(content, &rc.menu_shadows);
+ 	} else if (!strcasecmp(nodename, "width.magnifier")) {
+ 		rc.mag_width = atoi(content);
+ 	} else if (!strcasecmp(nodename, "height.magnifier")) {
+@@ -1661,6 +1665,8 @@ rcxml_init(void)
+ 
+ 	rc.menu_ignore_button_release_period = 250;
+ 	rc.menu_show_icons = true;
++	rc.menu_animations = false;
++	rc.menu_shadows = false;
+ 
+ 	rc.mag_width = 400;
+ 	rc.mag_height = 400;
+diff --git a/src/desktop.c b/src/desktop.c
+index 2dfbf49..033ef30 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -455,15 +455,6 @@ get_unblocked_cursor_context(void)
+ 
+ 	avoid_edge_rounding_issues(&ret);
+ 
+-#if HAVE_XWAYLAND
+-	/* TODO: attach LAB_NODE_UNMANAGED node-descriptor to unmanaged surfaces */
+-	if (node->type == WLR_SCENE_NODE_BUFFER) {
+-		if (node->parent == server.unmanaged_tree) {
+-			ret.type = LAB_NODE_UNMANAGED;
+-			return ret;
+-		}
+-	}
+-#endif
+ 	while (node) {
+ 		struct node_descriptor *desc = node->data;
+ 		if (desc) {
+@@ -479,7 +470,8 @@ get_unblocked_cursor_context(void)
+ 				}
+ 				return ret;
+ 			case LAB_NODE_LAYER_SURFACE:
+-				ret.type = LAB_NODE_LAYER_SURFACE;
++			case LAB_NODE_UNMANAGED:
++				ret.type = desc->type;
+ 				return ret;
+ 			case LAB_NODE_LAYER_POPUP:
+ 			case LAB_NODE_SESSION_LOCK_SURFACE:
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 8376f20..d8d978a 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -34,6 +34,7 @@
+ #include "layers.h"
+ #include "menu/menu.h"
+ #include "output.h"
++#include "popup-effects.h"
+ #include "resistance.h"
+ #include "resize-outlines.h"
+ #include "ssd.h"
+@@ -1246,6 +1247,7 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ 
+ 	/* Used on next button release to check if it can close menu or select menu item */
+ 	press_msec = time_msec;
++	popup_effects_handle_press();
+ 
+ 	if (ctx.view || ctx.surface) {
+ 		/* Store cursor context for later action processing */
+diff --git a/src/input/touch.c b/src/input/touch.c
+index 785246a..7d6e20f 100644
+--- a/src/input/touch.c
++++ b/src/input/touch.c
+@@ -16,6 +16,7 @@
+ #include "config/touch.h"
+ #include "idle.h"
+ #include "labwc.h"
++#include "popup-effects.h"
+ #include "ssd.h"
+ #include "view.h"
+ 
+@@ -140,6 +141,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+ 	struct wlr_touch_down_event *event = data;
+ 
+ 	idle_manager_notify_activity(seat->wlr_seat);
++	popup_effects_handle_press();
+ 
+ 	/* Compute layout => surface offset and save for this touch point */
+ 	struct touch_point *touch_point = znew(*touch_point);
+diff --git a/src/layers.c b/src/layers.c
+index 83bd88f..fd10d65 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -23,6 +23,7 @@
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
++#include "popup-effects.h"
+ 
+ #define LAB_LAYERSHELL_VERSION 4
+ 
+@@ -585,6 +586,8 @@ create_popup(struct wlr_xdg_popup *wlr_popup,
+ 	/* In support of IME popup */
+ 	wlr_popup->base->surface->data = popup->scene_tree;
+ 
++	popup_effects_attach(popup->scene_tree, wlr_popup->base->surface);
++
+ 	node_descriptor_create(&popup->scene_tree->node,
+ 		LAB_NODE_LAYER_POPUP, /*view*/ NULL, popup);
+ 
+diff --git a/src/menu/menu.c b/src/menu/menu.c
+index 2fee222..efe5478 100644
+--- a/src/menu/menu.c
++++ b/src/menu/menu.c
+@@ -28,6 +28,7 @@
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
++#include "popup-effects.h"
+ #include "scaled-buffer/scaled-font-buffer.h"
+ #include "scaled-buffer/scaled-icon-buffer.h"
+ #include "theme.h"
+@@ -1407,6 +1408,8 @@ open_menu(struct menu *menu, struct wlr_box anchor_rect)
+ 	}
+ 	menu_reposition(menu, anchor_rect);
+ 	wlr_scene_node_set_enabled(&menu->scene_tree->node, true);
++	popup_effects_show_menu(menu->scene_tree, menu->size.width,
++		menu->size.height, /* is_submenu */ !!menu->parent);
+ }
+ 
+ static void open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect);
+@@ -1689,6 +1692,9 @@ menu_execute_item(struct menuitem *item)
+ 		return false;
+ 	}
+ 
++	popup_effects_leave_entry(&item->tree->node,
++		item->parent->size.width - 2 * rc.theme->menu_border_width,
++		rc.theme->menu_item_height);
+ 	menu_close(server.menu_current);
+ 	server.menu_current = NULL;
+ 	seat_focus_override_end(&server.seat, /*restore_focus*/ true);
+diff --git a/src/meson.build b/src/meson.build
+index d56a607..5142927 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -17,6 +17,7 @@ labwc_sources = files(
+   'output-virtual.c',
+   'overlay.c',
+   'placement.c',
++  'popup-effects.c',
+   'regions.c',
+   'resistance.c',
+   'resize-outlines.c',
+diff --git a/src/output.c b/src/output.c
+index 2b1e78e..419837b 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -35,6 +35,7 @@
+ #include "node.h"
+ #include "output-state.h"
+ #include "output-virtual.h"
++#include "popup-effects.h"
+ #include "regions.h"
+ #include "session-lock.h"
+ #include "view.h"
+@@ -270,6 +271,8 @@ handle_output_frame(struct wl_listener *listener, void *data)
+ 	}
+ #endif
+ 
++	popup_effects_update(output->wlr_output);
++
+ 	struct wlr_scene_output *scene_output = output->scene_output;
+ 	struct wlr_output_state *pending = &output->pending;
+ 
+diff --git a/src/popup-effects.c b/src/popup-effects.c
+new file mode 100644
+index 0000000..e26f4d3
+--- /dev/null
++++ b/src/popup-effects.c
+@@ -0,0 +1,681 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Menus, drop-down lists and tooltips cast a small shadow. They fade in, and a
++ * list comes out of its box like a drawer. An entry that was chosen stays a
++ * little longer than the rest of its menu and fades out. This is done here and
++ * not by the programs, so that it is the same for all of them.
++ *
++ * Whatever fades is a picture that fades out: either one of the entry, or one
++ * of the place where a menu opens, which lies on top of the menu.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include "popup-effects.h"
++#include <math.h>
++#include <time.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_cursor.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_output_layout.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_xdg_shell.h>
++#include "animation.h"
++#include "buffer.h"
++#include "common/list.h"
++#include "common/macros.h"
++#include "common/mem.h"
++#include "common/scene-helpers.h"
++#include "config.h"
++#include "config/rcxml.h"
++#include "labwc.h"
++#include "output.h"
++#include "scaled-buffer/scaled-buffer.h"
++
++#if HAVE_XWAYLAND
++#include <wlr/xwayland.h>
++#endif
++
++#define FADE_IN_MENU_MS 170
++#define FADE_IN_TOOLTIP_MS 200
++#define FADE_OUT_ENTRY_MS 290
++#define SLIDE_MS 175
++
++/* The first frame already shows a little */
++#define HEAD_START_US 10000
++
++/* The width of the shadow is the same at every scale */
++#define SHADOW_PIXELS 5
++/* Its buffers are wider: this many units are whole pixels at every usual scale */
++#define SHADOW_ROOM 20
++
++struct clock {
++	int64_t start_us; /* 0 before the first frame */
++	int duration_ms;
++};
++
++struct fade {
++	struct wl_list link; /* fades */
++	struct wlr_scene_buffer *picture;
++	struct clock clock;
++	int x, y; /* the picture is of no use elsewhere */
++	struct wl_listener destroy;
++};
++
++enum slide {
++	SLIDE_NONE = 0,
++	SLIDE_DOWN, /* like a drawer: the last entry comes out first */
++	SLIDE_UP,
++	SLIDE_BOTH, /* the list covers its box and opens from there */
++};
++
++enum kind {
++	KIND_OTHER = 0, /* of no concern here */
++	KIND_MENU,
++	KIND_SUBMENU,
++	KIND_LIST,
++	KIND_TOOLTIP,
++};
++
++struct popup_effects {
++	struct wl_list link; /* popups */
++	struct wlr_scene_tree *tree;
++	struct wlr_scene_node *content; /* in the tree, beside the shadow */
++	struct wlr_surface *surface; /* NULL for a menu of labwc itself */
++	enum kind kind;
++	bool is_shown;
++
++	struct wlr_box box; /* the popup in its surface */
++	int x, y; /* the popup in the tree */
++	bool is_opaque;
++
++	struct wlr_scene_tree *shadow; /* NULL if there is none */
++	struct scaled_buffer *shadow_right;
++	struct scaled_buffer *shadow_bottom;
++
++	enum slide slide;
++	struct clock clock;
++	int above, below; /* what a list that covers its box has there */
++
++	struct wlr_scene_buffer *chosen; /* picture of the chosen entry */
++
++	struct wl_listener unmap;
++	struct wl_listener commit;
++	struct wl_listener destroy;
++};
++
++static struct wl_list fades = WL_LIST_INIT(&fades);
++static struct wl_list popups = WL_LIST_INIT(&popups);
++
++static int64_t pressed_us; /* 0 once a menu has appeared since */
++
++static int64_t
++now_us(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
++
++void
++popup_effects_handle_press(void)
++{
++	pressed_us = now_us();
++}
++
++/*
++ * As in Windows, a menu appears at once if it was opened with the keyboard, or
++ * if it takes turns with another one of a menu bar.
++ */
++static bool
++was_opened_by_press(void)
++{
++	bool is_recent = now_us() - pressed_us < 1000000;
++	pressed_us = 0;
++	return is_recent;
++}
++
++/* From 0 to 1 */
++static double
++get_progress(struct clock *clock)
++{
++	int64_t now = now_us();
++	if (!clock->start_us) {
++		clock->start_us = now - HEAD_START_US;
++	}
++	double progress = (now - clock->start_us) / 1000.0 / clock->duration_ms;
++	return MIN(progress, 1);
++}
++
++static bool
++never_accepts_input(struct wlr_scene_buffer *buffer, double *sx, double *sy)
++{
++	return false;
++}
++
++/* How dark the shadow is so many pixels inside of its edge, from 0 to 1 */
++static double
++get_shade(int pixels)
++{
++	static const double edge[] = {0.022, 0.111, 0.336, 0.66, 0.885, 0.982};
++	if (pixels < 0) {
++		return 0;
++	}
++	return pixels < (int)ARRAY_SIZE(edge) ? edge[pixels] : 1;
++}
++
++/* Draws the part at the right side of the popup or the one below it */
++static struct lab_data_buffer *
++create_shadow_buffer(struct scaled_buffer *self, double scale)
++{
++	struct popup_effects *popup = self->data;
++	struct lab_data_buffer *buffer =
++		buffer_create_cairo(self->width, self->height, scale);
++	if (!buffer) {
++		return NULL;
++	}
++
++	bool is_right = self == popup->shadow_right;
++	bool is_tooltip = popup->kind == KIND_TOOLTIP;
++	int length = lround(scale
++		* (is_right ? self->height - SHADOW_ROOM : self->width));
++	uint32_t *row = buffer->data;
++	for (int y = 0; y < buffer->base.height; y++) {
++		for (int x = 0; x < buffer->base.width; x++) {
++			double across = get_shade(
++				SHADOW_PIXELS - 1 - (is_right ? x : y));
++			/* The shadow begins below the corner of the popup */
++			int position = is_right ? y : x;
++			int from_start = position < SHADOW_PIXELS ? -1
++				: position - SHADOW_PIXELS + !is_tooltip;
++			int to_end = length + SHADOW_PIXELS - 1 - position;
++			double along = get_shade(MIN(from_start, to_end));
++			double shade = is_tooltip
++				? MIN(across, along) : across * along;
++			row[x] = (uint32_t)lround(128 * shade) << 24;
++		}
++		row += buffer->stride / sizeof(*row);
++	}
++	return buffer;
++}
++
++static struct scaled_buffer *
++create_shadow_part(struct popup_effects *popup)
++{
++	static const struct scaled_buffer_impl impl = {
++		.create_buffer = create_shadow_buffer,
++	};
++	struct scaled_buffer *part =
++		scaled_buffer_create(popup->shadow, &impl, /* drop_buffer */ true);
++	part->data = popup;
++	part->scene_buffer->point_accepts_input = never_accepts_input;
++	return part;
++}
++
++static void
++place_shadow_part(struct scaled_buffer *part, int x, int y, int width,
++		int height, bool show)
++{
++	if (part->width != width || part->height != height) {
++		scaled_buffer_request_update(part, width, height);
++	}
++	wlr_scene_node_set_position(&part->scene_buffer->node, x, y);
++	wlr_scene_node_set_enabled(&part->scene_buffer->node, show);
++}
++
++/* Puts the shadow around the part of the popup that is to be seen */
++static void
++place_shadow(struct popup_effects *popup, int top, int height)
++{
++	if (!rc.menu_shadows || !popup->is_opaque || !popup->kind) {
++		if (popup->shadow) {
++			wlr_scene_node_set_enabled(&popup->shadow->node, false);
++		}
++		return;
++	}
++	if (!popup->shadow) {
++		popup->shadow = lab_wlr_scene_tree_create(popup->tree);
++		wlr_scene_node_lower_to_bottom(&popup->shadow->node);
++		/* The parts are not to be drawn before they have a size */
++		wlr_scene_node_set_enabled(&popup->shadow->node, false);
++		popup->shadow_right = create_shadow_part(popup);
++		popup->shadow_bottom = create_shadow_part(popup);
++	}
++	wlr_scene_node_set_position(&popup->shadow->node,
++		popup->x, popup->y + top);
++
++	/* It does not fall on the screen beside or below this one */
++	int width = popup->box.width;
++	int lx, ly;
++	wlr_scene_node_coords(&popup->shadow->node, &lx, &ly);
++	struct output *output =
++		output_nearest_to(lx + width / 2, ly + height / 2);
++	struct wlr_box screen = {0};
++	double shadow_width = 0;
++	if (output) {
++		wlr_output_layout_get_box(server.output_layout,
++			output->wlr_output, &screen);
++		shadow_width = SHADOW_PIXELS / output->wlr_output->scale;
++	}
++	place_shadow_part(popup->shadow_right, width, 0,
++		SHADOW_ROOM, height + SHADOW_ROOM,
++		lx + width + shadow_width <= screen.x + screen.width);
++	place_shadow_part(popup->shadow_bottom, 0, height,
++		width, SHADOW_ROOM,
++		ly + height + shadow_width <= screen.y + screen.height);
++	wlr_scene_node_set_enabled(&popup->shadow->node, true);
++}
++
++/* Shows what the node looks like in this place, which is in layout coordinates */
++static struct wlr_scene_buffer *
++create_picture(struct wlr_scene_tree *parent, struct wlr_scene_node *node,
++		const struct wlr_box *box)
++{
++	struct output *output = output_nearest_to(
++		box->x + box->width / 2, box->y + box->height / 2);
++	struct wlr_buffer *buffer = output
++		? animation_draw_node(node, box, output->wlr_output) : NULL;
++	if (!buffer) {
++		return NULL;
++	}
++	struct wlr_scene_buffer *picture =
++		lab_wlr_scene_buffer_create(parent, buffer);
++	wlr_buffer_drop(buffer); /* the scene holds it now */
++	int x, y;
++	wlr_scene_node_coords(&parent->node, &x, &y);
++	wlr_scene_node_set_position(&picture->node, box->x - x, box->y - y);
++	wlr_scene_buffer_set_dest_size(picture, box->width, box->height);
++	picture->point_accepts_input = never_accepts_input;
++	return picture;
++}
++
++static void
++handle_picture_destroy(struct wl_listener *listener, void *data)
++{
++	struct fade *fade = wl_container_of(listener, fade, destroy);
++	wl_list_remove(&fade->destroy.link);
++	wl_list_remove(&fade->link);
++	free(fade);
++}
++
++/* The picture is destroyed in the end */
++static void
++fade_out(struct wlr_scene_buffer *picture, int duration_ms)
++{
++	if (!picture) {
++		return;
++	}
++	struct fade *fade = znew(*fade);
++	fade->picture = picture;
++	fade->clock.duration_ms = duration_ms;
++	wlr_scene_node_coords(&picture->node, &fade->x, &fade->y);
++	fade->destroy.notify = handle_picture_destroy;
++	wl_signal_add(&picture->node.events.destroy, &fade->destroy);
++	wl_list_insert(&fades, &fade->link);
++}
++
++static void
++fade_in(struct popup_effects *popup, int duration_ms)
++{
++	struct wlr_scene_node *node = &popup->tree->node;
++	struct wlr_box box = popup->box;
++	wlr_scene_node_coords(node, &box.x, &box.y);
++	box.x += popup->x;
++	box.y += popup->y;
++
++	/* The place as it is without the popup. This is not to be shown. */
++	bool was_enabled = node->enabled;
++	node->enabled = false;
++	struct wlr_scene_buffer *picture =
++		create_picture(popup->tree, &server.scene->tree.node, &box);
++	node->enabled = was_enabled;
++	fade_out(picture, duration_ms);
++}
++
++static void
++stop_fade(struct popup_effects *popup)
++{
++	struct fade *fade, *tmp;
++	wl_list_for_each_safe(fade, tmp, &fades, link) {
++		if (fade->picture->node.parent == popup->tree) {
++			wlr_scene_node_destroy(&fade->picture->node);
++		}
++	}
++}
++
++/*
++ * Shows the popup between top and bottom only. What a program draws around an
++ * opaque popup is a shadow of its own, and never shown.
++ */
++static void
++show_part(struct popup_effects *popup, int top, int bottom, int shift)
++{
++	const struct wlr_box *box = &popup->box;
++	if (popup->surface) {
++		struct wlr_box clip = {
++			.x = box->x,
++			.y = box->y + top - shift,
++			.width = box->width,
++			.height = bottom - top,
++		};
++		bool is_cut = popup->slide || (popup->is_opaque && popup->kind);
++		wlr_scene_subsurface_tree_set_clip(popup->content,
++			is_cut ? &clip : NULL);
++		wlr_scene_node_set_position(popup->content,
++			popup->x - box->x, popup->y - box->y + shift);
++	}
++	place_shadow(popup, top, bottom - top);
++}
++
++static void
++show_slide(struct popup_effects *popup, double progress)
++{
++	int height = popup->box.height;
++	int hidden = MIN(lround((1 - progress) * height), height - 1);
++	if (progress == 1) {
++		popup->slide = SLIDE_NONE;
++	}
++	switch (popup->slide) {
++	case SLIDE_DOWN:
++		show_part(popup, 0, height - hidden, -hidden);
++		break;
++	case SLIDE_UP:
++		show_part(popup, hidden, height, hidden);
++		break;
++	case SLIDE_BOTH:
++		show_part(popup, lround((1 - progress) * popup->above),
++			height - lround((1 - progress) * popup->below), 0);
++		break;
++	case SLIDE_NONE:
++		show_part(popup, 0, height, 0);
++		break;
++	}
++}
++
++void
++popup_effects_update(struct wlr_output *output)
++{
++	struct fade *fade, *tmp;
++	wl_list_for_each_safe(fade, tmp, &fades, link) {
++		double progress = get_progress(&fade->clock);
++		int x, y;
++		wlr_scene_node_coords(&fade->picture->node, &x, &y);
++		if (progress == 1 || x != fade->x || y != fade->y) {
++			wlr_scene_node_destroy(&fade->picture->node);
++		} else {
++			wlr_scene_buffer_set_opacity(fade->picture, 1 - progress);
++			wlr_output_schedule_frame(output);
++		}
++	}
++	struct popup_effects *popup;
++	wl_list_for_each(popup, &popups, link) {
++		if (popup->slide) {
++			show_slide(popup, get_progress(&popup->clock));
++			wlr_output_schedule_frame(output);
++		}
++	}
++}
++
++static void
++forget_chosen_entry(struct popup_effects *popup)
++{
++	if (popup->chosen) {
++		wlr_scene_node_destroy(&popup->chosen->node);
++		popup->chosen = NULL;
++	}
++}
++
++static void
++handle_destroy(struct wl_listener *listener, void *data)
++{
++	struct popup_effects *popup = wl_container_of(listener, popup, destroy);
++	forget_chosen_entry(popup);
++	if (popup->surface) {
++		wl_list_remove(&popup->unmap.link);
++		wl_list_remove(&popup->commit.link);
++	}
++	wl_list_remove(&popup->destroy.link);
++	wl_list_remove(&popup->link);
++	free(popup);
++}
++
++static struct popup_effects *
++create_effects(struct wlr_scene_tree *tree, struct wlr_scene_node *content)
++{
++	struct popup_effects *popup = znew(*popup);
++	popup->tree = tree;
++	popup->content = content;
++	wl_list_insert(&popups, &popup->link);
++	CONNECT_SIGNAL(&tree->node, popup, destroy);
++	return popup;
++}
++
++/*
++ * A menu can tell which of its entries was chosen: it limits its input region
++ * to this entry before it closes.
++ */
++static void
++look_for_chosen_entry(struct popup_effects *popup)
++{
++	forget_chosen_entry(popup);
++	const pixman_box32_t *input =
++		pixman_region32_extents(&popup->surface->input_region);
++	if (!popup->kind || popup->kind == KIND_TOOLTIP || !rc.menu_animations
++			|| input->y2 - input->y1 >= popup->box.height) {
++		return;
++	}
++	int x, y;
++	wlr_scene_node_coords(popup->content, &x, &y);
++	popup->chosen = create_picture(server.menu_tree, popup->content,
++		&(struct wlr_box){
++			.x = x + input->x1,
++			.y = y + input->y1,
++			.width = input->x2 - input->x1,
++			.height = input->y2 - input->y1,
++		});
++	if (popup->chosen) {
++		wlr_scene_node_set_enabled(&popup->chosen->node, false);
++	}
++}
++
++#if HAVE_XWAYLAND
++static enum kind
++get_x11_kind(struct popup_effects *popup)
++{
++	struct wlr_xwayland_surface *xsurface =
++		wlr_xwayland_surface_try_from_wlr_surface(popup->surface);
++	if (!xsurface) {
++		return KIND_OTHER;
++	}
++	if (wlr_xwayland_surface_has_window_type(xsurface,
++			WLR_XWAYLAND_NET_WM_WINDOW_TYPE_TOOLTIP)) {
++		return KIND_TOOLTIP;
++	}
++	if (wlr_xwayland_surface_has_window_type(xsurface,
++			WLR_XWAYLAND_NET_WM_WINDOW_TYPE_COMBO)) {
++		return KIND_LIST;
++	}
++	if (!wlr_xwayland_surface_has_window_type(xsurface,
++				WLR_XWAYLAND_NET_WM_WINDOW_TYPE_MENU)
++			&& !wlr_xwayland_surface_has_window_type(xsurface,
++				WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DROPDOWN_MENU)
++			&& !wlr_xwayland_surface_has_window_type(xsurface,
++				WLR_XWAYLAND_NET_WM_WINDOW_TYPE_POPUP_MENU)) {
++		return KIND_OTHER;
++	}
++	struct popup_effects *other;
++	wl_list_for_each(other, &popups, link) {
++		if (other->surface && other->is_shown && other->kind == KIND_MENU) {
++			return KIND_SUBMENU;
++		}
++	}
++	return KIND_MENU;
++}
++#endif
++
++static enum kind
++get_kind(struct popup_effects *popup)
++{
++	struct wlr_xdg_popup *xdg_popup =
++		wlr_xdg_popup_try_from_wlr_surface(popup->surface);
++	if (xdg_popup) {
++		struct wlr_xdg_positioner_rules *rules = &xdg_popup->scheduled.rules;
++		return !xdg_popup->seat ? KIND_TOOLTIP
++			: wlr_xdg_popup_try_from_wlr_surface(xdg_popup->parent)
++				? KIND_SUBMENU
++			/* A list is as wide as the box that it belongs to */
++			: rules->size.width == rules->anchor_rect.width
++				? KIND_LIST : KIND_MENU;
++	}
++#if HAVE_XWAYLAND
++	return get_x11_kind(popup);
++#else
++	return KIND_OTHER;
++#endif
++}
++
++static enum slide
++get_slide(struct popup_effects *popup)
++{
++	int height = popup->box.height;
++	struct wlr_xdg_popup *xdg_popup =
++		wlr_xdg_popup_try_from_wlr_surface(popup->surface);
++	if (xdg_popup) {
++		struct wlr_box *anchor = &xdg_popup->scheduled.rules.anchor_rect;
++		int above = anchor->y - xdg_popup->current.geometry.y;
++		int below = height - above - anchor->height;
++		popup->above = MAX(above, 0);
++		popup->below = MAX(below, 0);
++		return above >= height ? SLIDE_UP
++			: below >= height ? SLIDE_DOWN : SLIDE_BOTH;
++	}
++	/* The box of an X11 list is unknown, but the pointer is usually there */
++	int x, y;
++	wlr_scene_node_coords(&popup->tree->node, &x, &y);
++	return y + height <= server.seat.cursor->y ? SLIDE_UP : SLIDE_DOWN;
++}
++
++static void
++update_box(struct popup_effects *popup)
++{
++	struct wlr_surface *surface = popup->surface;
++	struct wlr_xdg_surface *xdg_surface =
++		wlr_xdg_surface_try_from_wlr_surface(surface);
++	struct wlr_box geometry = xdg_surface ? xdg_surface->geometry
++		: (struct wlr_box){
++			.width = surface->current.width,
++			.height = surface->current.height,
++		};
++
++	int nr_rects;
++	const pixman_box32_t *rect =
++		pixman_region32_rectangles(&surface->opaque_region, &nr_rects);
++	struct wlr_box opaque = {0};
++	if (nr_rects == 1) {
++		opaque.x = rect->x1;
++		opaque.y = rect->y1;
++		opaque.width = rect->x2 - rect->x1;
++		opaque.height = rect->y2 - rect->y1;
++	}
++	popup->is_opaque = wlr_box_contains_box(&opaque, &geometry);
++	popup->box = popup->is_opaque ? opaque : geometry;
++	popup->x = popup->box.x - geometry.x;
++	popup->y = popup->box.y - geometry.y;
++}
++
++static void
++appear(struct popup_effects *popup)
++{
++	popup->kind = get_kind(popup);
++	if (rc.menu_animations && popup->kind == KIND_LIST) {
++		popup->slide = get_slide(popup);
++		popup->clock = (struct clock){.duration_ms = SLIDE_MS};
++		show_slide(popup, 0);
++		return;
++	}
++	show_part(popup, 0, popup->box.height, 0);
++	if (rc.menu_animations && popup->kind == KIND_MENU
++			&& was_opened_by_press()) {
++		fade_in(popup, FADE_IN_MENU_MS);
++	} else if (rc.menu_animations && popup->kind == KIND_TOOLTIP) {
++		fade_in(popup, FADE_IN_TOOLTIP_MS);
++	}
++}
++
++static void
++handle_commit(struct wl_listener *listener, void *data)
++{
++	struct popup_effects *popup = wl_container_of(listener, popup, commit);
++	if (!popup->surface->mapped) {
++		return;
++	}
++	update_box(popup);
++	if (!popup->is_shown) {
++		popup->is_shown = true;
++		appear(popup);
++		return;
++	}
++	show_slide(popup, popup->slide ? get_progress(&popup->clock) : 1);
++	if (popup->surface->current.committed & WLR_SURFACE_STATE_INPUT_REGION) {
++		look_for_chosen_entry(popup);
++	}
++}
++
++static void
++handle_unmap(struct wl_listener *listener, void *data)
++{
++	struct popup_effects *popup = wl_container_of(listener, popup, unmap);
++	popup->is_shown = false;
++	popup->slide = SLIDE_NONE;
++	stop_fade(popup);
++	if (popup->chosen) {
++		wlr_scene_node_set_enabled(&popup->chosen->node, true);
++		fade_out(popup->chosen, FADE_OUT_ENTRY_MS);
++		popup->chosen = NULL;
++	}
++}
++
++void
++popup_effects_attach(struct wlr_scene_tree *tree, struct wlr_surface *surface)
++{
++	struct wlr_scene_node *content =
++		wl_container_of(tree->children.next, content, link);
++	struct popup_effects *popup = create_effects(tree, content);
++	popup->surface = surface;
++	CONNECT_SIGNAL(surface, popup, unmap);
++	CONNECT_SIGNAL(surface, popup, commit);
++	handle_commit(&popup->commit, NULL);
++}
++
++void
++popup_effects_show_menu(struct wlr_scene_tree *tree, int width, int height,
++		bool is_submenu)
++{
++	struct popup_effects *popup = NULL, *other;
++	wl_list_for_each(other, &popups, link) {
++		if (other->tree == tree) {
++			popup = other;
++		}
++	}
++	if (!popup) {
++		popup = create_effects(tree, &tree->node);
++	}
++	popup->kind = is_submenu ? KIND_SUBMENU : KIND_MENU;
++	popup->box = (struct wlr_box){.width = width, .height = height};
++	popup->is_opaque = true;
++	show_part(popup, 0, height, 0);
++	stop_fade(popup);
++	if (rc.menu_animations && !is_submenu && was_opened_by_press()) {
++		fade_in(popup, FADE_IN_MENU_MS);
++	}
++}
++
++void
++popup_effects_leave_entry(struct wlr_scene_node *entry, int width, int height)
++{
++	if (rc.menu_animations) {
++		struct wlr_box box = {.width = width, .height = height};
++		wlr_scene_node_coords(entry, &box.x, &box.y);
++		fade_out(create_picture(server.menu_tree, entry, &box),
++			FADE_OUT_ENTRY_MS);
++	}
++}
+diff --git a/src/xdg-popup.c b/src/xdg-popup.c
+index 7ca9ab0..f92fb75 100644
+--- a/src/xdg-popup.c
++++ b/src/xdg-popup.c
+@@ -14,6 +14,7 @@
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
++#include "popup-effects.h"
+ #include "view.h"
+ 
+ struct xdg_popup {
+@@ -166,6 +167,8 @@ xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup)
+ 	wlr_popup->base->surface->data =
+ 		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
+ 	die_if_null(wlr_popup->base->surface->data);
++	popup_effects_attach(wlr_popup->base->surface->data,
++		wlr_popup->base->surface);
+ 
+ 	node_descriptor_create(wlr_popup->base->surface->data,
+ 		LAB_NODE_XDG_POPUP, view, /*data*/ NULL);
+diff --git a/src/xwayland-unmanaged.c b/src/xwayland-unmanaged.c
+index 89d40e8..af4babb 100644
+--- a/src/xwayland-unmanaged.c
++++ b/src/xwayland-unmanaged.c
+@@ -7,7 +7,10 @@
+ #include "common/list.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
++#include "common/scene-helpers.h"
+ #include "labwc.h"
++#include "node.h"
++#include "popup-effects.h"
+ #include "xwayland.h"
+ 
+ static void
+@@ -68,12 +71,14 @@ handle_map(struct wl_listener *listener, void *data)
+ 		seat_focus_surface(&server.seat, xsurface->surface);
+ 	}
+ 
+-	struct wlr_scene_surface *scene_surface = wlr_scene_surface_create(
+-		server.unmanaged_tree, xsurface->surface);
+-	die_if_null(scene_surface);
+-	unmanaged->node = &scene_surface->buffer->node;
+-
++	struct wlr_scene_tree *tree =
++		lab_wlr_scene_tree_create(server.unmanaged_tree);
++	die_if_null(wlr_scene_subsurface_tree_create(tree, xsurface->surface));
++	unmanaged->node = &tree->node;
++	node_descriptor_create(unmanaged->node, LAB_NODE_UNMANAGED,
++		/*view*/ NULL, /*data*/ NULL);
+ 	wlr_scene_node_set_position(unmanaged->node, xsurface->x, xsurface->y);
++	popup_effects_attach(tree, xsurface->surface);
+ 	cursor_update_focus();
+ }
+ 

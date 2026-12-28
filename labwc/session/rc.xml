@@ -77,7 +77,12 @@
     </windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
-  <menu><showIcons>yes</showIcons></menu>
+  <menu>
+    <showIcons>yes</showIcons>
+    <!-- These need patch 0028. The script labw10-session turns them off if the user wants no animations or no shadows. -->
+    <animations>yes</animations>
+    <dropShadows>yes</dropShadows>
+  </menu>
   <!-- As in Windows: moving two fingers up on a touchpad scrolls down, as if they moved the page. "no" turns it around. -->
   <libinput>
     <device category="touchpad"><naturalScroll>yes</naturalScroll></device>
