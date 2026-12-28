@@ -517,6 +517,20 @@ void LockWindow::paintMiddle(QPainter &p)
         paragraph(&p, font(15, QFont::DemiBold), mid, y + capsTop + (several ? signInTo : 0), boxWidth, true, tr("Caps Lock is on"));
 }
 
+// A screen with the arrows that Windows has on its symbol for switching the user. Its symbols are 30 px large here and have lines of 2 px.
+static void paintSwitch(QPainter &p, const QPointF &at, const QColor &color)
+{
+    p.save();
+    p.translate(at);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, 2, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+    p.setBrush(Qt::NoBrush);
+    for (const QList<QPointF> &line : {QList<QPointF>{{14, 23}, {1, 23}, {1, 5}, {29, 5}, {29, 14}},
+                                       {{17, 19}, {28.5, 19}}, {{25.5, 15.5}, {29, 19}, {25.5, 22.5}}, {{29, 26}, {17.5, 26}}, {{20.5, 22.5}, {17, 26}, {20.5, 29.5}}})
+        p.drawPolyline(line.constData(), int(line.size()));
+    p.restore();
+}
+
 // The network on the left, which is only shown, then the button for the desktops and the power button, and their menus
 void LockWindow::paintCorner(QPainter &p)
 {
@@ -525,7 +539,12 @@ void LockWindow::paintCorner(QPainter &p)
         const bool hot = m_hover == item;
         if (hot)
             p.fillRect(r, white(m_down == item ? 0x66 : 0x21));
-        p.drawPixmap(r.topLeft() + QPointF(9, 9), Labw10::symbol(symbol, 30, white(hot && !m_down ? 0xcc : 0xff), devicePixelRatio()));
+        const QPointF at = r.topLeft() + QPointF(9, 9);
+        const QColor color = white(hot && !m_down ? 0xcc : 0xff);
+        if (item == L::Switch)
+            paintSwitch(p, at, color);
+        else
+            p.drawPixmap(at, Labw10::symbol(symbol, 30, color, devicePixelRatio()));
         if (m_lock->showsFocus() && m_lock->focus() == item) {
             p.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
             p.setBrush(Qt::NoBrush);
@@ -535,7 +554,7 @@ void LockWindow::paintCorner(QPainter &p)
     const bool can = !m_lock->choices().isEmpty(), several = !m_lock->desktops().isEmpty();
     paintNetwork(p, rectOf(several ? L::Switch : L::Power).topLeft() + QPointF((can || several ? -cornerSize : 0) + 9, 9), 30);
     if (several)
-        button(L::Switch, QStringLiteral("taskbar")); // a desktop with its taskbar
+        button(L::Switch, {});
     if (can)
         button(L::Power, QStringLiteral("power"));
     const auto sheet = [&p](const QRectF &r) {
