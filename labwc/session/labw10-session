@@ -19,7 +19,8 @@ prepare() {
 			[ ! -d "$style" ] || QT_QUICK_CONTROLS_STYLE=org.kde.desktop
 		done
 	fi
-	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$prefix/share/icons:/usr/share/icons" XCURSOR_THEME=labw10 XCURSOR_SIZE=32
+	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$XDG_RUNTIME_DIR/labw10-labwc/pointers:$prefix/share/icons:/usr/share/icons"
+	export XCURSOR_THEME=labw10 XCURSOR_SIZE=32
 	export PATH="$prefix/bin:$PATH"
 	# the keyboard layout that was chosen while the system was installed: Debian has it in the first file, Arch in the second
 	for keyboard in /etc/default/keyboard /etc/vconsole.conf; do
@@ -95,7 +96,7 @@ fi
 moving=true
 ! is animations=false && ! is controls=false || moving=false
 
-gtk=labw10 # the theme of GTK programs
+gtk=labw10 pointers=labw10 # the themes of GTK programs
 
 # labwc takes the font of the window titles and the theme from rc.xml, and other colors from themerc-override. So it gets a
 # folder with links to the files above and, where something differs, changed copies.
@@ -130,6 +131,14 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 			echo "@import url(\"file://$prefix/share/themes/labw10/gtk-$v/flat.css\");" >"$run/share/themes/labw10/gtk-$v/gtk.css"
 		done
 		ln -s labw10 "$run/share/themes/labw10-flat"
+	fi
+
+	# The pointers with a shadow are a theme of their own. Here they get the name of the usual one and come before it (see XCURSOR_PATH),
+	# for labwc, which loads its pointers again now, and for every program that starts later. GTK programs go by the name, further below.
+	if is pointerShadow=true && ! is shadows=false && [ -d "$prefix/share/icons/labw10-shadow" ]; then
+		pointers=labw10-shadow
+		mkdir -p "$run/pointers/labw10"
+		ln -s "$prefix/share/icons/labw10-shadow/cursors" "$run/pointers/labw10/"
 	fi
 
 	# KDE programs take their look from a file of KDE. What is marked with $i here wins over what the user chose for Plasma.
@@ -189,6 +198,11 @@ case $old in
 "'$gtk'") ;;
 "'labw10'" | "'labw10-flat'") gsettings set org.gnome.desktop.interface gtk-theme "$gtk" ;;
 *) gtk= ;; # the user has chosen another one
+esac
+old=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null)
+case $old in
+"'$pointers'") ;;
+"'labw10'" | "'labw10-shadow'") gsettings set org.gnome.desktop.interface cursor-theme "$pointers" ;;
 esac
 # Those that run over X11 cannot ask there. They look into these files.
 if [ -d "$run" ]; then

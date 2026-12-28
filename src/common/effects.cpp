@@ -7,10 +7,10 @@
 
 namespace Effects {
 
-static const struct { const char *key; Effect main; } boxes[] = { // in the order of the enum
+static const struct { const char *key; Effect main; bool usual = true; } boxes[] = { // in the order of the enum
     {"effects/animations", Motion}, {"effects/windows", Motion}, {"effects/popups", Motion}, {"effects/taskbar", Motion},
     {"effects/menus", Motion}, {"effects/controls", Motion}, {"effects/shadows", Shadow}, {"effects/windowShadow", Shadow},
-    {"effects/menuShadow", Shadow}, {"effects/iconShadow", Shadow}};
+    {"effects/menuShadow", Shadow}, {"effects/pointerShadow", Shadow, false}, {"effects/iconShadow", Shadow}};
 
 bool on(Effect effect)
 {
@@ -20,7 +20,7 @@ bool on(Effect effect)
         Labw10::settings().sync();
         looked.start();
     }
-    const auto isSet = [](Effect e) { return Labw10::settings().value(QLatin1String(boxes[e].key), true).toBool(); };
+    const auto isSet = [](Effect e) { return Labw10::settings().value(QLatin1String(boxes[e].key), boxes[e].usual).toBool(); };
     return isSet(effect) && isSet(boxes[effect].main);
 }
 

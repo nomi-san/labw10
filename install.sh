@@ -165,7 +165,7 @@ choose_font() {
 
 step_assets() {
 	say "Theme, icons, fonts and pointers"
-	local s=$PREFIX/share
+	local s=$PREFIX/share pointers=$ASSETS/cursors/cursors
 	sudo install -d "$s/themes/labw10/labwc" "$s/labw10/labwc" "$s/icons" /usr/local/share/fonts/selawik
 	sudo install -m644 "$HERE"/labwc/theme/themerc "$HERE"/labwc/theme/*.svg "$s/themes/labw10/labwc/"
 	# the same with white symbols, for title bars in a dark accent color
@@ -194,11 +194,11 @@ step_assets() {
 	fc-cache -f >/dev/null
 	[ -z "$FONT" ] || choose_font "$FONT"
 
-	sudo rm -rf "$s"/icons/{labw10,default} "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
+	sudo rm -rf "$s"/icons/{labw10,labw10-shadow,default} "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
-		sudo cp -r "$ASSETS/cursors/cursors" "$s/icons/labw10/"
+		sudo cp -r "$pointers" "$s/icons/labw10/"
 		# X11 programs made with Qt do not know XCURSOR_THEME. They take the pointers of the theme "default",
 		# and not every one of them can read a list of themes here.
 		printf '[Icon Theme]\nInherits=labw10\n' | sudo install -Dm644 /dev/stdin "$s/icons/default/index.theme"
@@ -225,10 +225,21 @@ step_assets() {
 		fedora) packages breeze-icon-theme adwaita-cursor-theme ;;
 		suse) packages kf6-breeze-icons dmz-icon-theme-cursors ;;
 		esac
+		for pointers in /usr/share/icons/{DMZ-White,Vanilla-DMZ,DMZ,Adwaita}/cursors; do [ ! -d "$pointers" ] || break; done
 		sudo install -Dm644 "$HERE/assets/fallback/index.theme" "$s/icons/labw10/index.theme"
 		sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/assets/fallback/*.svg
 	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
+
+	# The same pointers with a shadow, for those who switch it on. labw10-session exchanges the two.
+	if [ -d "$pointers" ]; then
+		local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build
+		rm -rf "$b/pointers"; mkdir -p "$b/pointers"
+		c++ -O2 -std=c++20 -o "$b/pointer-shadow" "$HERE/assets/pointer-shadow.cpp"
+		"$b/pointer-shadow" "$pointers" "$b/pointers"
+		printf '[Icon Theme]\nName=labw10-shadow\nInherits=labw10\nHidden=true\n' | sudo install -Dm644 /dev/stdin "$s/icons/labw10-shadow/index.theme"
+		sudo cp -r "$b/pointers" "$s/icons/labw10-shadow/cursors"
+	fi
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 	labels "$PREFIX" /usr/local/share/fonts /etc/fonts/conf.d /usr/share/glib-2.0/schemas
 }

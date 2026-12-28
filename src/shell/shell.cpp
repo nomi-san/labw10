@@ -56,7 +56,7 @@ Shell *Shell::instance()
 static int effectsElsewhere()
 {
     int all = 0;
-    for (const auto e : {Effects::Windows, Effects::Menus, Effects::Controls, Effects::WindowShadow, Effects::MenuShadow})
+    for (const auto e : {Effects::Windows, Effects::Menus, Effects::Controls, Effects::WindowShadow, Effects::MenuShadow, Effects::PointerShadow})
         all = all << 1 | Effects::on(e);
     return all;
 }
@@ -151,6 +151,7 @@ void Shell::start()
         {"effects/shadows", true}, // the main switch for shadows
         {"effects/windowShadow", true},
         {"effects/menuShadow", true}, // also under lists and tooltips
+        {"effects/pointerShadow", false}, // Windows leaves it off at first too
         {"effects/iconShadow", true}, // under the names of the icons on the desktop
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
