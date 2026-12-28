@@ -17,6 +17,7 @@ public:
         toggle(tr("Show animations"), motion, true, 21);
         box(motion, tr("Windows (opening, closing, minimizing and maximizing)"), QStringLiteral("effects/windows"), true, 14);
         box(motion, tr("Start menu, taskbar popups and notifications"), QStringLiteral("effects/popups"), true);
+        box(motion, tr("Taskbar buttons"), QStringLiteral("effects/taskbar"), true);
         box(motion, tr("Menus, drop-down lists and tooltips"), QStringLiteral("effects/menus"), true);
         box(motion, tr("Buttons, scrolling and other controls in apps"), QStringLiteral("effects/controls"), true);
 
