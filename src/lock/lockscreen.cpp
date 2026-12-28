@@ -121,11 +121,14 @@ bool LockScreen::start()
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &LockScreen::removeScreen);
     m_minute.start(0);
     m_clock.start();
+    connect(&m_unused, &Idle::began, this, [] { if (!Idle::isVirtualComputer()) Idle::lightScreens(false); });
+    connect(&m_unused, &Idle::ended, this, [] { Idle::lightScreens(true); });
+    countAgain();
+    QDBusConnection bus = QDBusConnection::systemBus();
+    bus.connect(login, QStringLiteral("/org/freedesktop/login1"), manager, QStringLiteral("PrepareForSleep"), this, SLOT(prepareForSleep(bool)));
     if (m_login)
         return true;
 
-    QDBusConnection bus = QDBusConnection::systemBus();
-    bus.connect(login, QStringLiteral("/org/freedesktop/login1"), manager, QStringLiteral("PrepareForSleep"), this, SLOT(prepareForSleep(bool)));
     QDBusMessage m = ask(QStringLiteral("GetSessionByPID"));
     m << uint(0);
     auto *w = new QDBusPendingCallWatcher(bus.asyncCall(m), this);
@@ -135,6 +138,14 @@ bool LockScreen::start()
             QDBusConnection::systemBus().connect(login, r.value().path(), session, QStringLiteral("Unlock"), this, SLOT(unlock()));
     });
     return true;
+}
+
+// Without keyboard and mouse the screens go dark after a minute here, as in Windows.
+void LockScreen::countAgain()
+{
+    if (m_unused.isIdle())
+        Idle::lightScreens(true);
+    m_unused.setTime(60000);
 }
 
 // Tells the program that waits for the lock. Called when the windows were drawn, so nothing of the desktop is visible any more.
@@ -164,6 +175,8 @@ void LockScreen::unlock()
 {
     if (!m_session.isLocked() || m_login) // ending now would leave a covered screen without a lock screen
         return;
+    if (m_unused.isIdle())
+        Idle::lightScreens(true);
     m_session.unlock();
     setLockedHint(false);
     QCoreApplication::exit(Unlocked);
@@ -172,9 +185,9 @@ void LockScreen::unlock()
 void LockScreen::prepareForSleep(bool sleeping)
 {
     if (sleeping)
-        close();
-    else
-        m_minute.start(0); // the clock is wrong after waking up
+        return close();
+    m_minute.start(0); // the clock is wrong after waking up
+    countAgain();
 }
 
 // ------------------------------------------------------------------------------------------------- screens

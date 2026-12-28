@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "common/capslock.h"
+#include "common/idle.h"
 #include "common/users.h"
 #include "desktops.h"
 #include "networkstate.h"
@@ -91,6 +92,7 @@ private:
     void choose(int index, bool confirmed);
     void nextFocus(int step);
     void setLockedHint(bool locked);
+    void countAgain();
     void selectUser(int index);
     void recallDesktop();
     void signedIn();
@@ -109,6 +111,7 @@ private:
     QString m_message;
     QVariantAnimation m_move, m_clock;
     QTimer m_minute, m_idle, m_blink, m_frame;
+    Idle m_unused; // the computer
     QElapsedTimer m_waiting;
     QPointer<QProcess> m_check;
     QList<Choice> m_choices;

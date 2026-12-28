@@ -18,7 +18,7 @@ add_executable(labw10-lock
 target_compile_definitions(labw10-lock PRIVATE LABW10_SESSION="${CMAKE_INSTALL_FULL_BINDIR}/labw10-session"
 	LABW10_START_DESKTOP="${CMAKE_INSTALL_PREFIX}/libexec/labw10-start-desktop")
 use_protocols(labw10-lock ${PROTOCOLS}/staging/ext-session-lock/ext-session-lock-v1.xml)
-target_link_libraries(labw10-lock PRIVATE screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate pam)
+target_link_libraries(labw10-lock PRIVATE idle screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate pam)
 install(TARGETS labw10-lock DESTINATION bin)
 add_library(pam_labw10 MODULE pam_labw10.c)
 set_target_properties(pam_labw10 PROPERTIES PREFIX "" AUTOMOC OFF)
