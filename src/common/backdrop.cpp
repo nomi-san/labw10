@@ -4,11 +4,15 @@
 #include "spotlight.h"
 #include "thumbs.h"
 
+#include <QDataStream>
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
+#include <QSaveFile>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QThreadPool>
 
 static const QStringList fits{QStringLiteral("fill"), QStringLiteral("fit"), QStringLiteral("stretch"), QStringLiteral("tile"), QStringLiteral("center"), QStringLiteral("span")};
 
@@ -121,4 +125,30 @@ QImage Backdrop::paint(const Scene &scene, const QSize &desk, const QRect &part,
         p.drawImage(corner, picture);
     }
     return out;
+}
+
+// The file has the pixels as they are, because it takes ten times longer to open a packed one. Behind them stands what they were made of.
+QImage Backdrop::paintKept(const Scene &scene, const QSize &desk, const QRect &part, const QString &keep)
+{
+    const QFileInfo from(scene.file);
+    if (keep.isEmpty() || !from.isFile())
+        return paint(scene, desk, part);
+    QByteArray source;
+    QDataStream(&source, QIODevice::WriteOnly) << 1 << scene.file << from.lastModified().toMSecsSinceEpoch() << from.size() << int(scene.fit) << scene.color << desk << part;
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/labw10"), name = folder + QStringLiteral("/background-") + keep;
+    QImage picture(part.size(), QImage::Format_RGB32);
+    const qint64 bytes = picture.sizeInBytes();
+    if (QFile f(name); bytes && f.open(QIODevice::ReadOnly | QIODevice::Unbuffered) && f.size() == bytes + source.size() && f.seek(bytes) && f.readAll() == source
+        && f.seek(0) && f.read(reinterpret_cast<char *>(picture.bits()), bytes) == bytes)
+        return picture;
+
+    picture = paint(scene, desk, part);
+    QThreadPool::globalInstance()->start([picture, source, folder, name] { // nobody has to wait for the disk
+        QDir().mkpath(folder);
+        QSaveFile f(name);
+        if (f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+            && f.write(reinterpret_cast<const char *>(picture.constBits()), picture.sizeInBytes()) == picture.sizeInBytes() && f.write(source) == source.size())
+            f.commit();
+    });
+    return picture;
 }

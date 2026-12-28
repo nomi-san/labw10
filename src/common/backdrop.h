@@ -29,4 +29,8 @@ QStringList patterns();            // *.jpg and so on
 // zoom: smaller than 1 for a preview. copy: the same picture with fewer pixels (see Thumbs), which takes the place of a large file
 QImage paint(const Scene &scene, const QSize &desk, const QRect &part, double zoom = 1, const QImage &copy = {});
 
+// The same, but the result stays in a file for the next time. Then it takes 10 ms, and reading a large photo more than half a second.
+// keep: a name for the file, such as the one of the screen. Without it no file is used.
+QImage paintKept(const Scene &scene, const QSize &desk, const QRect &part, const QString &keep);
+
 } // namespace Backdrop

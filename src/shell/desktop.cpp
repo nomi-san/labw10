@@ -66,10 +66,11 @@ Wallpaper::Shot Wallpaper::shot(const Backdrop::Scene &scene) const
 {
     const qreal dpr = devicePixelRatioF();
     const QSize own = (QSizeF(size()) * dpr).toSize();
+    const QString keep = m_screen && Backdrop::kind() != u"slideshow" ? m_screen->name() : QString();
     if (scene.fit != Backdrop::Span || !m_screen)
-        return {scene, own, QRect({}, own)};
+        return {scene, own, QRect({}, own), keep};
     const QRect all = m_screen->virtualGeometry();
-    return {scene, (QSizeF(all.size()) * dpr).toSize(), QRect((QPointF(m_screen->geometry().topLeft() - all.topLeft()) * dpr).toPoint(), own)};
+    return {scene, (QSizeF(all.size()) * dpr).toSize(), QRect((QPointF(m_screen->geometry().topLeft() - all.topLeft()) * dpr).toPoint(), own), keep};
 }
 
 void Wallpaper::change()
@@ -85,7 +86,7 @@ void Wallpaper::read()
 {
     m_reading = true;
     QThreadPool::globalInstance()->start([s = shot(m_scene), self = QPointer(this)] {
-        QMetaObject::invokeMethod(qApp, [picture = Backdrop::paint(s.scene, s.desk, s.part), self] {
+        QMetaObject::invokeMethod(qApp, [picture = Backdrop::paintKept(s.scene, s.desk, s.part, s.keep), self] {
             if (!self)
                 return;
             self->m_reading = false;
@@ -204,7 +205,7 @@ void Wallpaper::paint(QPainter &p, const QRegion &dirty)
                 p.drawImage(k.at.topLeft(), k.picture);
     } else {
         if (m_next.isNull() && m_now.size() != s.part.size())
-            m_now = QPixmap::fromImage(Backdrop::paint(s.scene, s.desk, s.part));
+            m_now = QPixmap::fromImage(Backdrop::paintKept(s.scene, s.desk, s.part, s.keep));
         const auto draw = [&](const QPixmap &whole) {
             for (const QRect &r : dirty)
                 p.drawPixmap(r.topLeft(), whole, r);

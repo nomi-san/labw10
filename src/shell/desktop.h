@@ -37,7 +37,7 @@ private:
     void fadeTo(const QPixmap &next);
     void keepPatches();
     QPixmap recall() const;
-    struct Shot { Backdrop::Scene scene; QSize desk; QRect part; }; // what to paint and how large
+    struct Shot { Backdrop::Scene scene; QSize desk; QRect part; QString keep; }; // what to paint and how large
     Shot shot(const Backdrop::Scene &scene) const;
 
     Canvas *m_canvas = nullptr;

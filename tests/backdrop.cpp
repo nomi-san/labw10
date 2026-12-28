@@ -7,6 +7,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QPainter>
+#include <QThreadPool>
 #include <cstdio>
 
 static int failed;
@@ -107,6 +108,40 @@ int main(int argc, char **argv)
     const QImage upright = Backdrop::paint({at("upright.jpg"), Backdrop::Contain, blue}, {300, 200}, {0, 0, 300, 200});
     check(QStringLiteral("a photo that was taken upright"), isBlue(upright, 60, 100) && isBlue(upright, 240, 100) && upright.pixelColor(150, 100).red() > 240);
     check(QStringLiteral("a copy of it"), difference(upright, Backdrop::paint({at("upright.jpg"), Backdrop::Contain, blue}, {300, 200}, {0, 0, 300, 200}, 1, red.scaled(300, 150).transformed(QTransform().rotate(90)))) < 5);
+
+    // in the size of the screen, kept for the next sign-in
+    qputenv("XDG_CACHE_HOME", QFile::encodeName(dir.absoluteFilePath(QStringLiteral("backdrop-cache"))));
+    const QString photo = at("photo.png"), kept = dir.absoluteFilePath(QStringLiteral("backdrop-cache/labw10/background-eDP-1"));
+    QFile::remove(kept);
+    sample({900, 500}).save(photo);
+    const QSize desk(640, 400);
+    const auto get = [&](const Backdrop::Scene &scene, const QRect &part) {
+        const QImage i = Backdrop::paintKept(scene, desk, part, QStringLiteral("eDP-1"));
+        QThreadPool::globalInstance()->waitForDone(); // the file is written
+        return i;
+    };
+    const QRect all({}, desk);
+    const Backdrop::Scene fill{photo, Backdrop::Fill, blue};
+    const QImage right = Backdrop::paint(fill, desk, all);
+    check(QStringLiteral("kept: the first time"), get(fill, all) == right && QFileInfo::exists(kept));
+    check(QStringLiteral("kept: only for its owner"), !(QFileInfo(kept).permissions() & (QFile::ReadGroup | QFile::ReadOther)));
+    check(QStringLiteral("kept: the second time"), get(fill, all) == right);
+    const auto mark = [&] { // a pixel that is not in the photo tells whether the copy was used
+        QFile f(kept);
+        return f.open(QIODevice::ReadWrite) && f.write("\x12\x34\x56\xff", 4) == 4;
+    };
+    const auto isMarked = [](const QImage &i) { return i.pixel(0, 0) == qRgb(0x56, 0x34, 0x12); };
+    check(QStringLiteral("kept: the copy is used"), mark() && isMarked(get(fill, all)));
+    check(QStringLiteral("kept: not for another place"), !isMarked(get({photo, Backdrop::Center, blue}, all)) && mark() && get(fill, all) == right);
+    check(QStringLiteral("kept: not for another colour"), mark() && !isMarked(get({photo, Backdrop::Fill, Qt::red}, all)));
+    check(QStringLiteral("kept: not for another part"), get(fill, all) == right && mark() && !isMarked(get(fill, {10, 0, 300, 400})));
+    check(QStringLiteral("kept: not for another photo of that name"), get(fill, all) == right && mark() && sample({901, 500}).save(photo) && !isMarked(get(fill, all)));
+    const QImage newer = Backdrop::paint(fill, desk, all);
+    for (const int bytes : {5000, 0})
+        check(QStringLiteral("kept: a damaged copy"), QFile::resize(kept, bytes) && get(fill, all) == newer && QFileInfo(kept).size() > 640 * 400 * 4);
+    check(QStringLiteral("kept: the photo is gone"), QFile::rename(photo, at("away.png")) && isBlue(get(fill, all), 0, 0) && mark());
+    check(QStringLiteral("kept: the photo is back"), QFile::rename(at("away.png"), photo) && isMarked(get(fill, all)));
+    check(QStringLiteral("kept: without a name"), QFile::remove(kept) && Backdrop::paintKept(fill, desk, all, {}) == newer && !QFileInfo::exists(kept));
 
     for (const QString &f : dir.entryList({QStringLiteral("backdrop-*")}, QDir::Files))
         QFile::remove(dir.filePath(f));
