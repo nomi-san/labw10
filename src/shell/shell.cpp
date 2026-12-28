@@ -230,6 +230,7 @@ void Shell::updateScreens()
     for (QScreen *s : std::as_const(own))
         if (!m_desks.contains(s)) {
             m_desks.insert(s, {nullptr, new DeskView(s), new Watermark(s)});
+            m_desks[s].wallpaper->letFollow(m_desks[s].watermark);
             m_desks[s].wallpaper->show();
         }
     for (const Desk &d : std::as_const(m_desks))
@@ -268,6 +269,8 @@ void Shell::pickMain()
         if (it->bar && it->bar->isMain() == main && wanted)
             continue;
         delete std::exchange(it->bar, wanted ? new Taskbar(it.key(), main) : nullptr);
+        if (it->bar)
+            it->wallpaper->letFollow(it->bar);
     }
     DesktopIcons::instance()->arrange();
 }

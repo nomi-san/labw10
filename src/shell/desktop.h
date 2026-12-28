@@ -19,6 +19,7 @@ public:
     explicit Wallpaper(QScreen *screen);
     void screensMoved(); // one picture across all screens has to be painted again then
     QScreen *onScreen() const { return m_screen; }
+    void letFollow(QWidget *w); // shows nothing of this window before the background is there, so that it does not stand on a black screen
 
 protected:
     bool event(QEvent *) override;
@@ -32,6 +33,7 @@ protected:
 
 private:
     void paint(QPainter &p, const QRegion &dirty); // in pixels
+    void appear();
     void change(); // fades to what is shown from now on
     void read();
     void fadeTo(const QPixmap &next);
@@ -51,6 +53,8 @@ private:
     QList<Patch> m_patches;
     QRegion m_patched;
     QSize m_complete; // the window has been painted in this size, in pixels
+    bool m_there = false; // for the first time
+    QList<QPointer<QWidget>> m_followers;
     QTimer m_forget;
     QVariantAnimation m_fade;
     double m_part = 0; // how far the fade is

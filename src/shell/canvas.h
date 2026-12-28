@@ -27,7 +27,8 @@ public:
     const QImage *shown() const { return m_shown ? &m_shown->image : nullptr; }
 
 Q_SIGNALS:
-    void failed(); // the window has to paint in the usual way
+    void painted(); // labwc has the new picture
+    void failed();  // the window has to paint in the usual way
 
 protected:
     bool eventFilter(QObject *, QEvent *) override;

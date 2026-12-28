@@ -192,6 +192,7 @@ void Canvas::paint()
     m_shown->busy = true;
     m_covered.start();
     m_rest.start();
+    Q_EMIT painted();
 }
 
 void Canvas::frameDone()

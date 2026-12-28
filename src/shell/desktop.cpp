@@ -26,6 +26,7 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
     if (Canvas::possible()) {
         setUpdatesEnabled(false); // Qt then takes no buffers for this window
         m_canvas = new Canvas(windowHandle(), [this](QPainter &p, const QRegion &dirty) { paint(p, dirty); }, this);
+        connect(m_canvas, &Canvas::painted, this, &Wallpaper::appear);
         connect(m_canvas, &Canvas::failed, this, [this] {
             m_canvas->deleteLater();
             m_canvas = nullptr;
@@ -60,6 +61,27 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
     });
     m_scene = Background::instance()->scene();
     connect(Background::instance(), &Background::changed, this, &Wallpaper::change);
+    QTimer::singleShot(3000, this, &Wallpaper::appear); // whatever happens
+}
+
+void Wallpaper::letFollow(QWidget *w)
+{
+    if (!m_there) {
+        w->setUpdatesEnabled(false);
+        m_followers << w;
+    }
+}
+
+void Wallpaper::appear()
+{
+    m_there = true;
+    for (const QPointer<QWidget> &w : std::exchange(m_followers, {})) {
+        if (!w)
+            continue;
+        w->setUpdatesEnabled(true);
+        if (w->windowHandle() && w->windowHandle()->isExposed()) // otherwise it is painted as soon as it is
+            w->repaint(); // Qt does not notice by itself that everything is still to be painted
+    }
 }
 
 Wallpaper::Shot Wallpaper::shot(const Backdrop::Scene &scene) const
@@ -195,6 +217,7 @@ void Wallpaper::paintEvent(QPaintEvent *e)
     QPainter p(this);
     p.scale(1 / devicePixelRatioF(), 1 / devicePixelRatioF());
     paint(p, dirty);
+    QMetaObject::invokeMethod(this, &Wallpaper::appear, Qt::QueuedConnection);
 }
 
 void Wallpaper::paint(QPainter &p, const QRegion &dirty)
