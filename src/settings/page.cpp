@@ -141,7 +141,8 @@ void Page::addLinks(const PageInfo &info)
 {
     const auto leadTo = [this](Link *l, const QString &address) { connect(l, &QPushButton::clicked, this, [address] { QDesktopServices::openUrl(QUrl(address)); }); };
     for (const QString &id : info.related)
-        connect(aside(Related, pageInfo(id)->title), &QPushButton::clicked, this, [this, id] { Q_EMIT open(id); });
+        if (pageInfo(id)->useful())
+            connect(aside(Related, pageInfo(id)->title), &QPushButton::clicked, this, [this, id] { Q_EMIT open(id); });
     for (const auto &[text, article] : info.help)
         leadTo(aside(Help, text), QStringLiteral("https://wiki.archlinux.org/title/") + article);
     auto *more = new Link(tr("Get help"), this, QStringLiteral("help"));
@@ -151,16 +152,20 @@ void Page::addLinks(const PageInfo &info)
 
 void Page::reveal(const QString &title)
 {
+    QWidget *found = nullptr;
     for (const Entry &e : m_entries + m_links) {
-        auto *b = qobject_cast<QAbstractButton *>(e.widget);
-        if (e.widget->isHidden() || (b ? b->text() : e.widget->accessibleName()) != title)
+        const auto *b = qobject_cast<QAbstractButton *>(e.widget);
+        if (e.widget->isHidden() || (e.widget->accessibleName() != title && (!b || b->text() != title)))
             continue;
-        for (QWidget *p = parentWidget(); p; p = p->parentWidget())
-            if (auto *s = qobject_cast<QScrollArea *>(p)) {
-                s->ensureWidgetVisible(e.widget, 0, 60);
-                break;
-            }
-        e.widget->setFocus(Qt::OtherFocusReason);
-        return;
+        if (!found || found->focusPolicy() == Qt::NoFocus) // a heading can have the name of its first entry
+            found = e.widget;
     }
+    if (!found)
+        return;
+    for (QWidget *p = parentWidget(); p; p = p->parentWidget())
+        if (auto *s = qobject_cast<QScrollArea *>(p)) {
+            s->ensureWidgetVisible(found, 0, 60);
+            break;
+        }
+    found->setFocus(Qt::OtherFocusReason);
 }

@@ -29,7 +29,9 @@ public:
         m_onBattery << times(tr("On battery power, PC goes to sleep after"), QStringLiteral("power/sleepOnBattery"), 20);
         m_pluggedIn << times(tr("When plugged in, PC goes to sleep after"), QStringLiteral("power/sleep"), 28);
         m_sleep << m_onBattery.last() << m_pluggedIn.last();
-        m_modes << heading(tr("Performance and Energy"), 70) << add(new PowerSlider(false), 38);
+        auto *slider = new PowerSlider(false);
+        m_modes << heading(tr("Performance and Energy"), 70) << add(slider, 38);
+        connect(Store::instance(), &Store::changed, slider, &PowerSlider::refresh); // battery saver
 
         connect(Battery::instance(), &Battery::changed, this, &PowerPage::refresh);
         connect(PowerMode::instance(), &PowerMode::changed, this, &PowerPage::refresh);

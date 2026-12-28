@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "window.h"
+#include "common/battery.h"
 #include "common/scroll.h"
 #include "page.h"
 #include "pages.h"
@@ -175,6 +176,14 @@ Window::Window()
     qApp->installEventFilter(this);
     for (auto *b : {m_home, static_cast<NavEntry *>(m_smallHome)})
         connect(b, &QPushButton::clicked, this, [this] { open({}); });
+    // The page Battery comes and goes with the battery, which UPower tells about a moment after the start.
+    connect(Battery::instance(), &Battery::changed, this, [this, before = false]() mutable {
+        if (const bool there = Battery::instance()->present(); std::exchange(before, there) != there) {
+            qDeleteAll(m_nav);
+            m_nav.clear();
+            show(m_id);
+        }
+    });
     const auto go = [this](const QString &page, const QString &entry) { open(page, entry); };
     connect(m_search, &SearchBox::found, this, go);
     connect(m_start, &StartPage::found, this, go);
@@ -248,7 +257,7 @@ void Window::show(const QString &id)
         qDeleteAll(m_nav);
         m_nav.clear();
         for (const PageInfo &p : pages()) {
-            if (p.category != now->category)
+            if (p.category != now->category || !p.useful())
                 continue;
             auto *n = new NavEntry(p.symbol, p.title, this);
             n->setProperty("page", p.id);

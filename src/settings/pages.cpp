@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "pages.h"
+#include "common/battery.h"
 
 #include <QCoreApplication>
 
@@ -32,7 +33,12 @@ const QList<PageInfo> &pages()
          {tr("On battery power, turn off after|screen display monitor dark black time energy"), tr("When plugged in, turn off after|screen display monitor dark black time energy"),
           tr("On battery power, PC goes to sleep after|suspend standby time energy"), tr("When plugged in, PC goes to sleep after|suspend standby time energy"),
           tr("Power mode|performance energy battery life speed fast slow economical balanced saver")}, newPowerPage,
-         {QStringLiteral("display"), QStringLiteral("lockscreen")}, {{tr("Fixing problems with sleep"), QStringLiteral("Power_management/Suspend_and_hibernate#Troubleshooting")}}},
+         {QStringLiteral("battery"), QStringLiteral("display"), QStringLiteral("lockscreen")}, {{tr("Fixing problems with sleep"), QStringLiteral("Power_management/Suspend_and_hibernate#Troubleshooting")}}},
+        {QStringLiteral("battery"), QStringLiteral("system"), QStringLiteral("laptop-battery"), tr("Battery"),
+         {tr("Battery saver|energy power low economical charge"), tr("Turn battery saver on automatically at|percent low charge"),
+          tr("Lower screen brightness while in battery saver|dark dim display")}, newBatteryPage,
+         {QStringLiteral("powersleep"), QStringLiteral("display")}, {{tr("Getting more from your battery"), QStringLiteral("Power_management#Power_saving")}},
+         [] { return Battery::instance()->present(); }},
         {QStringLiteral("background"), QStringLiteral("personalization"), QStringLiteral("background"), tr("Background"),
          {tr("Background|wallpaper desktop picture photo slideshow solid color"), tr("Choose a fit|fill stretch tile center span wallpaper"), tr("Shuffle|slideshow random"), tr("Desktop icon settings|this pc computer recycle bin user files trash")}, newBackgroundPage,
          {QStringLiteral("colors"), QStringLiteral("lockscreen")}},

@@ -161,6 +161,7 @@ public:
     void setCurrent(int index);
     int current() const { return m_current; }
     const QStringList &items() const { return m_items; }
+    void setGap(int below) { m_gap = below; } // between the title and the box
     QSize sizeHint() const override;
     QRect box() const; // without the title
 
@@ -179,7 +180,7 @@ private:
     void choose(int index);
     QString m_title;
     QStringList m_items;
-    int m_current = -1, m_width;
+    int m_current = -1, m_width, m_gap = 8;
     bool m_down = false;
     QPointer<QWidget> m_list;
 };

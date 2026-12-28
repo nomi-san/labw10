@@ -409,7 +409,7 @@ Combo::Combo(const QString &title, int width, QWidget *parent) : QWidget(parent)
     setAccessibleName(title);
 }
 
-QRect Combo::box() const { return {0, m_title.isEmpty() ? 0 : lineHeight + 8, qMin(m_width, width()), 32}; }
+QRect Combo::box() const { return {0, m_title.isEmpty() ? 0 : lineHeight + m_gap, qMin(m_width, width()), 32}; }
 QSize Combo::sizeHint() const { return {qMax(m_width, Ui::widthOf(Ui::font(Ui::body), m_title)), box().bottom() + 1}; }
 
 void Combo::setItems(const QStringList &items, int current)

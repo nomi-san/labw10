@@ -9,6 +9,7 @@ add_executable(labw10-settings
 	../common/powermode.cpp ../common/powermode.h
 	../common/powerslider.cpp ../common/powerslider.h
 	background.cpp
+	battery.cpp
 	colorpicker.cpp colorpicker.h
 	colors.cpp
 	deskicons.cpp deskicons.h

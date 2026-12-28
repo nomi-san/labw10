@@ -15,6 +15,10 @@ public:
         const QString motion = QStringLiteral("effects/animations"), shadow = QStringLiteral("effects/shadows");
         heading(tr("Animations"), 16);
         toggle(tr("Show animations"), motion, true, 21);
+        auto *saver = add(new Text(tr("Animations are off while battery saver is on."), Text::Grey), 8);
+        const auto tell = [saver] { saver->setVisible(Store::isOn(QStringLiteral("power/saving"), false)); };
+        connect(Store::instance(), &Store::changed, saver, tell);
+        tell();
         box(motion, tr("Windows (opening, closing, minimizing and maximizing)"), QStringLiteral("effects/windows"), true, 14);
         box(motion, tr("Start menu, taskbar popups and notifications"), QStringLiteral("effects/popups"), true);
         box(motion, tr("Taskbar buttons"), QStringLiteral("effects/taskbar"), true);

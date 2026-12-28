@@ -111,6 +111,8 @@ void SearchBox::look()
     };
     QList<Hit> first, rest;
     for (const PageInfo &p : pages()) {
+        if (!p.useful())
+            continue;
         if (fits(p.title))
             (p.title.startsWith(typed, Qt::CaseInsensitive) ? first : rest).append({&p, p.title});
         for (const QString &e : p.entries) {

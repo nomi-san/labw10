@@ -18,6 +18,7 @@ struct PageInfo {
     Page *(*create)();
     QStringList related = {}; // other pages that fit
     QList<std::pair<QString, QString>> help = {}; // questions, and the articles of the ArchWiki that answer them
+    bool (*useful)() = [] { return true; }; // on this computer. Otherwise nothing leads to it
 };
 
 const QList<Category> &categories();
@@ -29,6 +30,7 @@ Page *newAdvancedDisplayPage();
 Page *newDisplayPage();
 Page *newEffectsPage();
 Page *newBackgroundPage();
+Page *newBatteryPage();
 Page *newColorsPage();
 Page *newFontsPage();
 Page *newGraphicsPage();
