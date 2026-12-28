@@ -50,11 +50,13 @@ struct OutputsPrivate {
     zwlr_output_manager_v1 *manager = nullptr;
     uint32_t serial = 0;
     QList<Head *> heads;
+    int open = 0; // requests without an answer
 
     struct Request {
         QHash<QString, ScreenState> wanted;
         std::function<void(bool)> done;
         int tries = 3;
+        bool open = false;
         QString varying; // only asks whether this screen could vary its refresh rate
         bool steady = false; // no screen varies it any more
     };
@@ -159,6 +161,8 @@ static bool inPlace(const OutputsPrivate::Request *r)
 static void finish(OutputsPrivate::Request *r, zwlr_output_configuration_v1 *c, bool ok)
 {
     zwlr_output_configuration_v1_destroy(c);
+    r->open = false;
+    --OutputsPrivate::of(Outputs::instance())->open;
     if (ok && r->varying.isEmpty() && --r->tries > 0) { // the new places arrive a moment later
         QTimer::singleShot(60, Outputs::instance(), [r] {
             if (!inPlace(r))
@@ -194,6 +198,8 @@ void OutputsPrivate::apply(Request *r)
         delete r;
         return;
     }
+    if (!std::exchange(r->open, true)) // it can be the second try
+        ++open;
     zwlr_output_configuration_v1 *c = zwlr_output_manager_v1_create_configuration(manager, serial);
     zwlr_output_configuration_v1_add_listener(c, &resultListener, r);
     for (const Head *h : std::as_const(heads)) {
@@ -242,6 +248,8 @@ Outputs::Outputs() : d(new OutputsPrivate{this})
     if (auto *app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
         wl_registry_add_listener(wl_display_get_registry(app->display()), &registryListener, d);
 }
+
+bool Outputs::isSettled() const { return !m_screens.isEmpty() && !d->open; }
 
 const ScreenInfo *Outputs::find(const QString &name) const
 {

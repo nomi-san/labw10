@@ -63,6 +63,7 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         if (const QString l = Labw10::settings().value(QStringLiteral("clock/language")).toString(); !l.isEmpty())
             QLocale::setDefault(QLocale(l));
         Labw10::setUpScreens(); // the desktop does this for the lock screen
+        Labw10::awaitScreens();
         if (const QList<Desktop> all = Desktop::all(); all.size() > 1)
             m_desktops = all;
         recallDesktop();

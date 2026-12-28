@@ -2,8 +2,11 @@
 #include "screens.h"
 #include "data.h"
 
+#include <QGuiApplication>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QSettings>
+#include <QTimer>
 
 static const QString turns[] = {QStringLiteral("landscape"), QStringLiteral("portrait"), QStringLiteral("landscape-flipped"), QStringLiteral("portrait-flipped")};
 
@@ -121,4 +124,25 @@ void Labw10::setUpScreens()
         }
     if (!wanted.isEmpty())
         Outputs::instance()->apply(wanted);
+}
+
+// Qt hears of a change a moment later than labwc has answered.
+static bool isKnownToQt()
+{
+    for (const QScreen *q : QGuiApplication::screens())
+        if (const ScreenInfo *s = Outputs::instance()->find(q->name()); s && s->now.on) {
+            const QSize differs = q->size() - s->now.room();
+            if (qAbs(differs.width()) > 1 || qAbs(differs.height()) > 1) // they round differently
+                return false;
+        }
+    return true;
+}
+
+void Labw10::awaitScreens()
+{
+    QTimer limit;
+    limit.setSingleShot(true);
+    limit.start(1000);
+    while (limit.isActive() && !(Outputs::instance()->isSettled() && isKnownToQt()))
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
 }

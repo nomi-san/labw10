@@ -60,7 +60,6 @@ void Shell::start()
         m_titles = Labw10::accent().name();
     m_vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool();
     Toplevels::instance();
-    Labw10::setUpScreens();
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
     connect(&m_screensLater, &QTimer::timeout, this, &Shell::updateScreens);

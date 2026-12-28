@@ -14,4 +14,7 @@ int recommendedScale(const ScreenInfo &screen); // in percent: what Windows woul
 // What other programs changed in the meantime stays. A screen without settings gets the recommended scale.
 void setUpScreens();
 
+// Waits until that is done. At the start of a program, so that its windows are not painted in the wrong size first.
+void awaitScreens();
+
 } // namespace Labw10
