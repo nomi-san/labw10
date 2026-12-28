@@ -241,6 +241,13 @@ Toasts::Toasts(QObject *parent)
         refresh();
     });
     connect(n, &Notifications::removed, this, &Toasts::drop);
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](const QScreen *s) {
+        if (s != screen())
+            return;
+        hide(); // it opens again on the main screen, which the shell chooses first
+        if (!m_items.isEmpty())
+            QMetaObject::invokeMethod(this, &Toasts::refresh, Qt::QueuedConnection);
+    });
 }
 
 void Toasts::drop(uint id)
