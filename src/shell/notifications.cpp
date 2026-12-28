@@ -51,6 +51,8 @@ QString Notifications::GetServerInformation(QString &vendor, QString &version, Q
 // Raw pixels as the specification defines them: width, height, stride, alpha, bits, channels, data
 static QImage imageFrom(const QVariant &v)
 {
+    if (v.typeId() == QMetaType::QImage) // from the shell itself
+        return v.value<QImage>();
     const auto arg = v.value<QDBusArgument>();
     if (arg.currentSignature() != u"(iiibiiay)")
         return {};

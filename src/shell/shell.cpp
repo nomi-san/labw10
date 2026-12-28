@@ -9,6 +9,7 @@
 #include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
+#include "common/battery.h"
 #include "common/effects.h"
 #include "common/fileclip.h"
 #include "common/graphics.h"
@@ -99,6 +100,7 @@ void Shell::start()
         Q_EMIT spotlightChanged();
     });
     connect(this, &Shell::settingsChanged, this, [this] {
+        Q_EMIT Battery::instance()->changed(); // battery saver may be on now, or have another level
         m_standby->refresh();
         for (const Desk &d : std::as_const(m_desks)) {
             d.watermark->reload();
@@ -167,6 +169,10 @@ void Shell::start()
         {"power/lockOnSleep", true},
         {"power/mode", QString()}, // power-saver, balanced or performance: when plugged in, and also without a battery
         {"power/modeOnBattery", QString()},
+        {"power/saver", QStringLiteral("auto")}, // on or off: only until the next charge
+        {"power/saverAt", 20}, // percent, 0: never by itself
+        {"power/saverDims", true},
+        {"power/saving", false}, // whether battery saver is on. The shell sets it
         {"power/screenOff", real ? 10 : 0}, // minutes without keyboard and mouse. 0: never
         {"power/screenOffOnBattery", real ? 5 : 0},
         {"power/sleep", 0},

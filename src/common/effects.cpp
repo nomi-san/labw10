@@ -21,6 +21,8 @@ bool on(Effect effect)
         looked.start();
     }
     const auto isSet = [](Effect e) { return Labw10::settings().value(QLatin1String(boxes[e].key), boxes[e].usual).toBool(); };
+    if (boxes[effect].main == Motion && Labw10::settings().value(QStringLiteral("power/saving")).toBool()) // battery saver
+        return false;
     return isSet(effect) && isSet(boxes[effect].main);
 }
 

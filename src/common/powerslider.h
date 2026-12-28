@@ -10,9 +10,11 @@ class PowerSlider : public QAbstractSlider
 public:
     explicit PowerSlider(bool dark, QWidget *parent = nullptr);
     static bool isUseful(); // this computer has power modes
+    void refresh();
     QSize sizeHint() const override { return {336, 89}; }
 
 protected:
+    virtual void write(QPainter &p, const QPointF &corner, const QString &text) const; // one line
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
@@ -22,7 +24,6 @@ protected:
     void leaveEvent(QEvent *) override { update(); }
 
 private:
-    void refresh();
     void follow(double x);
     void choose();
     QString title() const;

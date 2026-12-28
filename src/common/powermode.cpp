@@ -24,7 +24,12 @@ PowerMode::PowerMode()
     QDBusConnection bus = QDBusConnection::systemBus();
     bus.connect(service, path, properties, QStringLiteral("PropertiesChanged"), this, SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
     auto *w = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
-    connect(w, &QDBusServiceWatcher::serviceOwnerChanged, this, &PowerMode::refresh);
+    connect(w, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString &, const QString &, const QString &now) {
+        m_receipt = 0; // a new one does not know about it
+        if (m_saving && !now.isEmpty())
+            hold();
+        refresh();
+    });
     refresh();
 }
 
@@ -80,4 +85,35 @@ void PowerMode::set(Mode mode)
     });
     if (std::exchange(m_now, mode) != mode)
         Q_EMIT changed();
+}
+
+void PowerMode::borrow(bool on)
+{
+    if (std::exchange(m_saving, on) == on)
+        return;
+    if (on)
+        return hold();
+    if (const uint receipt = std::exchange(m_receipt, 0)) {
+        QDBusMessage m = QDBusMessage::createMethodCall(service, path, service, QStringLiteral("ReleaseProfile"));
+        QDBusConnection::systemBus().asyncCall(m << receipt); // which fails if another mode was chosen meanwhile
+    }
+}
+
+// The service takes it back by itself if this program ends.
+void PowerMode::hold()
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(service, path, service, QStringLiteral("HoldProfile"));
+    m << keys[BetterBattery] << tr("Battery saver") << QStringLiteral("labw10");
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        const QDBusPendingReply<uint> r = *w;
+        if (r.isError())
+            return;
+        m_receipt = r.value();
+        if (!m_saving) { // it is over already
+            m_saving = true;
+            borrow(false);
+        }
+    });
 }

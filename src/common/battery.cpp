@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "battery.h"
+#include "data.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QSettings>
 
 static const auto upower = QStringLiteral("org.freedesktop.UPower");
 static const auto computer = QStringLiteral("/org/freedesktop/UPower");
@@ -57,7 +59,23 @@ void Battery::takeBattery(const QVariantMap &v)
     Q_EMIT changed();
 }
 
-QString Battery::symbol() const { return (charging() ? QStringLiteral("battery-charging-%1") : QStringLiteral("battery-%1")).arg(qBound(0, (m_percent + 5) / 10, 10)); }
+static bool below(int percent) { return percent <= Labw10::settings().value(QStringLiteral("power/saverAt"), 20).toInt(); }
+
+bool Battery::saving() const
+{
+    const QString said = Labw10::settings().value(QStringLiteral("power/saver")).toString();
+    return onBattery() && said != u"off" && (said == u"on" || below(m_percent));
+}
+
+void Battery::setSaving(bool on)
+{
+    Labw10::settings().setValue(QStringLiteral("power/saver"), on == below(m_percent) ? QStringLiteral("auto") : on ? QStringLiteral("on") : QStringLiteral("off"));
+    Labw10::settings().sync();
+    Q_EMIT changed();
+}
+
+static QString tenth(const char *name, int percent) { return QLatin1StringView(name) + QString::number(qBound(0, (percent + 5) / 10, 10)); }
+QString Battery::symbol() const { return tenth(saving() ? "battery-saver-" : onBattery() ? "battery-" : "battery-charging-", m_percent); }
 
 static QString inWords(qint64 seconds)
 {
@@ -84,7 +102,8 @@ QString Battery::time() const
 QString Battery::summary() const
 {
     if (onBattery())
-        return m_toEmpty >= 60 ? tr("%1 (%2%) remaining").arg(inShort(m_toEmpty)).arg(m_percent) : tr("%1% remaining").arg(m_percent);
+        return (m_toEmpty >= 60 ? tr("%1 (%2%) remaining").arg(inShort(m_toEmpty)).arg(m_percent) : tr("%1% remaining").arg(m_percent))
+            + (saving() ? u'\n' + tr("Battery saver on") : QString());
     if (m_state == 4)
         return tr("Fully charged (%1%)").arg(m_percent);
     return m_state == 1 && m_toFull >= 60 ? tr("%1 to full charge").arg(inShort(m_toFull)) : tr("%1% available (plugged in)").arg(m_percent);

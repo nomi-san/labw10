@@ -5,6 +5,16 @@
 
 #include <QWidget>
 
+class ModeSlider : public PowerSlider
+{
+    Q_OBJECT
+public:
+    using PowerSlider::PowerSlider;
+
+protected:
+    void write(QPainter &p, const QPointF &corner, const QString &text) const override;
+};
+
 class BatteryPanel : public QWidget
 {
     Q_OBJECT
@@ -21,6 +31,6 @@ protected:
 private:
     void refresh();
     QRect link() const; // to the settings
-    PowerSlider *m_slider = new PowerSlider(true, this);
+    ModeSlider *m_slider = new ModeSlider(true, this);
     bool m_hot = false; // the link
 };

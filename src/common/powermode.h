@@ -17,7 +17,9 @@ public:
     const QList<Mode> &all() const { return m_all; } // that this computer has. Empty without the service.
     Mode now() const { return m_now; }
     void set(Mode mode);
-    bool isBorrowed() const { return m_borrowed; } // by a program such as a game, until it ends
+    // A program such as a game can borrow a mode until it ends. Battery saver does that with the most economical one.
+    bool isBorrowed() const { return m_borrowed; }
+    void borrow(bool on);
 
 Q_SIGNALS:
     void changed();
@@ -28,8 +30,11 @@ private Q_SLOTS:
 
 private:
     PowerMode();
+    void hold();
     QList<Mode> m_all;
     Mode m_now = BetterPerformance;
     bool m_borrowed = false;
     int m_setting = 0; // how many changes the service has not answered yet
+    bool m_saving = false;
+    uint m_receipt = 0; // to give the borrowed mode back
 };

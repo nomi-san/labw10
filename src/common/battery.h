@@ -13,10 +13,16 @@ public:
     bool present() const { return m_present; }
     bool onBattery() const { return m_present && m_onBattery; } // and not plugged in
     int percent() const { return m_percent; }
-    bool charging() const { return m_state == 1 || m_state == 4 || m_state == 5; }
+    bool low() const { return onBattery() && m_percent <= 10; }
+    bool veryLow() const { return onBattery() && m_percent <= 5; }
     QString symbol() const; // name for Labw10::symbol()
     QString time() const; // for the popup, such as "6 hours 43 minutes" and "remaining" in a second line
     QString summary() const; // for the tooltip, such as "6 hr 43 min (57%) remaining"
+
+    // Battery saver is on from a level that the user has set. What the user says instead counts until the next charge. The shell does
+    // everything that belongs to it.
+    bool saving() const;
+    void setSaving(bool on);
 
 Q_SIGNALS:
     void changed();

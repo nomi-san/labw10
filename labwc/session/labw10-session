@@ -69,6 +69,7 @@ if [ "$1" = --reload ]; then # one after the other, so that the last one leaves 
 fi
 settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
 is() { grep -qx "$1" "$settings/labw10.conf" 2>/dev/null; } # a line of the settings
+still() { is animations=false || is saving=true; } # nothing moves, also while battery saver is on
 # Your own copy of the window manager settings wins over the shipped one.
 config=$settings/labwc
 [ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
@@ -94,7 +95,7 @@ fi
 
 # whether buttons and so on move, also in programs that are not made for labw10
 moving=true
-! is animations=false && ! is controls=false || moving=false
+! still && ! is controls=false || moving=false
 
 gtk=labw10 pointers=labw10 # the themes of GTK programs
 
@@ -109,8 +110,8 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	[ "$font" = Selawik ] || change="s|<name>Selawik</name>|<name>$font</name>|;"
 	[ "$theme" = labw10 ] || change="$change s|<name>labw10</name>|<name>$theme</name>|;"
 	! is variableRefresh=true || change="$change s|<core>|&<adaptiveSync>fullscreen</adaptiveSync>|;" # for games
-	! is animations=false && ! is windows=false || change="$change s|<windowAnimations>yes<|<windowAnimations>no<|;"
-	! is animations=false && ! is menus=false || change="$change /<menu>/,/<.menu>/s|<animations>yes<|<animations>no<|;"
+	! still && ! is windows=false || change="$change s|<windowAnimations>yes<|<windowAnimations>no<|;"
+	! still && ! is menus=false || change="$change /<menu>/,/<.menu>/s|<animations>yes<|<animations>no<|;"
 	! is shadows=false && ! is windowShadow=false || change="$change /<theme>/,/<.theme>/s|<dropShadows>yes<|<dropShadows>no<|;"
 	! is shadows=false && ! is menuShadow=false || change="$change /<menu>/,/<.menu>/s|<dropShadows>yes<|<dropShadows>no<|;"
 	if [ -n "$change" ]; then

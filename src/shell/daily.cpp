@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "daily.h"
+#include "common/battery.h"
 #include "common/clockwatch.h"
 #include "common/spotlight.h"
 #include "network.h"
@@ -43,6 +44,8 @@ void Daily::refresh()
         return;
     const QDateTime now = QDateTime::currentDateTime();
     const auto due = std::find_if(wanted.begin(), wanted.end(), [&](const QString &source) {
+        if (Battery::instance()->saving() && !Spotlight::picture(source).file.isEmpty()) // battery saver, and there is one to look at
+            return false;
         const Try last = m_tries.value(source);
         const bool again = !last.at.isValid() || last.at > now /* the clock was set back */ || last.at.secsTo(now) >= (last.failed ? 60 : 3 * 3600);
         return again && Spotlight::picture(source).day != now.date();

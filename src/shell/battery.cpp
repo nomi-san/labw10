@@ -9,6 +9,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+void ModeSlider::write(QPainter &p, const QPointF &corner, const QString &text) const { Look::line(p, corner, text); }
+
 BatteryPanel::BatteryPanel()
 {
     setMouseTracking(true);
@@ -36,14 +38,14 @@ void BatteryPanel::paintEvent(QPaintEvent *)
     const QString percent = QStringLiteral("%1%").arg(b->percent());
     p.setPen(Qt::white);
     p.setFont(large);
-    Ui::line(p, {84, 3.5}, percent);
+    Look::line(p, {84, 3.5}, percent);
     p.setPen(QColor(0xa5, 0xa5, 0xa5));
     p.setFont(usual);
     const QStringList time = b->time().split(u'\n');
     for (int i = 0; i < time.size(); ++i) // one line or two, with the same middle
-        Ui::line(p, {84.0 + Ui::widthOf(large, percent) + 14, 27 + 18.6 * i - 9.3 * (time.size() - 1)}, time[i]);
+        Look::line(p, {84.0 + Ui::widthOf(large, percent) + 14, 27 + 18.6 * i - 9.3 * (time.size() - 1)}, time[i]);
     p.setPen(m_hot ? Look::dim : Look::link);
-    Ui::line(p, link().topLeft() + QPoint(0, 3), tr("Battery settings"));
+    Look::line(p, link().topLeft() + QPoint(0, 3), tr("Battery settings"));
 }
 
 void BatteryPanel::mouseMoveEvent(QMouseEvent *e)
@@ -63,5 +65,5 @@ void BatteryPanel::mousePressEvent(QMouseEvent *e)
     if (e->button() != Qt::LeftButton || !link().contains(e->position().toPoint()))
         return;
     Flyout::dismissAll();
-    Shell::instance()->openSettings(QStringLiteral("powersleep"));
+    Shell::instance()->openSettings(QStringLiteral("battery"));
 }

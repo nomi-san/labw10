@@ -88,6 +88,9 @@ void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text
 enum class Ink { Popup, Taskbar, Field };
 void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &text, Ink ink = Ink::Popup);
 
+// One line of text in a popup, with its upper left corner there, as Ui::line().
+void line(QPainter &p, const QPointF &corner, const QString &text);
+
 // The font of light fields. Its letters keep their natural width.
 QFont fieldFont(int px);
 

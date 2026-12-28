@@ -661,6 +661,8 @@ void text(QPainter &p, const QRect &r, Qt::Alignment horizontal, const QString &
     draw(p, QPointF(r.x() + (horizontal & Qt::AlignRight ? free : horizontal & Qt::AlignHCenter ? free / 2 : 0), y), text, ink);
 }
 
+void line(QPainter &p, const QPointF &corner, const QString &text) { draw(p, corner + QPointF(0, qRound(pixelSize(p.font()) * 1.0791)), text, Ink::Popup); }
+
 int paragraph(QPainter *p, const QFont &font, const QRect &area, const QString &text, int lines, Qt::Alignment vertical)
 {
     if (text.isEmpty())

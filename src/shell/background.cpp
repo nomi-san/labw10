@@ -19,7 +19,8 @@ Background *Background::instance()
 Background::Background() : QObject(qApp)
 {
     connect(&m_turn, &QTimer::timeout, this, [this] {
-        if (!Battery::instance()->onBattery() || Labw10::settings().value(QStringLiteral("background/onBattery")).toBool())
+        const Battery *b = Battery::instance();
+        if (!b->onBattery() || (!b->saving() && Labw10::settings().value(QStringLiteral("background/onBattery")).toBool()))
             next();
     });
     connect(Daily::instance(), &Daily::arrived, this, &Background::refresh);

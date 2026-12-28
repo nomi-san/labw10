@@ -30,9 +30,11 @@ void PowerSlider::refresh()
     if (isSliderDown())
         return;
     const PowerMode *p = PowerMode::instance();
+    const Battery *b = Battery::instance();
+    const int saver = b->onBattery(); // battery saver is the first stop then
     const QSignalBlocker quiet(this);
-    setRange(0, qMax(0, int(p->all().size()) - 1));
-    setValue(int(p->all().indexOf(p->now())));
+    setRange(0, qMax(0, int(p->all().size()) - 1 + saver));
+    setValue(b->saving() ? 0 : int(p->all().indexOf(p->now())) + saver);
     setAccessibleDescription(title());
     update();
 }
@@ -40,10 +42,13 @@ void PowerSlider::refresh()
 QString PowerSlider::title() const
 {
     const QString names[] = {tr("Better battery"), tr("Better performance"), tr("Best performance")};
-    const QString mode = names[PowerMode::instance()->all().value(value(), PowerMode::BetterPerformance)];
     const Battery *b = Battery::instance();
+    const int at = value() - b->onBattery();
+    const QString mode = at < 0 ? tr("Battery saver") : names[PowerMode::instance()->all().value(at, PowerMode::BetterPerformance)];
     return (!b->present() ? tr("Power mode: %1") : b->onBattery() ? tr("Power mode (on battery): %1") : tr("Power mode (plugged in): %1")).arg(mode);
 }
+
+void PowerSlider::write(QPainter &p, const QPointF &corner, const QString &text) const { Ui::line(p, corner, text); }
 
 void PowerSlider::paintEvent(QPaintEvent *)
 {
@@ -55,7 +60,7 @@ void PowerSlider::paintEvent(QPaintEvent *)
     const auto at = [this](int i) { return (width() - thumb) * i / double(qMax(1, maximum())); };
     p.setPen(text);
     p.setFont(Ui::font(Ui::body));
-    Ui::line(p, QPointF(), title());
+    write(p, {}, title());
     p.fillRect(0, track, width(), 2, line);
     p.fillRect(QRectF(0, track, at(value()), 2), Ui::accent());
     for (int i = 0; i <= maximum(); ++i) // as thin as the screen can draw them
@@ -70,8 +75,8 @@ void PowerSlider::paintEvent(QPaintEvent *)
     const QString best = tr("Best performance");
     p.setPen(grey);
     p.setFont(small);
-    Ui::line(p, QPointF(0, 73), Battery::instance()->present() ? tr("Best battery life") : tr("Best energy savings"));
-    Ui::line(p, QPointF(width() - Ui::widthOf(small, best), 73), best);
+    write(p, {0, 73}, Battery::instance()->present() ? tr("Best battery life") : tr("Best energy savings"));
+    write(p, {double(width() - Ui::widthOf(small, best)), 73}, best);
 }
 
 void PowerSlider::follow(double x)
@@ -83,9 +88,14 @@ void PowerSlider::follow(double x)
 // Only when the thumb is let go, not at every mode that it passes.
 void PowerSlider::choose()
 {
-    const PowerMode::Mode mode = PowerMode::instance()->all().value(value(), PowerMode::instance()->now());
-    if (mode != PowerMode::instance()->now())
-        PowerMode::instance()->set(mode);
+    PowerMode *p = PowerMode::instance();
+    Battery *b = Battery::instance();
+    const int at = value() - b->onBattery();
+    const PowerMode::Mode mode = p->all().value(at, p->now());
+    if (b->saving() != (at < 0))
+        b->setSaving(at < 0);
+    if (at >= 0)
+        p->set(mode);
 }
 
 void PowerSlider::mousePressEvent(QMouseEvent *e)
