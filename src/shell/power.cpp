@@ -19,10 +19,10 @@ static QDBusMessage login(const QString &method)
                                           QStringLiteral("org.freedesktop.login1.Manager"), method);
 }
 
-static void request(const QString &method)
+static void request(const QString &method, bool ask = true)
 {
     QDBusMessage m = login(method);
-    m << true; // polkit may ask for a password
+    m << ask; // polkit may ask for a password
     QDBusConnection::systemBus().asyncCall(m);
 }
 
@@ -102,6 +102,7 @@ void signOut()
 }
 
 void sleep() { request(QStringLiteral("Suspend")); }
+void sleepUnasked() { request(QStringLiteral("Suspend"), false); }
 void restart() { request(QStringLiteral("Reboot")); }
 void shutDown() { request(QStringLiteral("PowerOff")); }
 

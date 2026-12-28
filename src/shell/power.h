@@ -6,6 +6,7 @@ namespace Power {
 void lock();
 void signOut();
 void sleep();
+void sleepUnasked(); // nobody is there who could type a password
 void restart();
 void shutDown();
 bool canSleep();

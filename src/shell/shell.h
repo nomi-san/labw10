@@ -11,6 +11,7 @@ class DeskView;
 class Flyout;
 class QKeyEvent;
 class QScreen;
+class Standby;
 class Taskbar;
 class Watermark;
 
@@ -75,5 +76,6 @@ private:
     bool m_vary = false; // the refresh rate, for games
     int m_effects = 0; // those that labwc and programs made with GTK take part in
     int m_unread = 0;
+    Standby *m_standby = nullptr;
     QTimer m_screensLater;
 };

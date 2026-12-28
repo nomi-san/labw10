@@ -8,6 +8,7 @@
 #include <QDBusServiceWatcher>
 
 static const auto upower = QStringLiteral("org.freedesktop.UPower");
+static const auto computer = QStringLiteral("/org/freedesktop/UPower");
 static const auto device = QStringLiteral("/org/freedesktop/UPower/devices/DisplayDevice");
 static const auto properties = QStringLiteral("org.freedesktop.DBus.Properties");
 
@@ -20,7 +21,8 @@ Battery *Battery::instance()
 Battery::Battery()
 {
     QDBusConnection bus = QDBusConnection::systemBus();
-    bus.connect(upower, device, properties, QStringLiteral("PropertiesChanged"), this, SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
+    for (const QString &path : {computer, device})
+        bus.connect(upower, path, properties, QStringLiteral("PropertiesChanged"), this, SLOT(propertiesChanged(QString, QVariantMap, QStringList)));
     auto *w = new QDBusServiceWatcher(upower, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(w, &QDBusServiceWatcher::serviceOwnerChanged, this, &Battery::refresh);
     refresh();
@@ -28,20 +30,30 @@ Battery::Battery()
 
 void Battery::refresh()
 {
-    QDBusMessage m = QDBusMessage::createMethodCall(upower, device, properties, QStringLiteral("GetAll"));
-    m << QStringLiteral("org.freedesktop.UPower.Device");
+    ask(computer, upower, &Battery::takeComputer);
+    ask(device, QStringLiteral("org.freedesktop.UPower.Device"), &Battery::takeBattery);
+}
+
+void Battery::ask(const QString &path, const QString &interface, void (Battery::*take)(const QVariantMap &))
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(upower, path, properties, QStringLiteral("GetAll"));
+    m << interface;
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(m), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, take] {
         const QDBusPendingReply<QVariantMap> r = *w;
         w->deleteLater();
-        const QVariantMap v = r.isError() ? QVariantMap() : r.value();
-        m_present = v.value(QStringLiteral("IsPresent")).toBool() && v.value(QStringLiteral("Type")).toUInt() == 2;
-        m_percent = qRound(v.value(QStringLiteral("Percentage")).toDouble());
-        m_state = v.value(QStringLiteral("State")).toInt();
-        m_toEmpty = v.value(QStringLiteral("TimeToEmpty")).toLongLong();
-        m_toFull = v.value(QStringLiteral("TimeToFull")).toLongLong();
+        (this->*take)(r.isError() ? QVariantMap() : r.value());
         Q_EMIT changed();
     });
+}
+
+void Battery::takeBattery(const QVariantMap &v)
+{
+    m_present = v.value(QStringLiteral("IsPresent")).toBool() && v.value(QStringLiteral("Type")).toUInt() == 2;
+    m_percent = qRound(v.value(QStringLiteral("Percentage")).toDouble());
+    m_state = v.value(QStringLiteral("State")).toInt();
+    m_toEmpty = v.value(QStringLiteral("TimeToEmpty")).toLongLong();
+    m_toFull = v.value(QStringLiteral("TimeToFull")).toLongLong();
 }
 
 QString Battery::symbol() const { return (charging() ? QStringLiteral("battery-charging-%1") : QStringLiteral("battery-%1")).arg(qBound(0, (m_percent + 5) / 10, 10)); }

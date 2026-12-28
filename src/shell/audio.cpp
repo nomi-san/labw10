@@ -6,8 +6,10 @@
 #include <PulseAudioQt/Context>
 #include <PulseAudioQt/Server>
 #include <PulseAudioQt/Sink>
+#include <PulseAudioQt/SinkInput>
 #include <QPainter>
 #include <QWheelEvent>
+#include <algorithm>
 
 using namespace PulseAudioQt;
 
@@ -43,6 +45,12 @@ void Audio::pick()
 
 int Audio::percent() const { return m_sink ? qRound(100.0 * m_sink->volume() / normalVolume()) : 0; }
 bool Audio::muted() const { return m_sink && m_sink->isMuted(); }
+
+bool Audio::isPlaying() const
+{
+    const auto all = Context::instance()->sinkInputs();
+    return std::any_of(all.cbegin(), all.cend(), [](const SinkInput *s) { return !s->isCorked(); });
+}
 
 void Audio::setPercent(int percent)
 {

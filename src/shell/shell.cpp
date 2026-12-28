@@ -26,6 +26,7 @@
 #include "power.h"
 #include "preview.h"
 #include "search.h"
+#include "standby.h"
 #include "start.h"
 #include "startup.h"
 #include "taskbar.h"
@@ -97,6 +98,7 @@ void Shell::start()
         Q_EMIT spotlightChanged();
     });
     connect(this, &Shell::settingsChanged, this, [this] {
+        m_standby->refresh();
         for (const Desk &d : std::as_const(m_desks)) {
             d.watermark->reload();
         }
@@ -116,6 +118,7 @@ void Shell::start()
     });
     // The settings file lists everything that can be set, also what the Settings app does not show.
     QSettings &cfg = Labw10::settings();
+    const bool real = cfg.contains(QStringLiteral("power/screenOff")) || !Idle::isVirtualComputer();
     const std::pair<const char *, QVariant> defaults[] = {
         {"accent", QStringLiteral("#0078d7")},
         {"accentAuto", false}, // take it from the desktop picture
@@ -161,6 +164,10 @@ void Shell::start()
         {"lock/wallpaper", QString()}, // the same for the lock screen
         {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
         {"power/lockOnSleep", true},
+        {"power/screenOff", real ? 10 : 0}, // minutes without keyboard and mouse. 0: never
+        {"power/screenOffOnBattery", real ? 5 : 0},
+        {"power/sleep", 0},
+        {"power/sleepOnBattery", real ? 15 : 0},
         {"start/height", 605},
         {"start/moreTiles", false},
         {"start/appList", true},
@@ -192,6 +199,7 @@ void Shell::start()
     for (const char *former : {"spotlight/source", "lock/blur"})
         cfg.remove(QLatin1StringView(former));
     cfg.sync();
+    m_standby = new Standby(this);
     Graphics::share();
     // Editors often replace the file instead of changing it, so watch the folder as well.
     auto *w = new QFileSystemWatcher({cfg.fileName(), QFileInfo(cfg.fileName()).path()}, this);

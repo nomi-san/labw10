@@ -45,6 +45,14 @@ add_library(screens STATIC common/outputs.cpp common/outputs.h common/screens.cp
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
+# How long nobody has used the computer, and dark screens. For the shell and the lock screen.
+find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+add_library(idle STATIC common/idle.cpp common/idle.h)
+use_protocols(idle
+	${PROJECT_SOURCE_DIR}/../protocols/wlr-output-power-management-unstable-v1.xml
+	${PROTOCOLS}/staging/ext-idle-notify/ext-idle-notify-v1.xml)
+target_link_libraries(idle PUBLIC common PRIVATE Qt6::DBus)
+
 # The open windows. Used by the taskbar and by Task Manager.
 add_library(toplevels STATIC common/toplevels.cpp common/toplevels.h)
 use_protocols(toplevels

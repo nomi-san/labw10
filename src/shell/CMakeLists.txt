@@ -11,6 +11,7 @@ add_executable(labw10-shell
 	../common/battery.cpp ../common/battery.h
 	../common/bluetoothswitch.cpp ../common/bluetoothswitch.h
 	audio.cpp audio.h
+	awake.cpp awake.h
 	background.cpp background.h
 	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
@@ -37,6 +38,7 @@ add_executable(labw10-shell
 	renamefield.cpp renamefield.h
 	search.cpp search.h searchbox.cpp searchbox.h
 	shell.cpp shell.h
+	standby.cpp standby.h
 	start.cpp start.h
 	startup.cpp startup.h
 	taskbar.cpp taskbar.h
@@ -45,6 +47,6 @@ add_executable(labw10-shell
 	tray.cpp tray.h
 	../common/users.cpp ../common/users.h)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-shell PRIVATE screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
+target_link_libraries(labw10-shell PRIVATE idle screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
 install(TARGETS labw10-shell DESTINATION bin)

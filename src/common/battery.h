@@ -10,6 +10,7 @@ class Battery : public QObject
 public:
     static Battery *instance();
     bool present() const { return m_present; }
+    bool onBattery() const { return m_present && m_onBattery; } // and not plugged in
     int percent() const { return m_percent; }
     bool charging() const { return m_state == 1 || m_state == 4 || m_state == 5; }
     QString symbol() const; // name for Labw10::symbol()
@@ -24,7 +25,10 @@ private Q_SLOTS:
 
 private:
     Battery();
-    bool m_present = false;
+    void ask(const QString &path, const QString &interface, void (Battery::*take)(const QVariantMap &));
+    void takeBattery(const QVariantMap &v);
+    void takeComputer(const QVariantMap &v) { m_onBattery = v.value(QStringLiteral("OnBattery")).toBool(); }
+    bool m_present = false, m_onBattery = false;
     int m_percent = 0, m_state = 0;
     qint64 m_toEmpty = 0, m_toFull = 0;
 };

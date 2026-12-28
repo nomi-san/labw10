@@ -15,6 +15,7 @@ public:
     PulseAudioQt::Sink *output() const { return m_sink; }
     int percent() const;
     bool muted() const;
+    bool isPlaying() const; // any program
     void setPercent(int percent);
     void setMuted(bool on);
     QString icon() const; // name for Look::shellIcon()
