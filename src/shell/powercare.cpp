@@ -12,7 +12,7 @@
 PowerCare::PowerCare(QObject *parent) : QObject(parent)
 {
     connect(Battery::instance(), &Battery::changed, this, &PowerCare::refresh);
-    connect(PowerMode::instance(), &PowerMode::changed, this, &PowerCare::modes);
+    connect(PowerMode::instance(), &PowerMode::changed, this, &PowerCare::refresh);
     connect(Notifications::instance(), &Notifications::ActionInvoked, this, [this](uint id) {
         if (id == m_message)
             Shell::instance()->openSettings(QStringLiteral("battery"));
@@ -33,7 +33,7 @@ void PowerCare::refresh()
 void PowerCare::modes()
 {
     PowerMode *mode = PowerMode::instance();
-    if (mode->all().isEmpty() || !Battery::instance()->known())
+    if (mode->all().isEmpty())
         return;
     QSettings &cfg = Labw10::settings();
     const int source = Battery::instance()->onBattery(), before = std::exchange(m_source, source);
@@ -51,7 +51,8 @@ void PowerCare::saver()
     const Battery *b = Battery::instance();
     QSettings &cfg = Labw10::settings();
     const bool on = b->saving();
-    PowerMode::instance()->borrow(on);
+    if (m_source >= 0) // or else the mode for this source, which is set first, would end it
+        PowerMode::instance()->borrow(on);
     dim(on && cfg.value(QStringLiteral("power/saverDims"), true).toBool());
     if (!b->onBattery() && cfg.value(QStringLiteral("power/saver")).toString() != u"auto") // the charge that the user's word counted until
         cfg.setValue(QStringLiteral("power/saver"), QStringLiteral("auto"));
