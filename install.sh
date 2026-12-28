@@ -342,13 +342,14 @@ step_login() {
 	done
 	"$PREFIX/bin/labw10-shell" share-login
 	sudo install -d -o "$greeter" -g "$(id -gn "$greeter")" /var/lib/labw10/greeter # what the login screen remembers, see labw10-session
-	local rules=greetd
-	case $SYSTEM in
-	arch | suse) rules=labw10-login; sudo install -m644 "$HERE/src/lock/$rules.pam" /etc/pam.d/$rules; labels /etc/pam.d/$rules ;;
-	esac
+	local stores=()
+	case $SYSTEM in debian | fedora) stores=(-e '/^# The stores/,$d') ;; esac # greetd opens them itself there
+	sed "${stores[@]}" -e "s|@prefix@|$PREFIX|" "$HERE/src/lock/labw10-login.pam" | sudo install -Dm644 /dev/stdin /etc/pam.d/labw10-login
+	labels /etc/pam.d/labw10-login
 	{
-		printf '[terminal]\nvt = 7\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "%s"\n' "$PREFIX" "$greeter"
-		[ $rules = greetd ] || printf 'service = "greetd"\n\n[general]\nservice = "%s"\n' $rules # the first one is for the login screen itself
+		printf '[terminal]\nvt = 7\n\n[general]\nservice = "labw10-login"\n\n[default_session]\ncommand = "%s/bin/labw10-session --login"\nuser = "%s"\n' "$PREFIX" "$greeter"
+		# for the login screen itself, unless greetd has rules of its own for that
+		[ -e /etc/pam.d/greetd-greeter ] || [ -e /usr/lib/pam.d/greetd-greeter ] || echo 'service = "greetd"'
 		[ $AUTOLOGIN = no ] || printf '\n# automatic login, once per boot\n[initial_session]\ncommand = "%s/bin/labw10-session"\nuser = "%s"\n' "$PREFIX" "$(id -un)"
 	} | sudo tee /etc/greetd/config.toml >/dev/null
 	# Only now, when everything is in place, the other one goes. If something fails before this, the computer still has a login screen.

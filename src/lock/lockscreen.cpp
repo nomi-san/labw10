@@ -258,7 +258,9 @@ void LockScreen::close()
 // Back to the password box. A check that is still running does not count any more.
 void LockScreen::cancel()
 {
-    if (m_check)
+    if (m_check && m_check->state() == QProcess::NotRunning)
+        delete m_check.data(); // it was still waiting for its turn
+    else if (m_check)
         m_check->kill();
     m_check.clear();
     m_state = Typing;
@@ -421,6 +423,7 @@ void LockScreen::submit()
     // PAM can take seconds, and its modules are not ours. So another process asks it, and only one exit code unlocks.
     auto *p = new QProcess(this);
     m_check = p;
+    connect(p, &QObject::destroyed, [fd = pipe[0]] { ::close(fd); });
     p->setChildProcessModifier([fd = pipe[0]] { dup2(fd, STDIN_FILENO); });
     connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
         while (p->canReadLine())
@@ -439,8 +442,14 @@ void LockScreen::submit()
         }
     });
     const QString desktop = m_desktops.isEmpty() ? QString() : m_desktops[m_desktop].id;
-    p->start(QStringLiteral("/proc/self/exe"), m_login ? QStringList{QStringLiteral("--sign-in"), m_users[m_user].name, desktop} : QStringList{QStringLiteral("--check")});
-    ::close(pipe[0]);
+    const auto ask = [p, arguments = m_login ? QStringList{QStringLiteral("--sign-in"), m_users[m_user].name, desktop} : QStringList{QStringLiteral("--check")}] {
+        p->start(QStringLiteral("/proc/self/exe"), arguments);
+    };
+    // A wrong password is told at once. After a few of them each one has to wait before it is tried, so that nobody can try many.
+    if (++m_tries <= 5)
+        ask();
+    else
+        QTimer::singleShot(2000, p, ask);
 }
 
 void LockScreen::checked(bool right)

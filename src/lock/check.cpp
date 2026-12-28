@@ -26,6 +26,10 @@ static int converse(int count, const pam_message **questions, pam_response **ans
     return PAM_SUCCESS;
 }
 
+// PAM tells only after about two seconds that a password was wrong, so that nobody can try many of them. The lock screen has a pause of
+// its own for that, which comes after a few passwords.
+static void noPause(int, unsigned, void *) { }
+
 int checkPassword()
 {
     static char password[1025];
@@ -39,6 +43,7 @@ int checkPassword()
     const passwd *user = getpwuid(getuid());
     int result = user ? pam_start("labw10-lock", user->pw_name, &conversation, &pam) : PAM_USER_UNKNOWN;
     if (result == PAM_SUCCESS) {
+        pam_set_item(pam, PAM_FAIL_DELAY, reinterpret_cast<const void *>(&noPause));
         result = pam_authenticate(pam, 0);
         if (result == PAM_SUCCESS)
             pam_setcred(pam, PAM_REFRESH_CRED);

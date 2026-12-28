@@ -117,6 +117,6 @@ private:
     State m_state = Typing;
     Item m_focus = Field;
     Menu m_menu = NoMenu;
-    int m_choice = -1, m_question = -1, m_ready;
+    int m_choice = -1, m_question = -1, m_ready, m_tries = 0;
     bool m_othersHere = true, m_blurs = true, m_pictureOnSignIn = true, m_open = false, m_selected = false, m_caret = true, m_byKeyboard = false;
 };
