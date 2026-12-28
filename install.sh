@@ -65,6 +65,12 @@ packages() {
 # Fedora and openSUSE have rules about what each file may be used for. New files get the ones that their place asks for.
 labels() { ! command -v restorecon >/dev/null || sudo restorecon -R "$@"; }
 bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
+# Only one program can look after the power modes, so a computer that has one keeps it.
+has_modes() {
+	local p
+	for p in /usr/{bin,sbin}/{powerprofilesctl,tuned-ppd,tlp,laptop_mode,auto-cpufreq,system76-power}; do [ ! -e $p ] || return 0; done
+	systemctl is-active --quiet tuned
+}
 
 step_packages() {
 	say "Packages"
@@ -84,10 +90,11 @@ step_packages() {
 		)
 		# Another desktop has brought sound already.
 		[ -n "$(pacman -Qq pipewire-pulse pulseaudio 2>/dev/null)" ] || pk+=(pipewire pipewire-pulse pipewire-alsa wireplumber rtkit)
-		local start=
-		! bluetooth || pacman -Qq bluez >/dev/null 2>&1 || { pk+=(bluez); start=bluetooth; }
+		local start=()
+		! bluetooth || pacman -Qq bluez >/dev/null 2>&1 || { pk+=(bluez); start+=(bluetooth); }
+		has_modes || { pk+=(power-profiles-daemon); start+=(power-profiles-daemon); }
 		packages "${pk[@]}"
-		[ -z "$start" ] || sudo systemctl enable --now $start # Arch does not start new services by itself
+		[ ${#start[@]} = 0 ] || sudo systemctl enable --now "${start[@]}" # Arch does not start new services by itself
 		return
 	fi
 	if [ $SYSTEM = fedora ]; then
@@ -124,10 +131,11 @@ step_packages() {
 	if [ $SYSTEM != debian ]; then
 		# Another desktop has brought sound already.
 		rpm -q pipewire-pulseaudio >/dev/null || rpm -q pulseaudio >/dev/null || pk+=(pipewire pipewire-pulseaudio pipewire-alsa wireplumber rtkit)
-		local start=
-		! bluetooth || rpm -q bluez >/dev/null || { pk+=(bluez); start=bluetooth; }
+		local start=()
+		! bluetooth || rpm -q bluez >/dev/null || { pk+=(bluez); start+=(bluetooth); }
+		has_modes || { pk+=(power-profiles-daemon); start+=(power-profiles-daemon); }
 		packages "${pk[@]}"
-		[ -z "$start" ] || sudo systemctl enable --now $start
+		[ ${#start[@]} = 0 ] || sudo systemctl enable --now "${start[@]}"
 		return
 	fi
 	[ "${VERSION_CODENAME:-}" = trixie ] || echo "Warning: made for Debian 13 (trixie), this is ${PRETTY_NAME:-unknown}." >&2
@@ -146,6 +154,7 @@ step_packages() {
 		"${apps[@]}"
 	)
 	! bluetooth || pk+=(bluez libspa-0.2-bluetooth) # the second one plays sound on headphones
+	has_modes || pk+=(power-profiles-daemon)
 	sudo apt-get update
 	packages "${pk[@]}"
 }
