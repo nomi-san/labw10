@@ -1,0 +1,289 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:51 +0700
+Subject: [PATCH] server: renew window frames only when they change
+
+A reconfigure created all title bars, borders and shadows again, about 8 ms per
+window, whatever had changed. Now this depends on what frames are made of: the
+settings and the files of the theme. If only the shadows of windows were
+switched on or off, only these are renewed.
+
+If nothing at all has changed, the user wants everything to be loaded again, as
+before.
+---
+ include/look.h  |  26 ++++++++++++
+ include/ssd.h   |   1 +
+ src/look.c      | 110 ++++++++++++++++++++++++++++++++++++++++++++++++
+ src/main.c      |   2 +
+ src/meson.build |   1 +
+ src/server.c    |  19 +++++++--
+ src/ssd/ssd.c   |  12 ++++++
+ 7 files changed, 167 insertions(+), 4 deletions(-)
+ create mode 100644 include/look.h
+ create mode 100644 src/look.c
+
+diff --git a/include/look.h b/include/look.h
+new file mode 100644
+index 0000000..be6721c
+--- /dev/null
++++ b/include/look.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_LOOK_H
++#define LABWC_LOOK_H
++
++#include <stdbool.h>
++
++enum look_change {
++	/* Something has changed, but the theme and the frames of windows can stay */
++	LOOK_SAME,
++	/* Only whether windows have a shadow */
++	LOOK_SHADOWS,
++	/* Anything else */
++	LOOK_NEW,
++	/* Nothing at all, so the user wants everything to be loaded again */
++	LOOK_AGAIN,
++};
++
++/**
++ * look_update() - find out what has changed since the last call
++ * @other_change: something else than the settings and the theme has changed
++ *
++ * Called whenever rc.xml was read.
++ */
++enum look_change look_update(bool other_change);
++
++#endif /* LABWC_LOOK_H */
+diff --git a/include/ssd.h b/include/ssd.h
+index a70b732..6610916 100644
+--- a/include/ssd.h
++++ b/include/ssd.h
+@@ -50,6 +50,7 @@ void ssd_set_titlebar(struct ssd *ssd, bool enabled);
+ 
+ void ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable);
+ void ssd_enable_shade(struct ssd *ssd, bool enable);
++void ssd_reload_shadow(struct ssd *ssd, bool active);
+ 
+ void ssd_update_hovered_button(struct wlr_scene_node *node);
+ 
+diff --git a/src/look.c b/src/look.c
+new file mode 100644
+index 0000000..d30b9fe
+--- /dev/null
++++ b/src/look.c
+@@ -0,0 +1,110 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * To load the theme again and make new frames for all windows takes 15 ms and
++ * another 5 to 8 ms for every window. Nothing moves in that time, not even the
++ * pointer. Many settings have nothing to do with the frames, so this compares
++ * the files that they depend on.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include <glib.h>
++#include <stdint.h>
++#include <string.h>
++#include <sys/stat.h>
++#include "common/buf.h"
++#include "common/dir.h"
++#include "common/mem.h"
++#include "config/rcxml.h"
++#include "look.h"
++
++static struct {
++	char *settings; /* rc.xml */
++	char *frames; /* the part of it that frames depend on, and the theme */
++	bool shadows;
++} last;
++
++static void
++cut(GString *text, const char *begin, const char *end)
++{
++	char *from;
++	while ((from = strstr(text->str, begin))) {
++		char *to = strstr(from + strlen(begin), end);
++		size_t length = to ? (size_t)(to - from) + strlen(end) : strlen(from);
++		g_string_erase(text, from - text->str, length);
++	}
++}
++
++static void
++add_theme(GString *frames, struct wl_list *paths, bool has_pictures)
++{
++	struct path *path;
++	wl_list_for_each(path, paths, link) {
++		struct buf file = buf_from_file(path->string);
++		if (file.len) {
++			g_string_append_printf(frames, "\n%s\n%s", path->string, file.data);
++			/* The pictures of the buttons are in the same folder */
++			char *folder = g_path_get_dirname(path->string);
++			struct stat st;
++			if (has_pictures && !stat(folder, &st)) {
++				g_string_append_printf(frames, "\n%ju %jd %ld",
++					(uintmax_t)st.st_ino, (intmax_t)st.st_mtim.tv_sec,
++					st.st_mtim.tv_nsec);
++			}
++			g_free(folder);
++		}
++		buf_reset(&file);
++	}
++	paths_destroy(paths);
++}
++
++enum look_change
++look_update(bool other_change)
++{
++	GString *text = g_string_new(NULL);
++	struct wl_list paths;
++	if (rc.config_file) {
++		struct buf file = buf_from_file(rc.config_file);
++		g_string_append(text, file.data);
++		buf_reset(&file);
++	} else {
++		paths_config_create(&paths, "rc.xml");
++		struct path *path;
++		wl_list_for_each(path, &paths, link) {
++			struct buf file = buf_from_file(path->string);
++			g_string_append(text, file.data);
++			buf_reset(&file);
++		}
++		paths_destroy(&paths);
++	}
++	char *settings = g_strdup(text->str);
++
++	cut(text, "<!--", "-->");
++	cut(text, "<menu>", "</menu>");
++	cut(text, "<adaptiveSync>", "</adaptiveSync>");
++	cut(text, "<windowAnimations>", "</windowAnimations>");
++	/* This one is compared by itself */
++	cut(text, "<dropShadows>", "</dropShadows>");
++	if (rc.theme_name) {
++		paths_theme_create(&paths, rc.theme_name, "themerc");
++		add_theme(text, &paths, /* has_pictures */ true);
++	}
++	paths_config_create(&paths, "themerc-override");
++	add_theme(text, &paths, /* has_pictures */ false);
++	char *frames = g_string_free(text, FALSE);
++
++	enum look_change change = LOOK_NEW;
++	if (last.frames && !strcmp(frames, last.frames)) {
++		if (rc.shadows_enabled != last.shadows) {
++			change = LOOK_SHADOWS;
++		} else if (other_change || strcmp(settings, last.settings)) {
++			change = LOOK_SAME;
++		} else {
++			change = LOOK_AGAIN;
++		}
++	}
++	g_free(last.settings);
++	g_free(last.frames);
++	last.settings = settings;
++	last.frames = frames;
++	last.shadows = rc.shadows_enabled;
++	return change;
++}
+diff --git a/src/main.c b/src/main.c
+index 081bd62..dc3b50d 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -13,6 +13,7 @@
+ #include "config/rcxml.h"
+ #include "config/session.h"
+ #include "labwc.h"
++#include "look.h"
+ #include "theme.h"
+ #include "translate.h"
+ #include "menu/menu.h"
+@@ -281,6 +282,7 @@ main(int argc, char *argv[])
+ 	struct theme theme = { 0 };
+ 	theme_init(&theme, rc.theme_name);
+ 	rc.theme = &theme;
++	look_update(/* other_change */ false);
+ 
+ 	menu_init();
+ 
+diff --git a/src/meson.build b/src/meson.build
+index 5142927..049b922 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -9,6 +9,7 @@ labwc_sources = files(
+   'idle.c',
+   'interactive.c',
+   'layers.c',
++  'look.c',
+   'magnifier.c',
+   'main.c',
+   'node.c',
+diff --git a/src/server.c b/src/server.c
+index 3f89894..bd080ca 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -62,9 +62,11 @@
+ #include "desktop-entry.h"
+ #include "foreign-toplevel/window-process.h"
+ #include "idle.h"
++#include "input/cursor.h"
+ #include "input/keyboard.h"
+ #include "labwc.h"
+ #include "layers.h"
++#include "look.h"
+ #include "magnifier.h"
+ #include "menu/menu.h"
+ #include "output.h"
+@@ -99,12 +101,17 @@ reload_config_and_theme(void)
+ 	 */
+ 	desktop_cancel_pending_auto_raise();
+ 
+-	scaled_buffer_invalidate_sharing();
+ 	rcxml_finish();
+ 	nag_reset();
+ 	rcxml_read(rc.config_file);
+-	theme_finish(rc.theme);
+-	theme_init(rc.theme, rc.theme_name);
++
++	enum look_change change = look_update(cursor_theme_changed(&server.seat));
++	bool new_frames = change == LOOK_NEW || change == LOOK_AGAIN;
++	if (new_frames) {
++		scaled_buffer_invalidate_sharing();
++		theme_finish(rc.theme);
++		theme_init(rc.theme, rc.theme_name);
++	}
+ 
+ #if HAVE_LIBSFDO
+ 	desktop_entry_finish();
+@@ -113,7 +120,11 @@ reload_config_and_theme(void)
+ 
+ 	struct view *view;
+ 	wl_list_for_each(view, &server.views, link) {
+-		view_reload_ssd(view);
++		if (new_frames) {
++			view_reload_ssd(view);
++		} else if (change == LOOK_SHADOWS) {
++			ssd_reload_shadow(view->ssd, view == server.active_view);
++		}
+ 	}
+ 
+ 	cycle_finish(/*switch_focus*/ false);
+diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
+index 6bb6d60..1e5f900 100644
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -347,6 +347,18 @@ ssd_set_active(struct ssd *ssd, bool active)
+ 	}
+ }
+ 
++void
++ssd_reload_shadow(struct ssd *ssd, bool active)
++{
++	if (!ssd) {
++		return;
++	}
++	ssd_shadow_destroy(ssd);
++	ssd_shadow_create(ssd);
++	wlr_scene_node_lower_to_bottom(&ssd->shadow.tree->node);
++	ssd_set_active(ssd, active);
++}
++
+ void
+ ssd_enable_shade(struct ssd *ssd, bool enable)
+ {
