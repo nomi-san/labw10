@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QPointer>
 #include <QTimer>
 #include <QWidget>
 
@@ -21,6 +22,9 @@ public:
     QString name() const;
     QIcon icon() const;
 
+    void appear(); // the icon of a program that has just started
+    void refresh(); // after a change of the windows
+
 protected:
     void paintEvent(QPaintEvent *) override;
     void enterEvent(QEnterEvent *) override;
@@ -36,6 +40,17 @@ private:
     int middle() const; // its place on the taskbar
     bool m_hover = false, m_down = false, m_wasActive = false;
     QTimer m_rest;
+
+    // What moves: the highlight of the active program, the line below it, the light below the pointer, and the icon. Each goes from
+    // 0 to 1 or back. The clock only exists meanwhile.
+    enum Part { Highlight, Line, Light, Icon, Parts };
+    struct Motion { qreal from = 0, to = 0; int start = 0, length = 0; };
+    class Clock;
+    void turn(Part part, bool on, int length);
+    bool isMoving(const Motion &m) const;
+    qreal progress(Part part) const;
+    Motion m_motions[Parts];
+    QPointer<Clock> m_clock;
 };
 
 class TaskList : public QWidget
@@ -59,5 +74,6 @@ private:
     void place();
     void tellPlaces();
     const bool m_main;
+    bool m_built = false;
     QList<TaskButton *> m_buttons;
 };

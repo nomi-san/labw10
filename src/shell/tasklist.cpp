@@ -3,20 +3,48 @@
 #include "canvas.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/effects.h"
+#include "common/frames.h"
 #include "common/toplevels.h"
 #include "flyout.h"
 #include "look.h"
 #include "preview.h"
 #include "shell.h"
 
+#include <QAbstractAnimation>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QtMath>
 #include <functional>
+
+class TaskButton::Clock : public QAbstractAnimation
+{
+public:
+    explicit Clock(TaskButton *b) : QAbstractAnimation(b), m_button(b) {}
+    int duration() const override { return -1; } // until nothing moves any more
+
+protected:
+    void updateCurrentTime(int) override
+    {
+        m_button->update();
+        auto &all = m_button->m_motions;
+        if (std::any_of(std::begin(all), std::end(all), [this](const Motion &m) { return m_button->isMoving(m); }))
+            return;
+        for (Motion &m : all) // the next clock begins at 0 again
+            m.length = 0;
+        m_button->m_clock = nullptr;
+        stop();
+    }
+
+private:
+    TaskButton *const m_button;
+};
 
 TaskButton::TaskButton(const QString &k, QWidget *parent) : QWidget(parent), key(k)
 {
+    m_motions[Icon].to = 1;
     setAcceptDrops(true);
     m_rest.setSingleShot(true);
     m_rest.setInterval(Preview::rest);
@@ -32,42 +60,101 @@ const App *TaskButton::app() const { return Apps::instance()->byAppId(key); }
 QString TaskButton::name() const { return app() ? app()->name : windows.isEmpty() ? key : windows.first()->title; }
 QIcon TaskButton::icon() const { return Look::appIcon(app() ? app()->icon : key); }
 
+void TaskButton::turn(Part part, bool on, int length)
+{
+    Motion &m = m_motions[part];
+    if (m.to == on)
+        return;
+    if (!isVisible() || !Effects::on(Effects::Taskbar))
+        length = 0;
+    if (length && !m_clock)
+        m_clock = new Clock(this);
+    m = {progress(part), qreal(on), m_clock ? m_clock->currentTime() : 0, length};
+    if (!length)
+        return;
+    Frames::after(window()->windowHandle());
+    m_clock->start(QAbstractAnimation::DeleteWhenStopped); // nothing happens if it is running
+}
+
+bool TaskButton::isMoving(const Motion &m) const { return m_clock && m.length && m_clock->currentTime() < m.start + m.length; }
+
+qreal TaskButton::progress(Part part) const
+{
+    const Motion &m = m_motions[part];
+    if (!isMoving(m))
+        return m.to;
+    const qreal x = qreal(m_clock->currentTime() - m.start) / m.length;
+    return m.from + (m.to - m.from) * (part == Icon || part == Light ? x : qSin(x * M_PI_2));
+}
+
+void TaskButton::appear()
+{
+    m_motions[Icon].to = 0;
+    turn(Icon, true, 185);
+}
+
+void TaskButton::refresh()
+{
+    const bool active = m_down ? m_wasActive : std::any_of(windows.begin(), windows.end(), [](Toplevel *t) { return t->active && !t->minimized; });
+    turn(Highlight, active, 90);
+    turn(Line, active || m_hover, 80);
+    turn(Light, m_hover, m_hover ? 0 : 90);
+    update();
+}
+
 void TaskButton::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    const bool active = m_down ? m_wasActive : std::any_of(windows.begin(), windows.end(), [](Toplevel *t) { return t->active && !t->minimized; });
-    if (active)
-        p.fillRect(rect(), m_down ? Look::over(Look::bar, 0x18) : m_hover ? Look::over(Look::barActive, 0x19) : Look::barActive);
-    else if (m_hover)
-        p.fillRect(rect(), Look::over(Look::bar, m_down ? 0x10 : 0x19));
-
     const Look::Dock &dock = Look::dock;
-    p.drawPixmap((width() - dock.icon) / 2, (height() - dock.icon) / 2, Look::pixmap(icon(), dock.icon, devicePixelRatioF()));
+    const qreal size = dock.along(this->size()), dpr = devicePixelRatioF(), highlight = progress(Highlight), line = progress(Line);
+    const int light = qRound(0x19 * progress(Light));
+    const auto whole = [dpr](qreal v) { return qCeil(v * dpr - 0.01) / dpr; }; // pixels
+    // Everything grows out of the edge of the screen.
+    const auto fill = [&](qreal from, qreal length, qreal away, qreal thick, const QColor &c) {
+        switch (dock.edge) {
+        case Look::Edge::Left: p.fillRect(QRectF(away, from, thick, length), c); break;
+        case Look::Edge::Top: p.fillRect(QRectF(from, away, length, thick), c); break;
+        case Look::Edge::Right: p.fillRect(QRectF(width() - away - thick, from, thick, length), c); break;
+        default: p.fillRect(QRectF(from, height() - away - thick, length, thick), c);
+        }
+    };
+    // Several windows look like two buttons, one behind the other.
+    const bool several = windows.size() > 1, behind = several && !dock.upright();
+    const auto weaker = [](const QColor &c, int percent) {
+        const auto mix = [percent](int from, int to) { return from + (to - from) * percent / 100; };
+        return QColor(mix(Look::bar.red(), c.red()), mix(Look::bar.green(), c.green()), mix(Look::bar.blue(), c.blue()));
+    };
+    const auto face = [&](qreal in, qreal thick, const QColor &c) {
+        fill(in, size - 2 * in - (behind ? 4 : 0), 0, thick, c);
+        if (behind) {
+            fill(size - in - 4, 1, 0, thick, weaker(c, 43));
+            fill(size - in - 3, 3, 0, thick, weaker(c, 72));
+        }
+    };
+    if (light && highlight < 1)
+        face(0, dock.thick, Look::over(Look::bar, m_down ? 0x10 : light));
+    if (highlight > 0)
+        face(whole(4 * (1 - highlight)), whole(2 + (dock.thick - 2) * highlight), m_down ? Look::over(Look::bar, 0x18) : Look::over(Look::barActive, light));
+
+    p.setOpacity(progress(Icon));
+    p.drawPixmap((width() - dock.icon) / 2, (height() - dock.icon) / 2, Look::pixmap(icon(), dock.icon, dpr));
+    p.setOpacity(1);
 
     if (windows.isEmpty())
         return;
-    // The line of a running program is at the edge of the screen. It has the full length when active or hovered, and it is
-    // split when the program has several windows: at its end, or into two lines if the taskbar is upright.
-    const int size = dock.along(this->size()), full = active || m_hover ? size : size - 8, from = (size - full) / 2;
-    const auto line = [&](int at, int length, int away, int thick, const QColor &c) {
-        const QColor color = m_hover ? Look::over(c, 0x19) : c;
-        switch (dock.edge) {
-        case Look::Edge::Left: p.fillRect(away, at, thick, length, color); break;
-        case Look::Edge::Top: p.fillRect(at, away, length, thick, color); break;
-        case Look::Edge::Right: p.fillRect(width() - away - thick, at, thick, length, color); break;
-        default: p.fillRect(at, height() - away - thick, length, thick, color);
-        }
-    };
-    if (windows.size() < 2) {
-        line(from, full, 0, 2, Look::underline);
+    // The line of a running program has the full length when active or hovered. If the taskbar is upright, it is split lengthwise.
+    const qreal in = whole(4 * (1 - line)), length = size - 2 * in, more = qRound((3 + 5 * (1 - line)) * dpr) / dpr;
+    const QColor first = Look::over(Look::underline, light);
+    if (!several) {
+        fill(in, length, 0, 2, first);
     } else if (dock.upright()) {
-        line(from, full, 0, 1, Look::underline);
-        line(from, full, 1, 1, Look::underlineGap);
-        line(from, full, 2, 2, Look::underlineMore);
+        fill(in, length, 0, 1, first);
+        fill(in, length, 1, 1, Look::underlineGap);
+        fill(in, length, 2, 2, Look::underlineMore);
     } else {
-        line(from, full - 9, 0, 2, Look::underline);
-        line(from + full - 9, 1, 0, 2, Look::underlineGap);
-        line(from + full - 8, 8, 0, 2, Look::underlineMore);
+        fill(in, length - more - 1, 0, 2, first);
+        fill(size - in - more - 1, 1, 0, 2, Look::underlineGap);
+        fill(size - in - more, more, 0, 2, Look::underlineMore);
     }
 }
 
@@ -76,14 +163,14 @@ int TaskButton::middle() const { return Look::dock.along(mapTo(window(), QPoint(
 void TaskButton::enterEvent(QEnterEvent *)
 {
     m_hover = true;
-    update();
+    refresh();
     Preview::instance()->showFor(windows, screen(), middle());
 }
 
 void TaskButton::leaveEvent(QEvent *)
 {
     m_hover = m_down = false;
-    update();
+    refresh();
     Preview::instance()->hideSoon();
 }
 
@@ -95,14 +182,14 @@ void TaskButton::mousePressEvent(QMouseEvent *e)
     }
     m_down = true;
     m_wasActive = std::any_of(windows.begin(), windows.end(), std::mem_fn(&Toplevel::wasActive)); // the click itself takes the focus
-    update();
+    refresh();
 }
 
 void TaskButton::mouseReleaseEvent(QMouseEvent *e)
 {
     if (!std::exchange(m_down, false))
         return;
-    update();
+    refresh();
     if (!rect().contains(e->position().toPoint()))
         return;
     if (e->button() == Qt::MiddleButton || (e->modifiers() & Qt::ShiftModifier))
@@ -227,14 +314,17 @@ void TaskList::rebuild()
     for (const Want &w : std::as_const(want)) {
         auto it = std::find_if(old.begin(), old.end(), [&](TaskButton *b) { return b->key == w.key; });
         TaskButton *b = it != old.end() ? *it : new TaskButton(w.key, this);
-        if (it != old.end())
-            old.erase(it);
         b->pinned = w.pinned;
         b->windows = w.windows;
-        b->update();
         b->show();
+        if (it != old.end())
+            old.erase(it);
+        else if (m_built && !w.windows.isEmpty())
+            b->appear();
+        b->refresh();
         m_buttons.append(b);
     }
+    m_built = true;
     for (TaskButton *b : std::as_const(old)) {
         b->hide();
         b->deleteLater();

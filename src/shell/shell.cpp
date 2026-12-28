@@ -145,6 +145,7 @@ void Shell::start()
         {"effects/animations", true}, // the main switch for what moves. These and the shadows count for all programs
         {"effects/windows", true}, // when they open, close and get another size
         {"effects/popups", true}, // Start and what opens from the taskbar
+        {"effects/taskbar", true}, // the buttons of the programs
         {"effects/menus", true}, // also lists and tooltips
         {"effects/controls", true}, // buttons, scrolling and so on
         {"effects/shadows", true}, // the main switch for shadows
