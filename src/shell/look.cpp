@@ -133,6 +133,17 @@ protected:
 private:
     std::pair<QSize, qreal> m_last;
 };
+
+// Qt draws a whole window again when it gets or loses the keyboard, because it could have other colours then. A panel has not, and just
+// at that time a popup begins to move.
+class SameColors : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *, QEvent *e) override { return e->type() == QEvent::WindowActivate || e->type() == QEvent::WindowDeactivate; }
+};
 } // namespace
 
 LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Window::Layer layer,
@@ -143,6 +154,7 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
     w->setWindowFlag(Qt::FramelessWindowHint);
     w->winId(); // creates the native window that layer-shell needs
     w->windowHandle()->installEventFilter(new SameSize(w));
+    w->installEventFilter(new SameColors(w));
     auto *ls = LayerShellQt::Window::get(w->windowHandle());
     ls->setScope(scope);
     ls->setLayer(layer);
