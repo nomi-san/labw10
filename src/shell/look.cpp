@@ -6,6 +6,7 @@
 
 #include <QSettings>
 #include <QApplication>
+#include <QBackingStore>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDateTime>
@@ -173,6 +174,18 @@ void placePanel(QWidget *w, QScreen *screen, const QSize &size)
     }
     w->setFixedSize(size);
     w->windowHandle()->resize(size);
+}
+
+void dropPictures(QWidget *closed)
+{
+    QTimer::singleShot(2000, closed, [closed] {
+        QBackingStore *pictures = closed->backingStore();
+        if (closed->isVisible() || !pictures)
+            return;
+        pictures->resize({1, 1});
+        pictures->beginPaint(QRect(0, 0, 1, 1)); // this is when Qt lets go of the old ones
+        pictures->endPaint();
+    });
 }
 
 namespace {

@@ -58,6 +58,8 @@ LayerShellQt::Window *panel(QWidget *w, const QString &scope, LayerShellQt::Wind
 // Puts a hidden panel on a screen and gives it a fixed size. Moving to another screen resets the size of the window, but
 // not that of the widget, so the size has to be set again afterwards.
 void placePanel(QWidget *w, QScreen *screen, const QSize &size);
+// Qt keeps two pictures of a window, also while it is closed. This gives them back if it does not open again within two seconds.
+void dropPictures(QWidget *closed);
 
 // The dark right-click menu of the taskbar and the start menu. The list of a task button has no frame and more room.
 QMenu *darkMenu(QWidget *parent, bool jumpList = false);

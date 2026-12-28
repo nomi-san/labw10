@@ -4,12 +4,10 @@
 #include "entrance.h"
 #include "look.h"
 
-#include <QBackingStore>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QScreen>
-#include <QTimer>
 #include <QWindow>
 #include <utility>
 
@@ -22,14 +20,11 @@ static QList<Flyout *> &flyouts()
 }
 
 Flyout::Flyout(QWidget *content, Place place, const QString &scope)
-    : m_content(content), m_place(place), m_entrance(new Entrance(content, this)), m_drop(new QTimer(this))
+    : m_content(content), m_place(place), m_entrance(new Entrance(content, this))
 {
     setAttribute(Qt::WA_TranslucentBackground);
     content->setParent(this);
     Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft), 0, W::KeyboardInteractivityOnDemand);
-    m_drop->setSingleShot(true);
-    m_drop->setInterval(2000);
-    connect(m_drop, &QTimer::timeout, this, &Flyout::dropPictures);
     flyouts().append(this);
     connect(this, &QObject::destroyed, this, [this] { flyouts().removeOne(this); });
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &Flyout::focusMoved);
@@ -102,19 +97,8 @@ void Flyout::dismiss()
     m_closed.start();
     m_entrance->end();
     hide();
-    m_drop->start();
+    Look::dropPictures(this);
     Q_EMIT openChanged(false);
-}
-
-// Qt keeps two pictures of the window. Give them back while the popup is closed.
-void Flyout::dropPictures()
-{
-    QBackingStore *pictures = backingStore();
-    if (m_open || !pictures)
-        return;
-    pictures->resize({1, 1});
-    pictures->beginPaint(QRect(0, 0, 1, 1)); // this is when Qt lets go of the old ones
-    pictures->endPaint();
 }
 
 void Flyout::toggle(QScreen *screen)

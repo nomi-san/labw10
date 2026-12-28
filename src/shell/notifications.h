@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QObject>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QVariantMap>
 #include <QWidget>
 
@@ -55,7 +56,9 @@ private:
     uint m_next = 1;
 };
 
-// The messages that appear beside the clock
+// The messages that appear beside the clock. A new one slides in from the side of the screen. The window ends there, so that nothing of
+// it is to be seen on the next screen. It is as high as there is room, but only the messages take the mouse. If it became smaller with
+// each message that goes, a pointer that rests there would click at the wrong place, because labwc does not tell it.
 class Toasts : public QWidget
 {
     Q_OBJECT
@@ -66,8 +69,9 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
-    void enterEvent(QEnterEvent *) override { m_tick.stop(); }
+    void enterEvent(QEnterEvent *) override;
     void leaveEvent(QEvent *) override;
+    void hideEvent(QHideEvent *) override { m_mouse = {-1, -1}; }
 
 private:
     struct Item { uint id; int left; QRect rect; };
@@ -76,6 +80,9 @@ private:
     QList<Item> m_items;
     QTimer m_tick;
     QPoint m_mouse{-1, -1};
+    QVariantAnimation m_slide; // how much of the way is still ahead, from 1 to 0
+    uint m_new = 0; // the message that slides in
+    bool m_first = false; // it begins with the next picture
 };
 
 // The Action Center: everything that was not dismissed

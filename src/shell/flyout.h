@@ -5,7 +5,6 @@
 #include <QWidget>
 
 class Entrance;
-class QTimer;
 
 // The window is as wide as the popup, and as high as there is room, but only the popup itself takes clicks. A click next to it goes to
 // whatever is there. That also gets the keyboard, and so the popup closes. The window could not be lower: the popup may become higher
@@ -43,7 +42,6 @@ protected:
 
 private:
     void focusMoved(QWindow *to);
-    void dropPictures();
 
     QWidget *m_content;
     Place m_place;
@@ -51,5 +49,4 @@ private:
     bool m_open = false, m_hadFocus = false;
     QElapsedTimer m_closed; // Not the time of day. That can be set back by hours, for example when the network is there.
     Entrance *m_entrance;
-    QTimer *m_drop;
 };

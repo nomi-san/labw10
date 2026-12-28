@@ -3,6 +3,8 @@
 #include "common/apps.h"
 #include "common/backlight.h"
 #include "common/data.h"
+#include "common/effects.h"
+#include "common/frames.h"
 #include "flyout.h"
 #include "look.h"
 #include "shell.h"
@@ -16,6 +18,8 @@
 #include <QTextDocumentFragment>
 #include <QUrl>
 #include <QWindow>
+#include <algorithm>
+#include <utility>
 
 Notifications *Notifications::instance()
 {
@@ -184,7 +188,7 @@ static void drawButtons(QPainter &p, const Note &n, const QRect &card, const QPo
 // --- toasts --------------------------------------------------------------------------------------
 
 using W = LayerShellQt::Window;
-static constexpr int toastWidth = 364, toastGap = 12;
+static constexpr int toastWidth = 364, toastGap = 12, toastSide = 16; // Side: between the message and the side of the screen
 
 Toasts::Toasts(QObject *parent)
 {
@@ -192,6 +196,17 @@ Toasts::Toasts(QObject *parent)
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
     Look::panel(this, QStringLiteral("labw10-toasts"), W::LayerOverlay, W::Anchors(W::AnchorBottom | W::AnchorRight), 0);
+    QEasingCurve curve(QEasingCurve::BezierSpline); // measured on Windows 10, the same as for the Action Center
+    curve.addCubicBezierSegment({0.1, 0.9}, {0.2, 1}, {1, 1});
+    m_slide.setEasingCurve(curve);
+    m_slide.setDuration(550);
+    m_slide.setStartValue(1.0);
+    m_slide.setEndValue(0.0);
+    connect(&m_slide, &QVariantAnimation::valueChanged, this, [this] {
+        for (const Item &i : std::as_const(m_items))
+            if (i.id == m_new)
+                update(0, i.rect.y(), width(), i.rect.height());
+    });
     m_tick.setInterval(100);
     connect(&m_tick, &QTimer::timeout, this, [this] {
         bool gone = false;
@@ -212,10 +227,17 @@ Toasts::Toasts(QObject *parent)
     connect(n, &Notifications::arrived, this, [this](uint id, int timeout) {
         if (Shell::instance()->isOpen(Shell::NotificationList))
             return; // it shows up in the open list
-        m_items.removeIf([id](const Item &i) { return i.id == id; });
-        m_items.append({id, timeout, {}});
-        if (m_items.size() > 3)
-            m_items.removeFirst();
+        const auto there = std::find_if(m_items.begin(), m_items.end(), [id](const Item &i) { return i.id == id; });
+        if (there != m_items.end()) { // only its text is new
+            there->left = timeout;
+        } else {
+            m_items.append({id, timeout, {}});
+            if (m_items.size() > 3)
+                m_items.removeFirst();
+            m_slide.stop();
+            m_new = id;
+            m_first = Effects::on(Effects::Popups);
+        }
         refresh();
     });
     connect(n, &Notifications::removed, this, &Toasts::drop);
@@ -229,42 +251,51 @@ void Toasts::drop(uint id)
 
 void Toasts::refresh()
 {
-    int y = 0;
-    for (Item &i : m_items) {
-        const Note *n = Notifications::instance()->find(i.id);
-        const int h = n ? qMax(84, 32 + textHeight(*n, toastWidth - 80 - 40, 4)) + (buttonsOf(*n).isEmpty() ? 0 : 48) : 0;
-        i.rect = QRect(0, y, toastWidth, h);
-        y += h + toastGap;
-    }
     if (m_items.isEmpty()) {
         m_tick.stop();
         hide();
+        Look::dropPictures(this);
         return;
     }
-    Look::placePanel(this, Shell::instance()->mainScreen(), {toastWidth, y - toastGap});
+    const bool top = Look::dock.edge == Look::Edge::Top, left = Look::dock.edge == Look::Edge::Left;
+    QScreen *at = isVisible() ? screen() : Shell::instance()->mainScreen();
+    Look::placePanel(this, at, {toastWidth + toastSide, Look::dock.beside(at->geometry()).height()});
     auto *ls = W::get(windowHandle());
-    ls->setAnchors(W::Anchors(Look::dock.edge == Look::Edge::Top ? W::AnchorTop : W::AnchorBottom) | (Look::dock.edge == Look::Edge::Left ? W::AnchorLeft : W::AnchorRight));
-    ls->setMargins(Look::dock.room() + toastGap);
+    ls->setAnchors(W::Anchors(top ? W::AnchorTop : W::AnchorBottom) | (left ? W::AnchorLeft : W::AnchorRight));
+    ls->setMargins(Look::dock.room());
+    int all = 0;
+    for (Item &i : m_items) {
+        const Note *n = Notifications::instance()->find(i.id);
+        const int h = n ? qMax(84, 32 + textHeight(*n, toastWidth - 80 - 40, 4)) + (buttonsOf(*n).isEmpty() ? 0 : 48) : 0;
+        i.rect = QRect(left ? toastSide : 0, all, toastWidth, h);
+        all += h + toastGap;
+    }
+    QRegion shape;
+    for (Item &i : m_items) {
+        i.rect.translate(0, top ? toastGap : height() - all);
+        shape += i.rect;
+    }
+    windowHandle()->setMask(shape);
     show();
-    if (!underMouse())
+    if (!shape.contains(m_mouse))
         m_tick.start();
     update();
 }
 
-void Toasts::paintEvent(QPaintEvent *)
+void Toasts::paintEvent(QPaintEvent *e)
 {
     QPainter p(this);
-    Look::clear(p, rect());
+    Look::clear(p, e->rect());
+    const double dpr = devicePixelRatioF(), way = Look::dock.edge == Look::Edge::Left ? -width() : width();
+    const double ahead = m_first ? 1 : m_slide.state() == QAbstractAnimation::Running ? m_slide.currentValue().toDouble() : 0;
     for (const Item &i : std::as_const(m_items)) {
         const Note *n = Notifications::instance()->find(i.id);
         if (!n)
             continue;
+        p.setTransform(i.id == m_new ? QTransform::fromTranslate(qRound(way * ahead * dpr) / dpr, 0) : QTransform());
         const QRect r = i.rect;
         p.fillRect(r, Look::flyout);
-        p.setPen(QColor(0x48, 0x48, 0x48));
-        p.setBrush(Qt::NoBrush);
-        p.drawRect(r.adjusted(0, 0, -1, -1));
-        p.drawPixmap(r.x() + 16, r.y() + 16, Look::pixmap(Notifications::instance()->iconOf(*n), 48, devicePixelRatioF()));
+        p.drawPixmap(r.x() + 16, r.y() + 16, Look::pixmap(Notifications::instance()->iconOf(*n), 48, dpr));
         QRect text(r.x() + 80, r.y() + 14, toastWidth - 80 - 40, r.height());
         p.setPen(Qt::white);
         const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
@@ -272,12 +303,22 @@ void Toasts::paintEvent(QPaintEvent *)
         Look::paragraph(&p, px(15), text.translated(0, used), n->body, 4);
         const QRect x(r.right() - 32, r.y() + 1, 32, 32);
         if (r.contains(m_mouse))
-            p.drawPixmap(x.x() + 10, x.y() + 10, Labw10::symbol(QStringLiteral("cancel"), 12, x.contains(m_mouse) ? Qt::white : QColor(0xa0, 0xa0, 0xa0), devicePixelRatioF()));
+            p.drawPixmap(x.x() + 10, x.y() + 10, Labw10::symbol(QStringLiteral("cancel"), 12, x.contains(m_mouse) ? Qt::white : QColor(0xa0, 0xa0, 0xa0), dpr));
         drawButtons(p, *n, r, m_mouse);
+    }
+    if (std::exchange(m_first, false)) { // The time runs from when the first picture is there.
+        m_slide.start();
+        Frames::after(windowHandle());
     }
 }
 
 void Toasts::mouseMoveEvent(QMouseEvent *e) { m_mouse = e->position().toPoint(); update(); }
+
+void Toasts::enterEvent(QEnterEvent *e)
+{
+    m_mouse = e->position().toPoint();
+    m_tick.stop();
+}
 
 void Toasts::leaveEvent(QEvent *)
 {
