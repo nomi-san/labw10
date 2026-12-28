@@ -84,20 +84,65 @@ private:
 };
 #endif
 
+// The chosen entry of a menu stays a little longer than the rest and fades out. labwc does this. It takes the entry from the input
+// region, which the menu limits to it here right before it closes.
+class ChosenEntry : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        const QEvent::Type type = e->type();
+        if (type != QEvent::MouseButtonRelease && type != QEvent::KeyPress && type != QEvent::Close)
+            return false;
+        auto *menu = qobject_cast<QMenu *>(o);
+        if (!menu)
+            return false;
+        if (type != QEvent::Close) {
+            // It is a choice if the menu closes while it still handles this event.
+            if (type == QEvent::MouseButtonRelease || chooses(static_cast<QKeyEvent *>(e))) {
+                m_used = menu;
+                QMetaObject::invokeMethod(this, [this] { m_used = nullptr; }, Qt::QueuedConnection);
+            }
+            return false;
+        }
+        QAction *a = menu == m_used ? menu->activeAction() : nullptr;
+        QWindow *w = menu->windowHandle();
+        if (a && a->isEnabled() && !a->isSeparator() && !a->menu() && w) {
+            const QRect place = menu->actionGeometry(a);
+            w->setMask(place);
+            menu->repaint(place);
+            QMetaObject::invokeMethod(w, [w] { w->setMask(QRegion()); }, Qt::QueuedConnection); // it may open again
+        }
+        return false;
+    }
+
+private:
+    static bool chooses(const QKeyEvent *e) // the other keys close it without a choice, or go to the next menu
+    {
+        return e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || (!e->text().isEmpty() && e->text().at(0).isPrint());
+    }
+
+    const QObject *m_used = nullptr;
+};
+
 void Labw10Style::setUpApplication()
 {
     // Outside a full desktop environment nothing else sets these.
     if (!QApplication::font().resolveMask() || QApplication::font().family().startsWith(u"Sans"))
         QApplication::setFont(Labw10::uiFont());
     QIcon::setThemeName(QStringLiteral("labw10"));
-#if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
     static bool once = QGuiApplication::platformName().startsWith(u"wayland");
-    if (std::exchange(once, false)) {
-        qApp->installEventFilter(new ScaleRepair(qApp));
-#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
-        qApp->installEventFilter(new ParentRepair(qApp));
+    if (!std::exchange(once, false))
+        return;
+    qApp->installEventFilter(new ChosenEntry(qApp));
+#if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
+    qApp->installEventFilter(new ScaleRepair(qApp));
 #endif
-    }
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+    qApp->installEventFilter(new ParentRepair(qApp));
 #endif
 }
 
