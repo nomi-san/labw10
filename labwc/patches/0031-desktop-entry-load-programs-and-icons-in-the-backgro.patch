@@ -1,0 +1,452 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:54 +0700
+Subject: [PATCH] desktop-entry: load programs and icons in the background
+
+Reading the entries of all programs and the folders of a large icon theme took
+more than 50 ms, at the start and after every reconfigure. Nothing on the screen
+moved in that time.
+
+A thread does it now. At the start, whoever needs the result first waits for the
+rest of it. After a reconfigure, windows get their icons from the old data until
+the new one is complete.
+---
+ include/desktop-entry.h |  11 +-
+ meson.build             |   1 +
+ src/desktop-entry.c     | 238 ++++++++++++++++++++++++++++++++--------
+ src/server.c            |  12 +-
+ 4 files changed, 212 insertions(+), 50 deletions(-)
+
+diff --git a/include/desktop-entry.h b/include/desktop-entry.h
+index 4321cbd..5b94ead 100644
+--- a/include/desktop-entry.h
++++ b/include/desktop-entry.h
+@@ -1,12 +1,20 @@
+ /* SPDX-License-Identifier: GPL-2.0-only */
+ #ifndef LABWC_DESKTOP_ENTRY_H
+ #define LABWC_DESKTOP_ENTRY_H
++#include <stdbool.h>
+ #include "config.h"
+ #if HAVE_LIBSFDO
+ 
+ struct server;
+ 
+ void desktop_entry_init(void);
++
++/*
++ * Reads all program entries and the icon theme again, in the background.
++ * Meanwhile windows get their icons from the old data, unless at_once is set or
++ * there is another theme now. Then the next one that needs an icon has to wait.
++ */
++void desktop_entry_reconfigure(bool at_once);
+ void desktop_entry_finish(void);
+ 
+ struct lab_img *desktop_entry_load_icon_from_app_id(const char *app_id, int size, float scale);
+@@ -18,7 +26,8 @@ struct lab_img *desktop_entry_load_icon(const char *icon_name, int size, float s
+  * from the sfdo desktop entry database based on app_id
+  *
+  * The lifetime of the returned value is the same as that
+- * of sfdo_desktop_db (from `struct sfdo.desktop_db`)
++ * of sfdo_desktop_db (from `struct sfdo.desktop_db`). After
++ * a reconfigure, that is replaced later by the event loop.
+  */
+ const char *desktop_entry_name_lookup(const char *app_id);
+ 
+diff --git a/meson.build b/meson.build
+index c1f83a5..b3a9082 100644
+--- a/meson.build
++++ b/meson.build
+@@ -174,6 +174,7 @@ labwc_deps = [
+   pixman,
+   math,
+   png,
++  dependency('threads'),
+ ]
+ if have_rsvg
+   labwc_deps += [
+diff --git a/src/desktop-entry.c b/src/desktop-entry.c
+index a708073..ff96c59 100644
+--- a/src/desktop-entry.c
++++ b/src/desktop-entry.c
+@@ -1,13 +1,20 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "desktop-entry.h"
+ #include <locale.h>
++#include <pthread.h>
+ #include <sfdo-desktop.h>
+ #include <sfdo-icon.h>
+ #include <sfdo-basedir.h>
++#include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <strings.h>
++#include <sys/eventfd.h>
++#include <unistd.h>
+ #include <wlr/util/log.h>
++#ifdef __GLIBC__
++#include <malloc.h>
++#endif
+ #include "common/mem.h"
+ #include "common/string-helpers.h"
+ #include "config/rcxml.h"
+@@ -21,8 +28,26 @@ struct sfdo {
+ 	struct sfdo_icon_ctx *icon_ctx;
+ 	struct sfdo_desktop_db *desktop_db;
+ 	struct sfdo_icon_theme *icon_theme;
++	char *icon_theme_name;
++	char *locale;
+ };
+ 
++/*
++ * Reading the entries of all programs and the folders of a large icon theme
++ * takes more than 50 ms, and nothing on the screen would move in that time. So
++ * a thread does it. At the start, whoever needs the result first waits for the
++ * rest of it. After a reconfigure, the old one is used until the new one is
++ * complete.
++ */
++static struct {
++	struct sfdo *sfdo; /* what the thread fills, or NULL if there is none */
++	pthread_t thread;
++	bool success;
++	bool again; /* there was another reconfigure in the meantime */
++	int fd; /* tells the event loop that the thread is done */
++	struct wl_event_source *source;
++} loader;
++
+ static void
+ log_handler(enum sfdo_log_level level, const char *fmt, va_list args, void *tag)
+ {
+@@ -54,24 +79,50 @@ log_handler(enum sfdo_log_level level, const char *fmt, va_list args, void *tag)
+ 	_wlr_vlog((enum wlr_log_importance)level, fmt, args);
+ }
+ 
+-void
+-desktop_entry_init(void)
++static void
++sfdo_destroy(struct sfdo *sfdo)
+ {
+-	struct sfdo *sfdo = znew(*sfdo);
++	if (!sfdo) {
++		return;
++	}
++	if (sfdo->icon_theme) {
++		sfdo_icon_theme_destroy(sfdo->icon_theme);
++	}
++	if (sfdo->desktop_db) {
++		sfdo_desktop_db_destroy(sfdo->desktop_db);
++	}
++	if (sfdo->icon_ctx) {
++		sfdo_icon_ctx_destroy(sfdo->icon_ctx);
++	}
++	if (sfdo->desktop_ctx) {
++		sfdo_desktop_ctx_destroy(sfdo->desktop_ctx);
++	}
++	free(sfdo->icon_theme_name);
++	free(sfdo->locale);
++	free(sfdo);
++}
+ 
++/* The part that has to be done by the main thread, because it reads the environment */
++static struct sfdo *
++sfdo_create(void)
++{
+ 	debug_libsfdo = getenv("LABWC_DEBUG_LIBSFDO");
+ 
+ 	struct sfdo_basedir_ctx *basedir_ctx = sfdo_basedir_ctx_create();
+ 	if (!basedir_ctx) {
+-		goto err_basedir_ctx;
++		return NULL;
+ 	}
++
++	struct sfdo *sfdo = znew(*sfdo);
+ 	sfdo->desktop_ctx = sfdo_desktop_ctx_create(basedir_ctx);
+-	if (!sfdo->desktop_ctx) {
+-		goto err_desktop_ctx;
+-	}
+ 	sfdo->icon_ctx = sfdo_icon_ctx_create(basedir_ctx);
+-	if (!sfdo->icon_ctx) {
+-		goto err_icon_ctx;
++
++	/* basedir_ctx is not referenced by other objects */
++	sfdo_basedir_ctx_destroy(basedir_ctx);
++
++	if (!sfdo->desktop_ctx || !sfdo->icon_ctx) {
++		sfdo_destroy(sfdo);
++		return NULL;
+ 	}
+ 
+ 	/* sfdo_log_level and wlr_log_importance are compatible */
+@@ -82,14 +133,21 @@ desktop_entry_init(void)
+ 	sfdo_icon_ctx_set_log_handler(
+ 		sfdo->icon_ctx, level, log_handler, "sfdo-icon");
+ 
+-	char *locale = NULL;
+ #if HAVE_NLS
+-	locale = setlocale(LC_ALL, "");
++	const char *locale = setlocale(LC_ALL, "");
++	sfdo->locale = locale ? xstrdup(locale) : NULL;
+ #endif
++	sfdo->icon_theme_name = xstrdup(rc.icon_theme_name ? rc.icon_theme_name : "hicolor");
++	return sfdo;
++}
+ 
+-	sfdo->desktop_db = sfdo_desktop_db_load(sfdo->desktop_ctx, locale);
++/* The part that takes long */
++static bool
++sfdo_load(struct sfdo *sfdo)
++{
++	sfdo->desktop_db = sfdo_desktop_db_load(sfdo->desktop_ctx, sfdo->locale);
+ 	if (!sfdo->desktop_db) {
+-		goto err_desktop_db;
++		return false;
+ 	}
+ 
+ 	/*
+@@ -108,7 +166,7 @@ desktop_entry_init(void)
+ 
+ 	sfdo->icon_theme = sfdo_icon_theme_load(
+ 		sfdo->icon_ctx,
+-		rc.icon_theme_name, load_options);
++		sfdo->icon_theme_name, load_options);
+ 	if (!sfdo->icon_theme) {
+ 		/*
+ 		 * sfdo_icon_theme_load() falls back to hicolor theme with
+@@ -117,7 +175,7 @@ desktop_entry_init(void)
+ 		 * So manually call sfdo_icon_theme_load() again here.
+ 		 */
+ 		wlr_log(WLR_ERROR, "Failed to load icon theme %s, falling back to 'hicolor'",
+-			rc.icon_theme_name);
++			sfdo->icon_theme_name);
+ 
+ 		if (!debug_libsfdo) {
+ 			wlr_log(WLR_ERROR, "Further information is available by setting "
+@@ -127,26 +185,87 @@ desktop_entry_init(void)
+ 		sfdo->icon_theme = sfdo_icon_theme_load(
+ 			sfdo->icon_ctx, "hicolor", load_options);
+ 	}
+-	if (!sfdo->icon_theme) {
+-		goto err_icon_theme;
++	return sfdo->icon_theme;
++}
++
++static void *
++load_in_thread(void *data)
++{
++	loader.success = sfdo_load(loader.sfdo);
++	eventfd_write(loader.fd, 1);
++	return NULL;
++}
++
++static void start_loading(void);
++
++/* Waits for the thread if necessary */
++static void
++finish_loading(void)
++{
++	pthread_join(loader.thread, NULL);
++	wl_event_source_remove(loader.source);
++	close(loader.fd);
++
++	struct sfdo *sfdo = loader.sfdo;
++	loader.sfdo = NULL;
++	if (loader.again) {
++		/* This one does not know the last change */
++		loader.again = false;
++		sfdo_destroy(sfdo);
++		start_loading();
++		return;
+ 	}
++	if (loader.success) {
++		sfdo_destroy(server.sfdo);
++		server.sfdo = sfdo;
++	} else {
++		sfdo_destroy(sfdo);
++		wlr_log(WLR_ERROR, "Failed to load program entries and icons");
++	}
++}
+ 
+-	/* basedir_ctx is not referenced by other objects */
+-	sfdo_basedir_ctx_destroy(basedir_ctx);
++static int
++handle_loaded(int fd, uint32_t mask, void *data)
++{
++	finish_loading();
++	return 0;
++}
+ 
+-	server.sfdo = sfdo;
+-	return;
++static void
++start_loading(void)
++{
++	struct sfdo *sfdo = sfdo_create();
++	if (!sfdo) {
++		goto err;
++	}
+ 
+-err_icon_theme:
+-	sfdo_desktop_db_destroy(sfdo->desktop_db);
+-err_desktop_db:
+-	sfdo_icon_ctx_destroy(sfdo->icon_ctx);
+-err_icon_ctx:
+-	sfdo_desktop_ctx_destroy(sfdo->desktop_ctx);
+-err_desktop_ctx:
+-	sfdo_basedir_ctx_destroy(basedir_ctx);
+-err_basedir_ctx:
+-	free(sfdo);
++	loader.fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
++	if (loader.fd >= 0) {
++		loader.sfdo = sfdo;
++
++		/* Signals are for the main thread only */
++		sigset_t all, old;
++		sigfillset(&all);
++		pthread_sigmask(SIG_SETMASK, &all, &old);
++		int error = pthread_create(&loader.thread, NULL, load_in_thread, NULL);
++		pthread_sigmask(SIG_SETMASK, &old, NULL);
++		if (!error) {
++			loader.source = wl_event_loop_add_fd(server.wl_event_loop,
++				loader.fd, WL_EVENT_READABLE, handle_loaded, NULL);
++			return;
++		}
++		loader.sfdo = NULL;
++		close(loader.fd);
++	}
++
++	/* no thread, so do it right here */
++	if (sfdo_load(sfdo)) {
++		sfdo_destroy(server.sfdo);
++		server.sfdo = sfdo;
++		return;
++	}
++	sfdo_destroy(sfdo);
++err:
+ 	wlr_log(WLR_ERROR, "Failed to initialize icon loader");
+ 	if (!debug_libsfdo) {
+ 		wlr_log(WLR_ERROR, "Further information is available by setting "
+@@ -154,19 +273,52 @@ err_basedir_ctx:
+ 	}
+ }
+ 
++static struct sfdo *
++get_sfdo(void)
++{
++	/* Twice if there was another reconfigure in the meantime */
++	while (!server.sfdo && loader.sfdo) {
++		finish_loading();
++	}
++	return server.sfdo;
++}
++
+ void
+-desktop_entry_finish(void)
++desktop_entry_init(void)
+ {
+-	struct sfdo *sfdo = server.sfdo;
+-	if (!sfdo) {
+-		return;
++#ifdef __GLIBC__
++	/*
++	 * Otherwise the thread gets a heap of its own, which hardly ever gives
++	 * memory back and grows with every reconfigure
++	 */
++	mallopt(M_ARENA_MAX, 1);
++#endif
++	start_loading();
++}
++
++void
++desktop_entry_reconfigure(bool at_once)
++{
++	if (at_once || (server.sfdo && rc.icon_theme_name && strcmp(
++			server.sfdo->icon_theme_name, rc.icon_theme_name))) {
++		sfdo_destroy(server.sfdo);
++		server.sfdo = NULL;
+ 	}
++	if (loader.sfdo) {
++		loader.again = true;
++	} else {
++		start_loading();
++	}
++}
+ 
+-	sfdo_icon_theme_destroy(sfdo->icon_theme);
+-	sfdo_desktop_db_destroy(sfdo->desktop_db);
+-	sfdo_icon_ctx_destroy(sfdo->icon_ctx);
+-	sfdo_desktop_ctx_destroy(sfdo->desktop_ctx);
+-	free(sfdo);
++void
++desktop_entry_finish(void)
++{
++	loader.again = false;
++	if (loader.sfdo) {
++		finish_loading();
++	}
++	sfdo_destroy(server.sfdo);
+ 	server.sfdo = NULL;
+ }
+ 
+@@ -355,7 +507,7 @@ desktop_entry_load_icon(const char *icon_name, int size, float scale)
+ 		return NULL;
+ 	}
+ 
+-	struct sfdo *sfdo = server.sfdo;
++	struct sfdo *sfdo = get_sfdo();
+ 	if (!sfdo) {
+ 		return NULL;
+ 	}
+@@ -393,7 +545,7 @@ desktop_entry_load_icon_from_app_id(const char *app_id, int size, float scale)
+ 		return NULL;
+ 	}
+ 
+-	struct sfdo *sfdo = server.sfdo;
++	struct sfdo *sfdo = get_sfdo();
+ 	if (!sfdo) {
+ 		return NULL;
+ 	}
+@@ -419,7 +571,7 @@ desktop_entry_name_lookup(const char *app_id)
+ 		return NULL;
+ 	}
+ 
+-	struct sfdo *sfdo = server.sfdo;
++	struct sfdo *sfdo = get_sfdo();
+ 	if (!sfdo) {
+ 		return NULL;
+ 	}
+diff --git a/src/server.c b/src/server.c
+index bd080ca..b8441ff 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -114,8 +114,7 @@ reload_config_and_theme(void)
+ 	}
+ 
+ #if HAVE_LIBSFDO
+-	desktop_entry_finish();
+-	desktop_entry_init();
++	desktop_entry_reconfigure(/* at_once */ change == LOOK_AGAIN);
+ #endif
+ 
+ 	struct view *view;
+@@ -526,6 +525,11 @@ server_init(void)
+ 	 */
+ 	signal(SIGPIPE, SIG_IGN);
+ 
++#if HAVE_LIBSFDO
++	/* As early as possible, because this goes on while the rest starts */
++	desktop_entry_init();
++#endif
++
+ 	/*
+ 	 * The backend is a feature which abstracts the underlying input and
+ 	 * output hardware. The autocreate option will choose the most suitable
+@@ -849,10 +853,6 @@ server_init(void)
+ 	wlr_xdg_foreign_v1_create(server.wl_display, registry);
+ 	wlr_xdg_foreign_v2_create(server.wl_display, registry);
+ 
+-#if HAVE_LIBSFDO
+-	desktop_entry_init();
+-#endif
+-
+ #if HAVE_XWAYLAND
+ 	xwayland_server_init(server.compositor);
+ #endif
