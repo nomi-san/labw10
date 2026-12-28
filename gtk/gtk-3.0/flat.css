@@ -1,0 +1,5 @@
+/* The theme without shadows under windows (Settings > Ease of Access > Visual effects). labw10-session puts it in the place of gtk.css. */
+@import url("gtk.css");
+decoration { box-shadow: 0 0 0 1px #707070; }
+decoration:backdrop { box-shadow: 0 0 0 1px #aaaaaa; }
+.maximized decoration, .fullscreen decoration, .tiled decoration { box-shadow: none; }

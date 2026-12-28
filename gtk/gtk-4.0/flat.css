@@ -1,0 +1,6 @@
+/* The theme without shadows under windows (Settings > Ease of Access > Visual effects). labw10-session puts it in the place of gtk.css. */
+@import url("gtk.css");
+/* The part that can not be seen is where the mouse resizes the window. */
+window.csd { box-shadow: 0 0 0 1px #707070, 0 0 0 10px transparent; }
+window.csd:backdrop { box-shadow: 0 0 0 1px #aaaaaa, 0 0 0 10px transparent; }
+window.csd.maximized, window.csd.fullscreen, window.csd.tiled, window.csd.tiled-top, window.csd.tiled-left, window.csd.tiled-right, window.csd.tiled-bottom { box-shadow: none; }
