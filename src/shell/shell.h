@@ -73,6 +73,7 @@ private:
     Flyout *m_popups[PopupCount] = {};
     QString m_searchText, m_font, m_titles;
     bool m_vary = false; // the refresh rate, for games
+    int m_effects = 0; // those that labwc and programs made with GTK take part in
     int m_unread = 0;
     QTimer m_screensLater;
 };

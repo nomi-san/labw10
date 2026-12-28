@@ -9,6 +9,7 @@
 #include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "common/fileclip.h"
 #include "common/graphics.h"
 #include "common/screens.h"
@@ -51,6 +52,9 @@ Shell *Shell::instance()
     return s;
 }
 
+// labwc and programs made with GTK learn about these from labw10-session.
+static int effectsElsewhere() { return Effects::on(Effects::Controls) | Effects::on(Effects::WindowShadow) << 1; }
+
 void Shell::start()
 {
     m_font = Labw10::fontName();
@@ -59,6 +63,7 @@ void Shell::start()
     if (Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool()) // labw10-session has already told labwc
         m_titles = Labw10::accent().name();
     m_vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool();
+    m_effects = effectsElsewhere();
     Toplevels::instance();
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
@@ -131,6 +136,12 @@ void Shell::start()
         {"terminal", QStringLiteral("qterminal")},
         {"graphics/gtk4", QStringLiteral("auto")}, // auto, on, off: whether programs made with GTK 4 draw with the graphics card
         {"graphics/variableRefresh", false}, // a screen that can do it follows the frame rate of a window in full screen
+        {"effects/animations", true}, // the main switch for what moves. These and the shadows count for all programs
+        {"effects/popups", true}, // Start and what opens from the taskbar
+        {"effects/controls", true}, // buttons, scrolling and so on
+        {"effects/shadows", true}, // the main switch for shadows
+        {"effects/windowShadow", true},
+        {"effects/iconShadow", true}, // under the names of the icons on the desktop
         {"clock/time", QStringLiteral("h:mm AP")},
         {"clock/date", QStringLiteral("M/d/yy")},
         {"startup/disabled", QString()}, // programs that do not start at sign-in here, although they are registered
@@ -204,7 +215,8 @@ void Shell::applyLook()
             w->update();
     const QString titles = Labw10::settings().value(QStringLiteral("accentOnTitles")).toBool() ? Labw10::accent().name() : QString();
     const bool vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool(), varyNew = std::exchange(m_vary, vary) != vary;
-    if ((std::exchange(m_titles, titles) != titles) | font | varyNew)
+    const int effects = effectsElsewhere();
+    if ((std::exchange(m_titles, titles) != titles) | (std::exchange(m_effects, effects) != effects) | font | varyNew)
         QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--reload")});
     if (varyNew && !vary)
         Outputs::instance()->stopVarying(); // labwc leaves it on if a window is in full screen just now
