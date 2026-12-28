@@ -67,6 +67,24 @@ int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most
     return qCeil(whole);
 }
 
+QRectF valueTip(QPainter *p, const QPointF &thumb, int value, const QColor &ground, const QColor &edge, const QColor &text, qreal dpr)
+{
+    const QString number = QString::number(value);
+    const QFont f = font(15);
+    const auto whole = [dpr](qreal x) { return std::floor(x * dpr + 0.5) / dpr; }; // sharp edges at every scale
+    const double wide = whole(18 + std::ceil(QFontMetricsF(f).horizontalAdvance(number) * dpr) / dpr);
+    const QRectF r(whole(thumb.x() - wide / 2), whole(thumb.y() - 50.5), wide, whole(30));
+    if (p) {
+        const double thin = whole(1);
+        p->fillRect(r, edge);
+        p->fillRect(r.adjusted(thin, thin, -thin, -thin), ground);
+        p->setPen(text);
+        p->setFont(f);
+        line(*p, r.topLeft() + QPointF(9, 4), number);
+    }
+    return r;
+}
+
 void headline(QPainter &p, const QFont &f, const QPointF &corner, const QString &text)
 {
     if (text.isEmpty())

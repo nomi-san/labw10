@@ -8,6 +8,7 @@
 #include <QRadioButton>
 #include <QSlider>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantAnimation>
 #include <QWheelEvent>
 
@@ -183,12 +184,13 @@ private:
     QPointer<QWidget> m_list;
 };
 
-// A slider below its title
+// A slider below its title. A box above the thumb tells the value while it is held, and when the pointer rests on it.
 class Slider : public QSlider
 {
     Q_OBJECT
 public:
     explicit Slider(const QString &title, QWidget *parent = nullptr);
+    ~Slider() override { delete m_tip; }
     QSize sizeHint() const override { return {280, 51}; } // as wide as a list
 
 protected:
@@ -196,11 +198,18 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
-    void wheelEvent(QWheelEvent *e) override { e->ignore(); } // the page scrolls instead
+    void leaveEvent(QEvent *) override { tell(isSliderDown()); }
+    void hideEvent(QHideEvent *) override { tell(false); }
+    void wheelEvent(QWheelEvent *e) override; // the page scrolls instead
+    void sliderChange(SliderChange change) override;
 
 private:
+    QRect thumb() const;
     void follow(int x);
+    void tell(bool on);
     QString m_title;
+    QPointer<QWidget> m_tip;
+    QTimer m_rest;
 };
 
 // A text box, optionally with a symbol at the right end

@@ -33,6 +33,10 @@ void line(QPainter &p, const QPointF &corner, const QString &text);
 // Text that wraps, cut off with "..." after so many lines. Returns the height of its box. Without a painter it only measures.
 int paragraph(QPainter *p, int px, const QRect &r, const QString &text, int most = 9999, int weight = QFont::Normal);
 
+// The value of a slider in a box above its thumb. thumb is the middle of the upper edge. Returns the place of the box. Without a
+// painter it only measures.
+QRectF valueTip(QPainter *p, const QPointF &thumb, int value, const QColor &ground, const QColor &edge, const QColor &text, qreal dpr);
+
 // A headline whose first letter starts exactly at x, without the room that letters usually have in front of them.
 void headline(QPainter &p, const QFont &f, const QPointF &corner, const QString &text);
 

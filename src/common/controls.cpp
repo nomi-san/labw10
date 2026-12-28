@@ -489,16 +489,81 @@ void Combo::keyPressEvent(QKeyEvent *e)
 
 // -------------------------------------------------------------------------------------------------
 
-static constexpr int thumb = 8;
+static constexpr int thumbWidth = 8;
+
+// It lies over everything else in the window.
+class ValueTip : public QWidget
+{
+public:
+    explicit ValueTip(QWidget *window) : QWidget(window)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        raise();
+    }
+    void tell(const QPointF &thumb, int value)
+    {
+        m_thumb = thumb;
+        m_value = value;
+        setGeometry(box(nullptr).toAlignedRect());
+        show();
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.translate(-pos());
+        box(&p);
+    }
+
+private:
+    QRectF box(QPainter *p) const { return Ui::valueTip(p, m_thumb, m_value, Ui::theme().popup, Ui::theme().popupLine, ink(100), devicePixelRatioF()); }
+    QPointF m_thumb; // in the window
+    int m_value = 0;
+};
 
 Slider::Slider(const QString &title, QWidget *parent) : QSlider(Qt::Horizontal, parent), m_title(title)
 {
     prepare(this);
+    setMouseTracking(true);
+    m_rest.setSingleShot(true);
+    m_rest.setInterval(1000);
+    connect(&m_rest, &QTimer::timeout, this, [this] { tell(true); });
     setAccessibleName(title);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumHeight(51); // the style knows other sizes
     setRange(0, 100);
     setPageStep(10);
+}
+
+QRect Slider::thumb() const
+{
+    return {qRound(qreal(width() - thumbWidth) * (value() - minimum()) / qMax(1, maximum() - minimum())), lineHeight + 4, thumbWidth, 24};
+}
+
+void Slider::tell(bool on)
+{
+    m_rest.stop();
+    if (!on)
+        return delete m_tip;
+    auto *tip = static_cast<ValueTip *>(m_tip.data());
+    if (!tip)
+        m_tip = tip = new ValueTip(window());
+    tip->tell(mapTo(window(), QPointF(thumb().x() + thumbWidth / 2.0, thumb().y())), value());
+}
+
+void Slider::sliderChange(SliderChange change)
+{
+    QSlider::sliderChange(change);
+    if (m_tip)
+        tell(true);
+}
+
+void Slider::wheelEvent(QWheelEvent *e)
+{
+    tell(false);
+    e->ignore();
 }
 
 void Slider::paintEvent(QPaintEvent *)
@@ -507,17 +572,18 @@ void Slider::paintEvent(QPaintEvent *)
     p.setPen(ink(isEnabled() ? 100 : 40));
     p.setFont(Ui::font(Ui::body));
     Ui::line(p, QPointF(), m_title);
-    const int y = lineHeight + 15, x = qRound(qreal(width() - thumb) * (value() - minimum()) / qMax(1, maximum() - minimum()));
+    const QRect t = thumb();
+    const int y = t.y() + 11, x = t.x();
     const bool hot = underMouse() && !isSliderDown() && mapFromGlobal(QCursor::pos()).y() > lineHeight;
     p.fillRect(0, y, width(), 2, ink(hot ? 60 : 40));
     p.fillRect(0, y, x, 2, isEnabled() ? Ui::accent() : ink(40));
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
     p.setBrush(!isEnabled() || isSliderDown() ? QColor(0xcc, 0xcc, 0xcc) : hot ? QColor(0x17, 0x17, 0x17) : Ui::accent());
-    p.drawRoundedRect(QRectF(x, y - 11, thumb, 24), thumb / 2, thumb / 2);
+    p.drawRoundedRect(t, thumbWidth / 2, thumbWidth / 2);
 }
 
-void Slider::follow(int x) { setValue(minimum() + qRound(qreal(x - thumb / 2) * (maximum() - minimum()) / qMax(1, width() - thumb))); }
+void Slider::follow(int x) { setValue(minimum() + qRound(qreal(x - thumbWidth / 2) * (maximum() - minimum()) / qMax(1, width() - thumbWidth))); }
 
 void Slider::mousePressEvent(QMouseEvent *e)
 {
@@ -525,17 +591,24 @@ void Slider::mousePressEvent(QMouseEvent *e)
         return;
     setSliderDown(true);
     follow(int(e->position().x()));
+    tell(true);
 }
 
 void Slider::mouseMoveEvent(QMouseEvent *e)
 {
     if (isSliderDown())
         follow(int(e->position().x()));
+    else if (!thumb().contains(e->position().toPoint()))
+        tell(false);
+    else if (!m_tip && !m_rest.isActive())
+        m_rest.start();
 }
 
-void Slider::mouseReleaseEvent(QMouseEvent *)
+void Slider::mouseReleaseEvent(QMouseEvent *e)
 {
     setSliderDown(false);
+    tell(false);
+    mouseMoveEvent(e); // it may rest there
     update();
 }
 
