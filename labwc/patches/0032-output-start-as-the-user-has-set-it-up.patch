@@ -1,0 +1,197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:54 +0700
+Subject: [PATCH] output: start as the user has set it up
+
+A new output started with its preferred mode and a scale of 1, until a client
+changed that. So the screen turned black twice, and the window of a virtual
+machine changed its size twice.
+
+LABWC_OUTPUTS names a file with a section [screens] and a line such as
+DP-1=2560x1440@59.95 125% +0+0 portrait for each output. Without such a line, or
+if the output cannot do it, everything is as before.
+---
+ src/output.c | 147 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 146 insertions(+), 1 deletion(-)
+
+diff --git a/src/output.c b/src/output.c
+index 419837b..ee0abf0 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -10,8 +10,12 @@
+ #include "output.h"
+ #include <assert.h>
+ #include <drm_fourcc.h>
++#include <fcntl.h>
+ #include <glib.h>
++#include <limits.h>
+ #include <strings.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ #include <wlr/backend/wayland.h>
+ #include <wlr/config.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -527,6 +531,141 @@ output_test_auto(struct wlr_output *wlr_output, struct wlr_output_state *state,
+ 	return wlr_output_test_state(wlr_output, state);
+ }
+ 
++struct saved_output {
++	int width, height;
++	int refresh; /* mHz */
++	float scale;
++	enum wl_output_transform transform;
++	bool has_position;
++	int x, y;
++};
++
++/* A login screen reads the file of a user, who could put anything there */
++static FILE *
++open_settings(const char *path)
++{
++	struct stat st;
++	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
++	if (fd < 0) {
++		return NULL;
++	}
++	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > 1024 * 1024) {
++		close(fd);
++		return NULL;
++	}
++	return fdopen(fd, "r");
++}
++
++/*
++ * LABWC_OUTPUTS is the name of a file with a section [screens] and a line for
++ * every output that the user has set up, for example
++ *
++ *	DP-1=2560x1440@59.95 125% +0+0 portrait
++ *
++ * A new output starts like this at once. Without it, a client changes the
++ * preferred mode and the scale of 1 after the start, and the screen turns black
++ * twice. In a virtual machine, the window around it changes its size twice too.
++ */
++static bool
++read_saved_output(const char *name, struct saved_output *saved)
++{
++	const char *path = getenv("LABWC_OUTPUTS");
++	FILE *file = string_null_or_empty(path) ? NULL : open_settings(path);
++	if (!file) {
++		return false;
++	}
++
++	static const char *const transforms[] = {
++		[WL_OUTPUT_TRANSFORM_90] = "portrait",
++		[WL_OUTPUT_TRANSFORM_180] = "landscape-flipped",
++		[WL_OUTPUT_TRANSFORM_270] = "portrait-flipped",
++	};
++	*saved = (struct saved_output){ .scale = 1 };
++	bool in_section = false, off = false;
++	size_t name_length = strlen(name);
++	char *line = NULL;
++	size_t size = 0;
++	while (getline(&line, &size, file) >= 0) {
++		line[strcspn(line, "\r\n")] = '\0';
++		if (line[0] == '[') {
++			in_section = !strcmp(line, "[screens]");
++			continue;
++		}
++		if (!in_section || strncmp(line, name, name_length)
++				|| line[name_length] != '=') {
++			continue;
++		}
++		gchar **words = g_strsplit(line + name_length + 1, " ", -1);
++		for (gchar **word = words; *word; word++) {
++			int percent;
++			char end;
++			gchar **mode = g_strsplit_set(*word, "x@", 3);
++			if (g_ascii_isdigit(**word) && g_strv_length(mode) >= 2) {
++				saved->width = atoi(mode[0]);
++				saved->height = atoi(mode[1]);
++				saved->refresh = mode[2]
++					? lround(g_ascii_strtod(mode[2], NULL) * 1000) : 0;
++			} else if (sscanf(*word, "%d%c", &percent, &end) == 2 && end == '%') {
++				saved->scale = CLAMP(percent, 50, 400) / 100.0;
++			} else if (sscanf(*word, "%d%d", &saved->x, &saved->y) == 2) {
++				saved->has_position = true;
++			} else if (!strcmp(*word, "off")) {
++				off = true;
++			}
++			for (size_t i = 0; i < ARRAY_SIZE(transforms); i++) {
++				if (transforms[i] && !strcmp(*word, transforms[i])) {
++					saved->transform = i;
++				}
++			}
++			g_strfreev(mode);
++		}
++		g_strfreev(words);
++		break;
++	}
++	free(line);
++	fclose(file);
++
++	/*
++	 * One that is switched off starts as usual. Whoever has written the file
++	 * switches it off again, but only if there is another one.
++	 */
++	return saved->width > 0 && saved->height > 0 && !off;
++}
++
++static bool
++output_test_saved(struct wlr_output *wlr_output, struct wlr_output_state *state,
++		const struct saved_output *saved)
++{
++	/* the closest refresh rate, or the highest one if none was saved */
++	int refresh = saved->refresh ? saved->refresh : INT_MAX;
++	struct wlr_output_mode *mode, *best = NULL;
++	wl_list_for_each(mode, &wlr_output->modes, link) {
++		if (mode->width == saved->width && mode->height == saved->height
++				&& (!best || abs(mode->refresh - refresh)
++					< abs(best->refresh - refresh))) {
++			best = mode;
++		}
++	}
++	if (best) {
++		wlr_output_state_set_mode(state, best);
++	} else if (wl_list_empty(&wlr_output->modes)) {
++		wlr_output_state_set_custom_mode(state,
++			saved->width, saved->height, saved->refresh);
++	} else {
++		/* another screen is connected there now */
++		return false;
++	}
++	wlr_output_state_set_scale(state, saved->scale);
++	wlr_output_state_set_transform(state, saved->transform);
++	if (wlr_output_test_state(wlr_output, state)) {
++		return true;
++	}
++	wlr_log(WLR_INFO, "saved mode does not work for output %s", wlr_output->name);
++	state->committed &= ~(WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_SCALE
++		| WLR_OUTPUT_STATE_TRANSFORM);
++	return false;
++}
++
+ static void
+ configure_new_output(struct output *output)
+ {
+@@ -535,7 +674,10 @@ configure_new_output(struct output *output)
+ 	wlr_log(WLR_DEBUG, "enable output %s", wlr_output->name);
+ 	wlr_output_state_set_enabled(&output->pending, true);
+ 
+-	if (!output_test_auto(wlr_output, &output->pending,
++	struct saved_output saved;
++	bool use_saved = read_saved_output(wlr_output->name, &saved)
++		&& output_test_saved(wlr_output, &output->pending, &saved);
++	if (!use_saved && !output_test_auto(wlr_output, &output->pending,
+ 			/* is_client_request */ false)) {
+ 		wlr_log(WLR_INFO, "mode test failed for output %s",
+ 			wlr_output->name);
+@@ -556,6 +698,9 @@ configure_new_output(struct output *output)
+ 	 */
+ 	server.pending_output_layout_change++;
+ 	add_output_to_layout(output);
++	if (use_saved && saved.has_position) {
++		wlr_output_layout_add(server.output_layout, wlr_output, saved.x, saved.y);
++	}
+ 	server.pending_output_layout_change--;
+ 
+ 	/*

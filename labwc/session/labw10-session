@@ -48,6 +48,10 @@ if [ "$1" = --login ]; then
 	[ -w "$HOME" ] || export HOME=/var/lib/labw10/greeter # Arch gives the user of the login screen no folder of its own
 	prepare
 	export XDG_SESSION_TYPE=wayland LANG="${LANG:-C.UTF-8}"
+	# The screens start as the user who was here last has set them up.
+	last=
+	[ ! -r "${XDG_STATE_HOME:-$HOME/.local/state}/labw10/last-user" ] || read -r last <"${XDG_STATE_HOME:-$HOME/.local/state}/labw10/last-user"
+	export LABWC_OUTPUTS="${LABW10_LOGIN:-/var/lib/labw10/login}/$last/labw10.conf"
 	signed_in=$XDG_RUNTIME_DIR/labw10-signed-in # labw10-lock makes this file
 	trap 'stop=yes; kill "$labwc"' TERM HUP
 	for try in 1 2; do
@@ -283,6 +287,7 @@ done
 [ -n "$WLR_XWAYLAND" ] || [ ! -x "$prefix/libexec/labw10-xwayland" ] || export WLR_XWAYLAND="$prefix/libexec/labw10-xwayland"
 
 prepare
+export LABWC_OUTPUTS="$settings/labw10.conf" # the screens start as the user has set them up
 [ -z "$run" ] || export XDG_DATA_DIRS="$run/share:$XDG_DATA_DIRS" # for the GTK theme without shadows
 # Messages of all programs go to the system log ("journalctl -t labw10"), unless whoever started this wants them in a file.
 [ -f /dev/stdout ] || exec systemd-cat -t labw10 /opt/labwc/bin/labwc -C "$config" "$@"
