@@ -138,7 +138,6 @@ void Shell::start()
         {"lock/source", Spotlight::source(Spotlight::Lock)}, // as for the desktop
         {"lock/wallpaper", QString()}, // the same for the lock screen
         {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
-        {"lock/blur", true}, // of the picture there
         {"power/lockOnSleep", true},
         {"start/height", 605},
         {"start/moreTiles", false},
@@ -168,7 +167,8 @@ void Shell::start()
     for (const auto &[key, value] : defaults)
         if (!cfg.contains(QLatin1StringView(key)))
             cfg.setValue(QLatin1StringView(key), value);
-    cfg.remove(QStringLiteral("spotlight/source"));
+    for (const char *former : {"spotlight/source", "lock/blur"})
+        cfg.remove(QLatin1StringView(former));
     cfg.sync();
     Graphics::share();
     // Editors often replace the file instead of changing it, so watch the folder as well.

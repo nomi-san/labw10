@@ -106,7 +106,6 @@ bool LockScreen::start()
     if (m_users.isEmpty())
         return false;
     m_pictureOnSignIn = Labw10::settings().value(QStringLiteral("lock/pictureOnSignIn"), true).toBool();
-    m_blurs = m_pictureOnSignIn && Labw10::settings().value(QStringLiteral("lock/blur"), true).toBool();
     m_picture = readPicture(Backdrop::lockPicture()); // before locking, so that the screen does not turn black in between
     connect(&m_session, &SessionLock::refused, this, [] { QCoreApplication::exit(AlreadyLocked); });
     connect(&m_session, &SessionLock::locked, this, [this] {

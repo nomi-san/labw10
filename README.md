@@ -212,7 +212,6 @@ settings are only there:
 | `[graphics]` | `gtk4` | `auto`, after you have used the switch: labw10 decides again |
 | `[start]` | `height` | `605` |
 | `[taskbar]` | `searchPicture` | another SVG picture for the search box, or `off` |
-| `[lock]` | `blur` | `false` keeps the picture sharp while you type the password |
 | `[power]` | `lockOnSleep` | `false` does not lock the screen before sleep |
 
 ### Graphics settings

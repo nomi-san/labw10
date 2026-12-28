@@ -44,9 +44,8 @@ private:
     void paintButton(QPainter &p, int item, const QString &text);
 
     LockScreen *const m_lock;
-    void prepareBlur();
 
-    QPixmap m_still, m_blurred, m_face; // the picture for the clock page and for the sign-in page, and the one of the user
+    QPixmap m_still, m_face; // the picture behind everything, and the one of the user
     QHash<int, QPixmap> m_faces; // small ones for the list of users
     int m_hover = 0, m_down = 0, m_faceOf = -1;
 };

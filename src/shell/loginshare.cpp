@@ -38,7 +38,7 @@ void shareWithLogin()
     QSettings &from = Labw10::settings();
     QSettings to(folder + QStringLiteral("/labw10.conf"), QSettings::IniFormat);
     to.clear();
-    for (const char *key : {"accent", "font", "bluetooth/off", "clock/time", "lock/blur", "lock/pictureOnSignIn", "taskbar/screen"})
+    for (const char *key : {"accent", "font", "bluetooth/off", "clock/time", "lock/pictureOnSignIn", "taskbar/screen"})
         if (from.contains(QLatin1StringView(key)))
             to.setValue(QLatin1StringView(key), from.value(QLatin1StringView(key)));
     to.setValue(QStringLiteral("clock/language"), QString::fromLatin1(setlocale(LC_TIME, nullptr))); // can differ from that of the system

@@ -12,7 +12,6 @@
 #include <QPainter>
 #include <QSettings>
 #include <QTextLayout>
-#include <QTimer>
 #include <QtMath>
 
 using L = LockScreen;
@@ -29,7 +28,7 @@ static constexpr ClockLook clockLooks[] = {
 };
 
 // The black layer in front of the picture. With this one, white text can be read on every part of any picture.
-static constexpr qreal clockDark = 0.2, signInDark = 0.55;
+static constexpr qreal clockDark = 0.2, signInDark = 0.45;
 
 // The sign-in page, measured from the top of the round picture of the user
 static constexpr int faceSize = 192, middleTop = 286, boxTop = 294, capsTop = 338, signInTo = 28, boxWidth = 296, boxHeight = 36, cornerSize = 48;
@@ -279,69 +278,17 @@ void LockWindow::paintEvent(QPaintEvent *e)
     }
     p.end();
     m_lock->painted();
-    if (m_lock->blurs() && m_blurred.size() != size() * devicePixelRatio()) // ready before somebody needs it
-        QTimer::singleShot(150, this, &LockWindow::prepareBlur);
 }
 
-// Three passes of a moving average look like a soft lens.
-static QImage blurred(QImage i, int radius)
-{
-    for (int pass = 0; pass < 6; ++pass) { // one along the rows, one along the columns, and so on
-        QImage out(i.size(), i.format());
-        const bool rows = pass % 2;
-        const int lines = rows ? i.height() : i.width(), length = rows ? i.width() : i.height();
-        const qsizetype pitch = i.bytesPerLine() / 4, next = rows ? 1 : pitch;
-        for (int l = 0; l < lines; ++l) {
-            const QRgb *from = reinterpret_cast<const QRgb *>(i.constBits()) + (rows ? l * pitch : l);
-            QRgb *to = reinterpret_cast<QRgb *>(out.bits()) + (rows ? l * pitch : l);
-            const auto at = [&](int k) { return from[qBound(0, k, length - 1) * next]; };
-            int red = 0, green = 0, blue = 0;
-            const auto count = [&](QRgb c, int sign) { red += sign * qRed(c); green += sign * qGreen(c); blue += sign * qBlue(c); };
-            for (int k = -radius; k <= radius; ++k)
-                count(at(k), 1);
-            const int n = 2 * radius + 1;
-            for (int k = 0; k < length; ++k) {
-                to[k * next] = qRgb(red / n, green / n, blue / n);
-                count(at(k + radius + 1), 1);
-                count(at(k - radius), -1);
-            }
-        }
-        i = out;
-    }
-    return i;
-}
-
-// The picture of the sign-in page. It is blurred in a small copy, which looks the same and takes much less time.
-void LockWindow::prepareBlur()
-{
-    const QSize pixels = size() * devicePixelRatio();
-    if (m_lock->picture().isNull() || m_blurred.size() == pixels || pixels.isEmpty())
-        return;
-    const QSize small = pixels / (8 * devicePixelRatio());
-    QImage i = m_lock->picture().scaled(small * 1.02, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
-    i = i.copy(QRect(QPoint((i.width() - small.width()) / 2, (i.height() - small.height()) / 2), small));
-    m_blurred = QPixmap::fromImage(blurred(i, 3).scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-    m_blurred.setDevicePixelRatio(devicePixelRatio());
-}
-
-// On the way to the sign-in page the picture becomes blurred and darker, so that everything in front of it is easy to read.
+// On the way to the sign-in page the picture becomes darker, so that everything in front of it is easy to read.
 // Or a plain colour takes its place there, if the user wants that.
 void LockWindow::paintPicture(QPainter &p, qreal progress)
 {
     const QRect all(QPoint(), size());
-    if (m_lock->picture().isNull()) {
+    if (m_lock->picture().isNull())
         p.fillRect(all, QColor(0x00, 0x4e, 0x8c));
-    } else {
-        const qreal soft = m_lock->blurs() ? progress : 0;
-        if (soft < 1)
-            p.drawPixmap(0, 0, fitted(m_still, m_lock->picture(), size() * devicePixelRatio(), devicePixelRatio()));
-        if (soft > 0) {
-            prepareBlur();
-            p.setOpacity(soft);
-            p.drawPixmap(0, 0, m_blurred);
-            p.setOpacity(1);
-        }
-    }
+    else
+        p.drawPixmap(0, 0, fitted(m_still, m_lock->picture(), size() * devicePixelRatio(), devicePixelRatio()));
     const bool plain = !m_lock->pictureOnSignIn();
     p.fillRect(all, QColor(0, 0, 0, qRound(255 * (plain ? clockDark : clockDark + (signInDark - clockDark) * progress))));
     if (plain) {
