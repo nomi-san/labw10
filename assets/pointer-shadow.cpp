@@ -49,32 +49,37 @@ static std::vector<Picture> pictures(const Words &file)
     return all;
 }
 
+// Windows gives none to the pointers that it draws by inverting the screen, for text and the crosshair. Ours for them have only pixels
+// that are black, white or empty.
+static bool isBlackAndWhite(const Picture &p)
+{
+    return std::all_of(p.px.begin(), p.px.end(), [](uint32_t c) { return !c || c == 0xff000000 || c == 0xffffffff; });
+}
+
 // The shadow is the pointer, moved by 3 pixels to the right and 1 down, blurred with 1 2 3 2 1 in both directions, and black at 30%.
-// So this is how much of a pixel reaches the one that lies this far to the right or below. It all grows with the pointer.
-static int64_t reaches(int size, int moved, int far) { return std::max(0, 3 * size - std::abs(32 * far - moved * size)); }
+// So this is how much of a pixel reaches the one that lies this far to the right or below. Larger pointers have the same shadow.
+static int reaches(int moved, int far) { return std::max(0, 3 - std::abs(far - moved)); }
 
 static Picture withShadow(const Picture &p)
 {
-    const int room = (6 * p.size / 32 / p.step() + 1) * p.step(); // on every side
+    if (isBlackAndWhite(p))
+        return p;
+    const int room = (5 / p.step() + 1) * p.step(); // on every side
     Picture o{p.size, p.w + 2 * room, p.h + 2 * room, p.x + room, p.y + room, p.delay, {}};
     o.px.resize(size_t(o.w) * o.h);
 
-    std::vector<int64_t> blurred(size_t(o.w) * p.h); // only to the sides
-    int64_t across = 0, down = 0;
-    for (int far = -room; far <= room; far++) {
-        across += reaches(p.size, 3, far);
-        down += reaches(p.size, 1, far);
+    std::vector<int> blurred(size_t(o.w) * p.h); // only to the sides
+    for (int far = -room; far <= room; far++)
         for (int y = 0; y < p.h; y++)
             for (int x = 0; x < p.w; x++)
-                blurred[y * o.w + x + room + far] += (p.px[y * p.w + x] >> 24) * reaches(p.size, 3, far);
-    }
+                blurred[y * o.w + x + room + far] += int(p.px[y * p.w + x] >> 24) * reaches(3, far);
     for (int y = 0; y < o.h; y++)
         for (int x = 0; x < o.w; x++) {
-            int64_t sum = 0;
+            int sum = 0;
             for (int from = std::max(0, y - 2 * room); from < std::min(p.h, y + 1); from++)
-                sum += blurred[from * o.w + x] * reaches(p.size, 1, y - room - from);
+                sum += blurred[from * o.w + x] * reaches(1, y - room - from);
             const bool inside = x >= room && y >= room && x < room + p.w && y < room + p.h;
-            const uint32_t own = inside ? p.px[(y - room) * p.w + x - room] : 0, shade = uint32_t(sum * 78 / (across * down * 255));
+            const uint32_t own = inside ? p.px[(y - room) * p.w + x - room] : 0, shade = uint32_t(sum * 78 / (81 * 255));
             o.px[y * o.w + x] = own + ((shade * (255 - (own >> 24)) + 127) / 255 << 24);
         }
     return o;
