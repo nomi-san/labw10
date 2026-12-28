@@ -72,7 +72,7 @@ $glyphs = [ordered]@{
 	check = 0xE73E; accept = 0xE8FB; more = 0xE712; add = 0xE710; delete = 0xE74D; pin = 0xE718; unpin = 0xE77A; lock = 0xE72E; reveal = 0xE052; sleep = 0xE708; restart = 0xE777; signout = 0xF3B1; info = 0xE946; warning = 0xE7BA; error = 0xEA39; run = 0xE8A7; admin = 0xE7EF
 	'wifi-0' = 0xE871; 'wifi-1' = 0xE872; 'wifi-2' = 0xE873; 'wifi-3' = 0xE874; 'wifi-4' = 0xE701; ethernet = 0xE839; bluetooth = 0xE702; brightness = 0xE706; 'brightness-low' = 0xEC8A; mouse = 0xE962; keyboard = 0xE765; phone = 0xE8EA; gamepad = 0xE7FC; computer = 0xE7F8; airplane = 0xE709; globe = 0xE774; 'no-network' = 0xEB55
 	'volume-mute' = 0xE74F; 'volume-0' = 0xE992; 'volume-1' = 0xE993; 'volume-2' = 0xE994; 'volume-3' = 0xE995; speaker = 0xE7F5; headphones = 0xE7F6; microphone = 0xE720
-	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996
+	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996; 'laptop-battery' = 0xEE63; leaf = 0xEC0A; lightning = 0xE945
 	# of the Settings app
 	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930; ease = 0xE776; effects = 0xE81E
 	# of the sidebar in Start
@@ -82,8 +82,9 @@ $glyphs = [ordered]@{
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93
+0..8 | ForEach-Object { $glyphs["battery-saver-$_"] = 0xE863 + $_ }; $glyphs['battery-saver-9'] = 0xEA94; $glyphs['battery-saver-10'] = 0xEA95
 $sizes = 10, 12, 13, 14, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96
-foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, $(if ($k -eq 'user') { $sizes + 100, 125, 150, 200 } else { $sizes }), "$Out\glyphs") }
+foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], $k, $(if ($k -eq 'user') { $sizes + 100, 125, 150, 200 } elseif ($k -like 'battery-*') { $sizes + 64, 80, 128 } else { $sizes }), "$Out\glyphs") }
 [Glyphs]::SaveFitted('Segoe UI Symbol', 0xE2F9, 'gear', $sizes, "$Out\glyphs", 0.75)
 if ([Glyphs]::Add("$R\Windows.UI.SettingsAppThreshold\SystemSettings\Assets\Fonts\SetMDL2.ttf")) { [Glyphs]::Save('Settings MDL2 Assets', 0xEA6B, 'help', $sizes, "$Out\glyphs") }
 else { [Glyphs]::Save('Segoe MDL2 Assets', 0xE897, 'help', $sizes, "$Out\glyphs") }

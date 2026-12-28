@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// After how long the screen goes off and the computer sleeps
+// After how long the screen goes off and the computer sleeps, and how much power it may use
 #include "common/battery.h"
+#include "common/powermode.h"
+#include "common/powerslider.h"
 #include "page.h"
 #include "pages.h"
 #include "store.h"
@@ -27,8 +29,10 @@ public:
         m_onBattery << times(tr("On battery power, PC goes to sleep after"), QStringLiteral("power/sleepOnBattery"), 20);
         m_pluggedIn << times(tr("When plugged in, PC goes to sleep after"), QStringLiteral("power/sleep"), 28);
         m_sleep << m_onBattery.last() << m_pluggedIn.last();
+        m_modes << heading(tr("Performance and Energy"), 70) << add(new PowerSlider(false), 38);
 
         connect(Battery::instance(), &Battery::changed, this, &PowerPage::refresh);
+        connect(PowerMode::instance(), &PowerMode::changed, this, &PowerPage::refresh);
         refresh();
         // Some computers cannot sleep.
         const auto login = QStringLiteral("org.freedesktop.login1");
@@ -88,9 +92,11 @@ private:
             setAbove(w, battery ? 28 : 20);
         }
         m_sleep.first()->setVisible(m_canSleep);
+        for (QWidget *w : std::as_const(m_modes))
+            w->setVisible(PowerSlider::isUseful());
     }
 
-    QList<QWidget *> m_onBattery, m_pluggedIn, m_sleep;
+    QList<QWidget *> m_onBattery, m_pluggedIn, m_sleep, m_modes;
     bool m_canSleep = true;
 };
 } // namespace

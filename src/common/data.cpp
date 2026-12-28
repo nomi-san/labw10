@@ -172,14 +172,16 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("lockscreen"), QStringLiteral("system-lock-screen")}, {QStringLiteral("fonts"), QStringLiteral("font")},
         {QStringLiteral("start"), QStringLiteral("view-grid")}, {QStringLiteral("taskbar"), QStringLiteral("user-desktop-symbolic")},
         {QStringLiteral("activation"), QStringLiteral("dialog-ok")}, {QStringLiteral("help"), QStringLiteral("help-contents")}, {QStringLiteral("document"), QStringLiteral("text-x-generic")},
+        {QStringLiteral("laptop-battery"), QStringLiteral("battery-070-symbolic")}, {QStringLiteral("leaf"), QStringLiteral("battery-profile-powersave-symbolic")}, {QStringLiteral("lightning"), QStringLiteral("battery-profile-performance-symbolic")},
         {QStringLiteral("music"), QStringLiteral("folder-music-symbolic")}, {QStringLiteral("picture"), QStringLiteral("folder-pictures-symbolic")},
         {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
         {QStringLiteral("clock"), QStringLiteral("clock")}, {QStringLiteral("globe"), QStringLiteral("globe")}, {QStringLiteral("notes"), QStringLiteral("dialog-messages")},
     };
     QString icon = names.value(name);
-    if (name.startsWith(u"battery-")) // battery-7 and battery-charging-7 to battery-070 and battery-070-charging
-        icon = QStringLiteral("battery-%1%2").arg(name.section(u'-', -1).toInt() * 10, 3, 10, QLatin1Char('0')).arg(name.contains(u"charging") ? QStringLiteral("-charging") : QString());
+    if (name.startsWith(u"battery-")) // battery-7, battery-charging-7 and battery-saver-7 to battery-070, battery-070-charging and battery-070-profile-powersave
+        icon = QStringLiteral("battery-%1%2").arg(name.section(u'-', -1).toInt() * 10, 3, 10, QLatin1Char('0'))
+                   .arg(name.contains(u"charging") ? QStringLiteral("-charging") : name.contains(u"saver") ? QStringLiteral("-profile-powersave") : QString());
     const int drawn = name == u"gear" ? size * 3 / 4 : size; // Windows' gear does not fill its picture
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QImage i = QIcon::fromTheme(icon).pixmap(QSize(drawn, drawn), 1.0).toImage();
@@ -202,7 +204,7 @@ QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
         return pm;
 
     // the nearest stored size that is large enough, or else the largest one
-    static constexpr int sizes[] = {10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 72, 96, 100, 125, 150, 200};
+    static constexpr int sizes[] = {10, 12, 13, 15, 16, 18, 20, 24, 25, 28, 30, 32, 36, 40, 45, 48, 60, 64, 72, 80, 96, 100, 125, 128, 150, 200};
     const auto file = [&name](int s) { return dataPath(QStringLiteral("glyphs/%1-%2.png").arg(name).arg(s)); };
     const int want = qRound(size * dpr);
     QImage mask;
