@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 01:31:49 +0700
+Subject: [PATCH] input: let labwc have a small pointer theme of its own
+
+wlroots loads all pointers of a theme at once, for every scale. With 130 of them
+at 200% this takes about 100 ms, in which nothing moves on the screen: at the
+start and after every reconfigure. labwc itself needs less than 40.
+
+LABWC_CURSOR_THEME names a theme for labwc alone. Programs still take theirs
+from XCURSOR_THEME. The files are only read again after they have changed.
+---
+ include/input/cursor.h |  3 ++
+ src/input/cursor.c     | 81 +++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 80 insertions(+), 4 deletions(-)
+
+diff --git a/include/input/cursor.h b/include/input/cursor.h
+index ae4510d..496a9fc 100644
+--- a/include/input/cursor.h
++++ b/include/input/cursor.h
+@@ -167,6 +167,9 @@ bool cursor_finish_button_release(struct seat *seat, uint32_t button);
+ 
+ void cursor_init(struct seat *seat);
+ void cursor_reload(struct seat *seat);
++
++/* Whether the theme in LABWC_CURSOR_THEME is another one than the loaded one */
++bool cursor_theme_changed(struct seat *seat);
+ void cursor_emulate_move(struct seat *seat,
+ 		struct wlr_input_device *device,
+ 		double dx, double dy, uint32_t time_msec);
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index d8d978a..754a1b4 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -2,7 +2,9 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "input/cursor.h"
+ #include <assert.h>
++#include <glib.h>
+ #include <linux/input-event-codes.h>
++#include <sys/stat.h>
+ #include <time.h>
+ #include <wlr/config.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -21,6 +23,7 @@
+ #include "buffer.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
++#include "common/string-helpers.h"
+ #include "config/mousebind.h"
+ #include "config/rcxml.h"
+ #include "cycle.h"
+@@ -1692,12 +1695,58 @@ cursor_emulate_button(struct seat *seat, uint32_t button,
+ 	wlr_seat_pointer_notify_frame(seat->wlr_seat);
+ }
+ 
++/*
++ * wlroots always loads all pointers of a theme at once, for every scale. That
++ * can take 100 ms and several megabytes, mostly for old names that only X11
++ * programs know. So LABWC_CURSOR_THEME can name a smaller theme for labwc
++ * itself, while the programs use the complete one in XCURSOR_THEME.
++ */
++static const char *
++small_cursor_theme(void)
++{
++	const char *theme = getenv("LABWC_CURSOR_THEME");
++	return string_null_or_empty(theme) ? NULL : theme;
++}
++
++/* Finds the files of the small theme, to notice when they were exchanged */
++static bool
++stat_small_cursor_theme(struct stat *st)
++{
++	const char *path = getenv("XCURSOR_PATH");
++	if (!small_cursor_theme() || !path) {
++		return false;
++	}
++	bool found = false;
++	gchar **dirs = g_strsplit(path, ":", -1);
++	for (gchar **dir = dirs; *dir && !found; dir++) {
++		char *cursors = strdup_printf("%s/%s/cursors",
++			*dir, small_cursor_theme());
++		found = !stat(cursors, st);
++		free(cursors);
++	}
++	g_strfreev(dirs);
++	return found;
++}
++
++static struct stat loaded_cursors;
++
++static uint32_t
++cursor_size(void)
++{
++	const char *xcursor_size = getenv("XCURSOR_SIZE");
++	return xcursor_size ? atoi(xcursor_size) : 24;
++}
++
+ static void
+ cursor_load(struct seat *seat)
+ {
+-	const char *xcursor_theme = getenv("XCURSOR_THEME");
+-	const char *xcursor_size = getenv("XCURSOR_SIZE");
+-	uint32_t size = xcursor_size ? atoi(xcursor_size) : 24;
++	struct stat st;
++	bool small = stat_small_cursor_theme(&st);
++	if (small) {
++		loaded_cursors = st;
++	}
++	const char *xcursor_theme = small ? small_cursor_theme() : getenv("XCURSOR_THEME");
++	uint32_t size = cursor_size();
+ 
+ 	if (seat->xcursor_manager) {
+ 		wlr_xcursor_manager_destroy(seat->xcursor_manager);
+@@ -1738,10 +1787,34 @@ cursor_load(struct seat *seat)
+ 	}
+ }
+ 
++static bool
++is_loaded(struct wlr_xcursor_manager *manager, const struct stat *st)
++{
++	return manager->name && !strcmp(manager->name, small_cursor_theme())
++		&& manager->size == cursor_size()
++		&& st->st_dev == loaded_cursors.st_dev
++		&& st->st_ino == loaded_cursors.st_ino
++		&& st->st_mtim.tv_sec == loaded_cursors.st_mtim.tv_sec
++		&& st->st_mtim.tv_nsec == loaded_cursors.st_mtim.tv_nsec;
++}
++
++bool
++cursor_theme_changed(struct seat *seat)
++{
++	struct stat st;
++	return stat_small_cursor_theme(&st)
++		&& !is_loaded(seat->xcursor_manager, &st);
++}
++
+ void
+ cursor_reload(struct seat *seat)
+ {
+-	cursor_load(seat);
++	/* Only for the small theme it is known whether the files are the same */
++	struct stat st;
++	if (!stat_small_cursor_theme(&st)
++			|| !is_loaded(seat->xcursor_manager, &st)) {
++		cursor_load(seat);
++	}
+ 	cursor_update_image(seat);
+ }
+ 

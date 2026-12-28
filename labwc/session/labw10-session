@@ -21,6 +21,7 @@ prepare() {
 	fi
 	export XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:$XDG_RUNTIME_DIR/labw10-labwc/pointers:$prefix/share/icons:/usr/share/icons"
 	export XCURSOR_THEME=labw10 XCURSOR_SIZE=32
+	export LABWC_CURSOR_THEME=labw10-small # for labwc itself, see assets/pointer-shadow.cpp
 	export PATH="$prefix/bin:$PATH"
 	# the keyboard layout that was chosen while the system was installed: Debian has it in the first file, Arch in the second
 	for keyboard in /etc/default/keyboard /etc/vconsole.conf; do
@@ -155,7 +156,7 @@ wait "$searching" && [ -n "$font" ] || font=Selawik
 # labwc takes the font of the window titles and the theme from rc.xml, and other colors from themerc-override. So it gets a
 # folder with links to the files above and, where something differs, changed copies.
 if [ -d "$XDG_RUNTIME_DIR" ]; then
-	run=$XDG_RUNTIME_DIR/labw10-labwc
+	run=$XDG_RUNTIME_DIR/labw10-labwc config_of_user=$config
 	rm -rf "$run"
 	mkdir -p "$run"
 	ln -s "$config"/* "$run/"
@@ -188,12 +189,18 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	fi
 
 	# The pointers with a shadow are a theme of their own. Here they get the name of the usual one and come before it (see XCURSOR_PATH),
-	# for labwc, which loads its pointers again now, and for every program that starts later. GTK programs go by the name, further below.
+	# for every program that starts later. GTK programs go by the name, further below.
+	# labwc has a small set of its own (see assets/pointer-shadow.cpp) and reads this file again now.
 	if is pointerShadow=true && ! is shadows=false && [ -d "$prefix/share/icons/labw10-shadow" ]; then
 		pointers=labw10-shadow
 		mkdir -p "$run/pointers/labw10"
 		ln -s "$prefix/share/icons/labw10-shadow/cursors" "$run/pointers/labw10/"
 	fi
+	rm -f "$run/environment"
+	{
+		[ ! -r "$config_of_user/environment" ] || cat "$config_of_user/environment"
+		echo "LABWC_CURSOR_THEME=labw10-small${pointers#labw10}"
+	} >"$run/environment"
 
 	# KDE programs take their look from a file of KDE. What is marked with $i here wins over what the user chose for Plasma.
 	mkdir "$run/xdg"

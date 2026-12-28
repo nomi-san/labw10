@@ -203,7 +203,7 @@ step_assets() {
 	fc-cache -f >/dev/null
 	[ -z "$FONT" ] || choose_font "$FONT"
 
-	sudo rm -rf "$s"/icons/{labw10,labw10-shadow,default} "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
+	sudo rm -rf "$s"/icons/{labw10,labw10-shadow,labw10-small,labw10-small-shadow,default} "$s/labw10/theme" "$s/labw10/glyphs" "$s"/labw10/{wallpapers,wallpaper.jpg,lockscreen.jpg,search-highlight.svg}
 	if [ -f "$ASSETS/theme/Button.json" ]; then
 		echo "using Windows files from $ASSETS"
 		sudo cp -r "$ASSETS/icons" "$s/icons/labw10"
@@ -240,14 +240,14 @@ step_assets() {
 	fi
 	sudo install -Dm644 -t "$s/icons/labw10/scalable/labw10" "$HERE"/labwc/theme/menu-icons/*.svg "$HERE"/gtk/icons/*.svg "$HERE"/src/settings/data/*.svg
 
-	# The same pointers with a shadow, for those who switch it on. labw10-session exchanges the two.
+	# The same pointers with a shadow, for those who switch it on, and small sets for labwc itself. labw10-session exchanges them.
 	if [ -d "$pointers" ]; then
 		local b=${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build
 		rm -rf "$b/pointers"; mkdir -p "$b/pointers"
 		c++ -O2 -std=c++20 -o "$b/pointer-shadow" "$HERE/assets/pointer-shadow.cpp"
 		"$b/pointer-shadow" "$pointers" "$b/pointers"
 		printf '[Icon Theme]\nName=labw10-shadow\nInherits=labw10\nHidden=true\n' | sudo install -Dm644 /dev/stdin "$s/icons/labw10-shadow/index.theme"
-		sudo cp -r "$b/pointers" "$s/icons/labw10-shadow/cursors"
+		sudo cp -r "$b"/pointers/* "$s/icons/"
 	fi
 	sudo chown -R root:root "$PREFIX"; sudo chmod -R u=rwX,go=rX "$PREFIX/share"
 	labels "$PREFIX" /usr/local/share/fonts /etc/fonts/conf.d /usr/share/glib-2.0/schemas
