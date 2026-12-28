@@ -29,7 +29,7 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
         connect(m_canvas, &Canvas::failed, this, [this] {
             m_canvas->deleteLater();
             m_canvas = nullptr;
-            m_complete = false;
+            m_complete = {};
             setUpdatesEnabled(true);
         });
     }
@@ -119,7 +119,7 @@ void Wallpaper::screensMoved()
 {
     if (m_scene.fit == Backdrop::Span) {
         m_now = {};
-        m_complete = false;
+        m_complete = {};
         paintAgain(rect());
     }
 }
@@ -163,7 +163,7 @@ void Wallpaper::paintAgain(const QRegion &r)
 QPixmap Wallpaper::recall() const
 {
     const QBackingStore *store = m_canvas ? nullptr : backingStore();
-    const QImage *shown = !m_complete ? nullptr : m_canvas ? m_canvas->shown() : store ? dynamic_cast<const QImage *>(const_cast<QBackingStore *>(store)->paintDevice()) : nullptr;
+    const QImage *shown = !isComplete() ? nullptr : m_canvas ? m_canvas->shown() : store ? dynamic_cast<const QImage *>(const_cast<QBackingStore *>(store)->paintDevice()) : nullptr;
     if (!shown || shown->size() != (QSizeF(size()) * devicePixelRatioF()).toSize())
         return {};
     QImage whole = shown->copy();
@@ -179,9 +179,10 @@ QPixmap Wallpaper::recall() const
 bool Wallpaper::event(QEvent *e)
 {
     if (e->type() == QEvent::Resize || e->type() == QEvent::Hide || e->type() == QEvent::DevicePixelRatioChange || e->type() == QEvent::ScreenChangeInternal) {
-        m_complete = false;
-        if (m_canvas)
-            m_canvas->update(pixels(rect()));
+        if (!m_canvas || e->type() == QEvent::Hide)
+            m_complete = {};
+        else
+            paintAgain(rect()); // If only the scale is new, the pixels of the background stay the same.
     }
     return QWidget::event(e);
 }
@@ -199,7 +200,7 @@ void Wallpaper::paintEvent(QPaintEvent *e)
 void Wallpaper::paint(QPainter &p, const QRegion &dirty)
 {
     const Shot s = shot(m_scene);
-    if (m_next.isNull() && m_now.size() != s.part.size() && m_complete && (dirty - m_patched).isEmpty()) {
+    if (m_next.isNull() && m_now.size() != s.part.size() && isComplete() && (dirty - m_patched).isEmpty()) {
         for (const Patch &k : std::as_const(m_patches))
             if (dirty.intersects(k.at))
                 p.drawImage(k.at.topLeft(), k.picture);
@@ -219,7 +220,8 @@ void Wallpaper::paint(QPainter &p, const QRegion &dirty)
             m_forget.start();
         }
     }
-    m_complete |= (QRegion(pixels(rect())) - dirty).isEmpty();
+    if ((QRegion(pixels(rect())) - dirty).isEmpty())
+        m_complete = pixels(rect()).size();
     paintIcons(p, dirty);
 }
 

@@ -58,8 +58,8 @@ Canvas::Buffer::Buffer(Canvas *owner, const QSize &size) : owner(owner), old(QRe
         static const wl_buffer_listener listener = {.release = [](void *data, wl_buffer *) {
             auto *b = static_cast<Buffer *>(data);
             b->busy = false;
-            if (!b->owner->m_dirty.isEmpty() && !b->owner->m_frame)
-                b->owner->m_soon.start();
+            if (!b->owner->m_dirty.isEmpty())
+                b->owner->update({});
         }};
         wl_buffer_add_listener(handle, &listener, this);
     }
@@ -108,16 +108,18 @@ wl_surface *Canvas::surface() const
 void Canvas::update(const QRegion &parts)
 {
     m_dirty |= parts;
-    if (!m_frame)
-        m_soon.start();
+    if (!m_frame) // With a new scale, the size and the pixel ratio come one after the other. A picture in between would be for nothing.
+        m_soon.start(fits() ? 0 : 50);
 }
 
 bool Canvas::eventFilter(QObject *o, QEvent *e)
 {
     if (e->type() == QEvent::Expose && m_window && m_window->isExposed()) {
-        const bool same = m_shown && m_shown->image.size() == size() && m_surface == surface();
+        const bool same = m_shown && fits() && m_surface == surface();
         update(same ? QRegion() : QRect({}, size())); // and what could not be painted before
     }
+    if (e->type() == QEvent::Resize && m_shown && m_surface == surface())
+        wl_surface_commit(m_surface); // stretches the last picture to the new size until the next one is there
     if (e->type() == QEvent::PlatformSurface && static_cast<QPlatformSurfaceEvent *>(e)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
         if (m_frame)
             wl_callback_destroy(std::exchange(m_frame, nullptr));
@@ -198,5 +200,5 @@ void Canvas::frameDone()
     if (m_frame)
         wl_callback_destroy(std::exchange(m_frame, nullptr));
     if (!m_dirty.isEmpty())
-        paint();
+        fits() ? paint() : update({});
 }

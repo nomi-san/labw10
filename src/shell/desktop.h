@@ -39,6 +39,7 @@ private:
     QPixmap recall() const;
     struct Shot { Backdrop::Scene scene; QSize desk; QRect part; QString keep; }; // what to paint and how large
     Shot shot(const Backdrop::Scene &scene) const;
+    bool isComplete() const { return m_complete == pixels(rect()).size(); }
 
     Canvas *m_canvas = nullptr;
     QPointer<QScreen> m_screen; // Qt can take it for the one next to it while they are moving
@@ -49,7 +50,7 @@ private:
     struct Patch { QRect at; QImage picture; };
     QList<Patch> m_patches;
     QRegion m_patched;
-    bool m_complete = false; // the window has been painted in its present size
+    QSize m_complete; // the window has been painted in this size, in pixels
     QTimer m_forget;
     QVariantAnimation m_fade;
     double m_part = 0; // how far the fade is

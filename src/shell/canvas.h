@@ -45,6 +45,7 @@ private:
         bool busy = false; // labwc may still read it
     };
     QSize size() const;
+    bool fits() const { return !m_shown || m_shown->image.size() == size(); } // the last picture has the present size of the window
     wl_surface *surface() const;
     void paint();
     void frameDone();
