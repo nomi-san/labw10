@@ -25,6 +25,7 @@ const PageInfo *pageInfo(const QString &id);
 Page *newActivationPage();
 Page *newAdvancedDisplayPage();
 Page *newDisplayPage();
+Page *newEffectsPage();
 Page *newBackgroundPage();
 Page *newColorsPage();
 Page *newFontsPage();

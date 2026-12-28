@@ -18,8 +18,9 @@ public:
         return entry;
     }
     Text *heading(const QString &text, int above) { return add(new Text(text, Text::Heading), above); }
-    // A switch for a setting of the settings file
+    // A switch or a box for a setting of the settings file
     Toggle *toggle(const QString &title, const QString &key, bool fallback, int above);
+    Check *check(const QString &text, const QString &key, bool fallback, int above);
     Link *link(const QString &text, const QString &page, int above);
 
     void setAbove(QWidget *entry, int above);
@@ -42,6 +43,7 @@ protected:
 private:
     struct Entry { QWidget *widget; int above, widest; };
     void insert(QWidget *w, int above, int widest);
+    static void follow(QCheckBox *box, const QString &key, bool fallback);
     int arrange(int width, bool apply) const;
     QList<Entry> m_entries;
     int m_edge = 24;

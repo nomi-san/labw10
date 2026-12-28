@@ -10,6 +10,7 @@ const QList<Category> &categories()
     static const QList<Category> all = {
         {QStringLiteral("system"), QStringLiteral("system"), tr("System"), tr("Display")},
         {QStringLiteral("personalization"), QStringLiteral("personalization"), tr("Personalization"), tr("Background, lock screen, colors")},
+        {QStringLiteral("ease"), QStringLiteral("ease"), tr("Ease of Access"), tr("Visual effects")},
         {QStringLiteral("update"), QStringLiteral("update"), tr("Update & Security"), tr("Activation")},
     };
     return all;
@@ -46,6 +47,10 @@ const QList<PageInfo> &pages()
          {tr("Always show all icons in the notification area|tray hidden")}, newTrayIconsPage},
         {QStringLiteral("taskbar-system"), {}, QStringLiteral("taskbar"), tr("Turn system icons on or off"),
          {tr("Clock|tray time"), tr("Volume|tray sound speaker"), tr("Network|tray wifi"), tr("Action Center|tray notifications")}, newSystemIconsPage},
+        {QStringLiteral("effects"), QStringLiteral("ease"), QStringLiteral("effects"), tr("Visual effects"),
+         {tr("Show animations|motion effects performance reduce turn off fade slide"), tr("Start menu, taskbar popups and notifications|animations motion slide fade"),
+          tr("Buttons, scrolling and other controls in apps|animations motion smooth"), tr("Show shadows|effects performance drop shadow turn off"),
+          tr("Under windows|drop shadow"), tr("Under the names of desktop icons|drop shadow labels")}, newEffectsPage},
         {QStringLiteral("activation"), QStringLiteral("update"), QStringLiteral("activation"), tr("Activation"),
          {tr("Watermark|activate linux windows license")}, newActivationPage},
     };

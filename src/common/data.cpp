@@ -166,6 +166,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("minimize"), QStringLiteral("window-minimize")}, {QStringLiteral("maximize"), QStringLiteral("window-maximize")},
         {QStringLiteral("restore"), QStringLiteral("window-restore")}, {QStringLiteral("home"), QStringLiteral("go-home")},
         {QStringLiteral("system"), QStringLiteral("computer-laptop-symbolic")}, {QStringLiteral("personalization"), QStringLiteral("draw-brush")},
+        {QStringLiteral("ease"), QStringLiteral("preferences-desktop-accessibility-symbolic")}, {QStringLiteral("effects"), QStringLiteral("tools-wizard")},
         {QStringLiteral("update"), QStringLiteral("view-refresh")}, {QStringLiteral("display"), QStringLiteral("computer-symbolic")},
         {QStringLiteral("background"), QStringLiteral("view-preview")}, {QStringLiteral("colors"), QStringLiteral("color-management")},
         {QStringLiteral("lockscreen"), QStringLiteral("system-lock-screen")}, {QStringLiteral("fonts"), QStringLiteral("font")},

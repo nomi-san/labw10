@@ -12,6 +12,7 @@ add_executable(labw10-settings
 	deskicons.cpp deskicons.h
 	dialog.cpp dialog.h
 	display.cpp
+	effects.cpp
 	page.cpp page.h
 	pages.cpp pages.h
 	picturechoice.cpp picturechoice.h

@@ -74,7 +74,7 @@ $glyphs = [ordered]@{
 	'volume-mute' = 0xE74F; 'volume-0' = 0xE992; 'volume-1' = 0xE993; 'volume-2' = 0xE994; 'volume-3' = 0xE995; speaker = 0xE7F5; headphones = 0xE7F6; microphone = 0xE720
 	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996
 	# of the Settings app
-	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930
+	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930; ease = 0xE776; effects = 0xE81E
 	# of the sidebar in Start
 	music = 0xEC4F; video = 0xE714; 'personal-folder' = 0xEC25; 'all-apps' = 0xE71D
 	# of the list of system icons

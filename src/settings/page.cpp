@@ -72,17 +72,29 @@ bool Page::event(QEvent *e)
     return QWidget::event(e);
 }
 
+void Page::follow(QCheckBox *box, const QString &key, bool fallback)
+{
+    box->setChecked(Store::isOn(key, fallback));
+    connect(box, &QCheckBox::toggled, box, [key](bool on) { Store::set(key, on); });
+    connect(Store::instance(), &Store::changed, box, [box, key, fallback] {
+        const QSignalBlocker quiet(box);
+        box->setChecked(Store::isOn(key, fallback));
+        box->update();
+    });
+}
+
 Toggle *Page::toggle(const QString &title, const QString &key, bool fallback, int above)
 {
     auto *t = add(new Toggle(title), above);
-    t->setChecked(Store::isOn(key, fallback));
-    connect(t, &QCheckBox::toggled, t, [key](bool on) { Store::set(key, on); });
-    connect(Store::instance(), &Store::changed, t, [t, key, fallback] {
-        const QSignalBlocker quiet(t);
-        t->setChecked(Store::isOn(key, fallback));
-        t->update();
-    });
+    follow(t, key, fallback);
     return t;
+}
+
+Check *Page::check(const QString &text, const QString &key, bool fallback, int above)
+{
+    auto *c = add(new Check(text), above);
+    follow(c, key, fallback);
+    return c;
 }
 
 Link *Page::link(const QString &text, const QString &page, int above)
