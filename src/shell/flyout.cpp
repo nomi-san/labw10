@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "flyout.h"
 #include "desktopicons.h"
+#include "entrance.h"
 #include "look.h"
 
 #include <QBackingStore>
@@ -12,6 +13,8 @@
 #include <QWindow>
 #include <utility>
 
+using W = LayerShellQt::Window;
+
 static QList<Flyout *> &flyouts()
 {
     static QList<Flyout *> l;
@@ -19,18 +22,11 @@ static QList<Flyout *> &flyouts()
 }
 
 Flyout::Flyout(QWidget *content, Place place, const QString &scope)
-    : m_content(content), m_place(place), m_drop(new QTimer(this))
+    : m_content(content), m_place(place), m_entrance(new Entrance(content, this)), m_drop(new QTimer(this))
 {
     setAttribute(Qt::WA_TranslucentBackground);
     content->setParent(this);
-    using W = LayerShellQt::Window;
-    Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft | W::AnchorRight), 0,
-                W::KeyboardInteractivityOnDemand);
-    m_slide.setStartValue(1.0);
-    m_slide.setEndValue(0.0);
-    m_slide.setDuration(160);
-    m_slide.setEasingCurve(QEasingCurve::OutCubic);
-    connect(&m_slide, &QVariantAnimation::valueChanged, this, &Flyout::put);
+    Look::panel(this, scope, W::LayerOverlay, W::Anchors(W::AnchorTop | W::AnchorBottom | W::AnchorLeft), 0, W::KeyboardInteractivityOnDemand);
     m_drop->setSingleShot(true);
     m_drop->setInterval(2000);
     connect(m_drop, &QTimer::timeout, this, &Flyout::dropPictures);
@@ -56,20 +52,31 @@ void Flyout::focusMoved(QWindow *to)
 void Flyout::place()
 {
     m_content->adjustSize();
-    QSize s = m_content->size().boundedTo(size());
-    m_content->resize(s);
     const Look::Dock &bar = Look::dock;
-    const int right = width() - s.width(), bottom = height() - s.height();
-    const auto along = [this](int size, int last) { return m_place == AtTray ? last : qBound(0, m_place == AtStart ? m_anchor : m_anchor - size / 2, qMax(0, last)); };
-    m_there = bar.upright() ? QPoint(bar.edge == Look::Edge::Left ? 0 : right, along(s.height(), bottom))
-                            : QPoint(along(s.width(), right), bar.edge == Look::Edge::Top ? 0 : bottom);
-    put();
-    windowHandle()->setMask(QRect(m_there, s));
+    const QRect room = bar.beside(screen()->geometry());
+    const QSize s = m_content->size().boundedTo({room.width(), height()});
+    const bool last = m_place == AtTray || m_place == AtSide; // at the end of the taskbar
+    const auto along = [&](int size, int all) { return last ? all - size : qBound(0, m_place == AtStart ? m_anchor : m_anchor - size / 2, qMax(0, all - size)); };
+
+    // Multiples of 20 are whole pixels at every scale in steps of 5 percent. labwc would stretch the picture a little otherwise.
+    const int wide = (qMax(s.width(), 160) + 19) / 20 * 20;
+    const bool right = bar.upright() ? bar.edge == Look::Edge::Right : last;
+    const int x = right ? room.width() - wide : bar.upright() ? 0 : along(wide, room.width());
+    auto *panel = W::get(windowHandle());
+    panel->setAnchors(W::Anchors(W::AnchorTop | W::AnchorBottom | (right ? W::AnchorRight : W::AnchorLeft)));
+    panel->setMargins(bar.room() + QMargins(right ? 0 : x, 0, 0, 0));
+    const QRect window(room.x() + x, room.y(), wide, height());
+    setGeometry(window);
+    windowHandle()->setGeometry(window); // another screen has reset it, but not that of the widget
+
+    const QRect there(right ? wide - s.width() : bar.upright() ? 0 : along(s.width(), room.width()) - x,
+                      bar.upright() ? along(s.height(), height()) : bar.edge == Look::Edge::Top ? 0 : height() - s.height(), s.width(), s.height());
+    m_content->setGeometry(there);
+    m_entrance->setGeometry(there);
+    windowHandle()->setMask(there);
 }
 
-void Flyout::put() { m_content->move(m_there + m_way * m_slide.currentValue().toDouble()); }
-
-void Flyout::open(QScreen *screen)
+void Flyout::open(QScreen *screen, bool atOnce)
 {
     if (m_open)
         return;
@@ -78,14 +85,11 @@ void Flyout::open(QScreen *screen)
     if (screen) {
         setScreen(screen);
         windowHandle()->setScreen(screen);
-        setGeometry(Look::dock.beside(screen->geometry()));
-        LayerShellQt::Window::get(windowHandle())->setMargins(Look::dock.room());
     }
-    const Look::Edge edge = Look::dock.edge; // it comes out of the taskbar
-    m_way = edge == Look::Edge::Left ? QPoint(-60, 0) : edge == Look::Edge::Top ? QPoint(0, -60) : edge == Look::Edge::Right ? QPoint(60, 0) : QPoint(0, 60);
-    m_slide.setCurrentTime(0);
+    resize(width(), Look::dock.beside(this->screen()->geometry()).height()); // labwc says later whether there is so much room
     place();
-    m_first = true;
+    if (!atOnce)
+        m_entrance->begin(m_place == AtSide);
     show();
     Q_EMIT openChanged(true);
 }
@@ -96,13 +100,13 @@ void Flyout::dismiss()
         return;
     m_open = false;
     m_closed.start();
-    m_slide.stop();
+    m_entrance->end();
     hide();
     m_drop->start();
     Q_EMIT openChanged(false);
 }
 
-// Qt keeps two pictures of the window. They are as large as the screen, so give them back while the popup is closed.
+// Qt keeps two pictures of the window. Give them back while the popup is closed.
 void Flyout::dropPictures()
 {
     QBackingStore *pictures = backingStore();
@@ -132,8 +136,6 @@ void Flyout::paintEvent(QPaintEvent *e)
 {
     QPainter p(this);
     Look::clear(p, e->rect());
-    if (std::exchange(m_first, false)) // The first picture takes longest. The time runs from when it can be seen.
-        m_slide.start();
 }
 
 void Flyout::resizeEvent(QResizeEvent *) { place(); }

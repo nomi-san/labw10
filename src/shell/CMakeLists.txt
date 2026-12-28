@@ -25,6 +25,7 @@ add_executable(labw10-shell
 	desktopicons.cpp desktopicons.h
 	deskview.cpp deskview.h
 	dragpicture.cpp dragpicture.h
+	entrance.cpp entrance.h
 	flyout.cpp flyout.h
 	folderwatch.cpp folderwatch.h
 	loginshare.cpp loginshare.h

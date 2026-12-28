@@ -167,6 +167,16 @@ void AppList::reload()
 
 QSize AppList::sizeHint() const { return {260, int(m_rows.size()) * rowHeight + 20}; }
 
+static QRect rowAt(int i, int width) { return {0, i * rowHeight + 10, width, rowHeight}; }
+
+QList<QRect> AppList::parts() const
+{
+    QList<QRect> l;
+    for (int i = 0; i < m_rows.size(); ++i)
+        l << rowAt(i, width());
+    return l;
+}
+
 void AppList::paintEvent(QPaintEvent *e)
 {
     QPainter p(this);
@@ -174,7 +184,7 @@ void AppList::paintEvent(QPaintEvent *e)
     const qreal dpr = devicePixelRatioF();
     for (int i = e->rect().top() / rowHeight; i < m_rows.size() && i * rowHeight <= e->rect().bottom(); ++i) {
         const Row &row = m_rows[i];
-        const QRect r(0, i * rowHeight + 10, width(), rowHeight);
+        const QRect r = rowAt(i, width());
         if (!row.app) {
             p.setPen(Qt::white);
             Look::text(p, r.adjusted(row.heading.size() == 1 ? 24 : 16, 0, 0, 0), Qt::AlignLeft, row.heading);
@@ -335,6 +345,17 @@ void TileArea::place()
 }
 
 QSize TileArea::sizeHint() const { return {groupWidth(), minimumHeight()}; }
+
+QList<QRect> TileArea::parts() const
+{
+    QList<QRect> l;
+    for (const Group &g : m_groups) {
+        l << g.header;
+        for (const Tile &t : g.tiles)
+            l << t.rect;
+    }
+    return l;
+}
 
 bool TileArea::isPinned(const QString &id) const { return find(id).group >= 0; }
 
@@ -917,6 +938,20 @@ QSize StartMenu::sizeHint() const
 {
     const int height = Labw10::settings().value(QStringLiteral("start/height"), 605).toInt();
     return {Rail::narrow + (withList() ? 260 : 0) + 16 + TileArea::groupWidth() + 16, qMax(300, height)};
+}
+
+// In Windows only the narrow column of buttons keeps to the menu when it opens.
+InParts::Parts StartMenu::parts() const
+{
+    Parts all{rect().adjusted(Rail::narrow, 0, 0, 0), Look::flyout, {}};
+    const auto add = [&](const QScrollArea *in, const QList<QRect> &parts) {
+        for (const QRect &r : parts)
+            if (const QRect seen = r.translated(in->widget()->mapTo(this, QPoint())) & in->geometry(); in->isVisibleTo(this) && !seen.isEmpty())
+                all.list << Part{seen, in->widget()};
+    };
+    add(m_list, m_apps->parts());
+    add(m_tiles, TileArea::instance()->parts());
+    return all;
 }
 
 void StartMenu::refresh()

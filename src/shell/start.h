@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "entrance.h"
+
 #include <QTimer>
 #include <QWidget>
 
@@ -14,6 +16,7 @@ public:
     explicit AppList(QWidget *parent = nullptr);
     void reload();
     QSize sizeHint() const override;
+    QList<QRect> parts() const; // its rows
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -48,6 +51,7 @@ public:
     static int columns(); // 6, or 8 with "Show more tiles on Start"
     static int groupWidth() { return columns() * (cell + gap) - gap; }
     void refresh() { place(); }
+    QList<QRect> parts() const; // the names of the groups, and the tiles
     QImage pictureOf(const QString &id) const; // the tile that it has, or would have
 
 protected:
@@ -133,12 +137,13 @@ private:
     QTimer m_widen;
 };
 
-class StartMenu : public QWidget
+class StartMenu : public QWidget, public InParts
 {
     Q_OBJECT
 public:
     StartMenu();
     QSize sizeHint() const override;
+    Parts parts() const override;
     void reset();
 
 protected:

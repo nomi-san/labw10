@@ -288,7 +288,7 @@ void Shell::createPopups()
     add(Start, new StartMenu, Flyout::AtStart, "labw10-start");
     add(Search, new SearchPanel, Flyout::AtStart, "labw10-search");
     add(CalendarInfo, new Calendar, Flyout::AtTray, "labw10-calendar");
-    add(NotificationList, new ActionCenter, Flyout::AtTray, "labw10-notifications");
+    add(NotificationList, new ActionCenter, Flyout::AtSide, "labw10-notifications");
     add(Volume, new VolumePanel, Flyout::AtTray, "labw10-volume");
     add(NetworkList, new NetworkPanel, Flyout::AtTray, "labw10-network");
     add(BatteryInfo, new BatteryPanel, Flyout::AtTray, "labw10-battery");
@@ -296,10 +296,10 @@ void Shell::createPopups()
     connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
     add(Overflow, new TrayOverflow, Flyout::AtAnchor, "labw10-overflow");
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) searchInput()->setText({}); });
-    connect(searchInput(), &QLineEdit::textEdited, this, [this] { // typed or pasted into the start menu
+    connect(searchInput(), &QLineEdit::textEdited, this, [this] { // typed or pasted into the start menu, and so it takes its place
         if (isOpen(Start) && !isOpen(Search)) {
             prepareSearch(m_popups[Start]->screen());
-            m_popups[Search]->open(m_popups[Start]->screen());
+            m_popups[Search]->open(m_popups[Start]->screen(), true);
         }
     });
 }
