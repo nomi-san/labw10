@@ -132,6 +132,7 @@ public:
     {
         setAttribute(Qt::WA_Hover);
         setProperty("ringInside", true);
+        setShortcut({}); // the & in "Power & sleep" is none
     }
     bool chosen = false, small = false;
 

@@ -15,6 +15,7 @@ public:
     {
         setAttribute(Qt::WA_Hover);
         setAccessibleDescription(c.about);
+        setShortcut({}); // the & in "Update & Security" is none
     }
     bool narrow = false;
 

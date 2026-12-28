@@ -32,6 +32,8 @@ static void prepare(QWidget *w)
 {
     w->setAttribute(Qt::WA_Hover);
     w->setAttribute(Qt::WA_NoSystemBackground);
+    if (auto *b = qobject_cast<QAbstractButton *>(w))
+        b->setShortcut({}); // Qt takes the & in "Power & sleep" for one
 }
 
 // -------------------------------------------------------------------------------------------------
