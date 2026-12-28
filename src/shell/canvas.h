@@ -22,6 +22,7 @@ public:
     Canvas(QWindow *window, const Paint &paint, QObject *parent);
     ~Canvas();
     static bool possible();
+    static wl_surface *surfaceOf(QWindow *window); // null while labwc does not know the window
 
     void update(const QRegion &parts);   // paints them soon
     const QImage *shown() const { return m_shown ? &m_shown->image : nullptr; }
@@ -47,7 +48,7 @@ private:
     };
     QSize size() const;
     bool fits() const { return !m_shown || m_shown->image.size() == size(); } // the last picture has the present size of the window
-    wl_surface *surface() const;
+    wl_surface *surface() const { return surfaceOf(m_window); }
     void paint();
     void frameDone();
 

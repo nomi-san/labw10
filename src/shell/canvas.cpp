@@ -100,9 +100,9 @@ Canvas::~Canvas()
 
 QSize Canvas::size() const { return (QSizeF(m_window->size()) * m_window->devicePixelRatio()).toSize(); }
 
-wl_surface *Canvas::surface() const
+wl_surface *Canvas::surfaceOf(QWindow *window)
 {
-    return m_window && m_window->handle() ? static_cast<wl_surface *>(QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", m_window)) : nullptr;
+    return window && window->handle() ? static_cast<wl_surface *>(QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", window)) : nullptr;
 }
 
 void Canvas::update(const QRegion &parts)

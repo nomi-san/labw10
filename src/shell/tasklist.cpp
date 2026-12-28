@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "tasklist.h"
+#include "canvas.h"
 #include "common/apps.h"
 #include "common/data.h"
 #include "common/toplevels.h"
@@ -242,6 +243,16 @@ void TaskList::rebuild()
 }
 
 void TaskList::resizeEvent(QResizeEvent *) { place(); }
+void TaskList::moveEvent(QMoveEvent *) { tellPlaces(); }
+void TaskList::showEvent(QShowEvent *)
+{
+    QMetaObject::invokeMethod(this, [this] { // when the taskbar has its new surface
+        for (const TaskButton *b : std::as_const(m_buttons))
+            for (Toplevel *t : b->windows)
+                t->setButton(nullptr, {});
+        tellPlaces();
+    }, Qt::QueuedConnection);
+}
 
 void TaskList::place()
 {
@@ -255,4 +266,17 @@ void TaskList::place()
         b->setGeometry(QRect(dock.upright() ? QPoint(0, at) : QPoint(at, 0), dock.size(step - Look::taskGap)));
         at += step;
     }
+    tellPlaces();
+}
+
+// Tells labwc where the windows are on the taskbar. A taskbar that hides itself counts as if it were there.
+void TaskList::tellPlaces()
+{
+    wl_surface *bar = Canvas::surfaceOf(window()->windowHandle());
+    if (!bar)
+        return;
+    for (const TaskButton *b : std::as_const(m_buttons))
+        for (Toplevel *t : b->windows)
+            if (t->isOn(screen(), m_main))
+                t->setButton(bar, b->geometry().translated(pos()));
 }

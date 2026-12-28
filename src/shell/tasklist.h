@@ -52,9 +52,12 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *) override;
+    void moveEvent(QMoveEvent *) override;
+    void showEvent(QShowEvent *) override;
 
 private:
     void place();
+    void tellPlaces();
     const bool m_main;
     QList<TaskButton *> m_buttons;
 };

@@ -9,6 +9,7 @@
 
 class QScreen;
 struct wl_output;
+struct wl_surface;
 struct zwlr_foreign_toplevel_handle_v1;
 
 class Toplevel : public QObject
@@ -29,6 +30,8 @@ public:
     void minimize();
     void setMaximized(bool on);
     void close();
+    // Where its button is on the taskbar. With patch 0027 for labwc, the window shrinks into it when it is minimized.
+    void setButton(wl_surface *bar, const QRect &at);
 
 private:
     friend struct ToplevelsPrivate;
@@ -37,6 +40,8 @@ private:
     bool known = false, focused = false;
     QList<wl_output *> screens;
     wl_output *lastScreen = nullptr;
+    wl_surface *buttonOn = nullptr;
+    QRect button;
 };
 
 class Toplevels : public QObject

@@ -295,6 +295,15 @@ void Toplevel::setMaximized(bool on)
         zwlr_foreign_toplevel_handle_v1_unset_maximized(handle);
 }
 
+void Toplevel::setButton(wl_surface *bar, const QRect &at)
+{
+    const bool same = bar == buttonOn && at == button;
+    buttonOn = bar;
+    button = at;
+    if (bar && !same)
+        zwlr_foreign_toplevel_handle_v1_set_rectangle(handle, bar, at.x(), at.y(), at.width(), at.height());
+}
+
 bool Toplevels::isDesktopShown() const
 {
     if (d->desktop)
