@@ -73,7 +73,7 @@ diff --git a/src/input/cursor.c b/src/input/cursor.c
 index 43c8590..6eefd05 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
-@@ -115,13 +115,6 @@ cursor_get_from_edge(enum lab_edge resize_edges)
+@@ -116,13 +116,6 @@ cursor_get_from_edge(enum lab_edge resize_edges)
  	}
  }
  
@@ -87,7 +87,7 @@ index 43c8590..6eefd05 100644
  static struct wlr_surface *
  get_toplevel(struct wlr_surface *surface)
  {
-@@ -357,6 +350,13 @@ process_cursor_resize(uint32_t time)
+@@ -358,6 +351,13 @@ process_cursor_resize(uint32_t time)
  	}
  
  	resistance_resize_apply(view, &new_view_geo);
@@ -101,7 +101,7 @@ index 43c8590..6eefd05 100644
  	view_adjust_size(view, &new_view_geo.width, &new_view_geo.height);
  
  	if (server.resize_edges & LAB_EDGE_TOP) {
-@@ -598,12 +598,13 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -662,12 +662,13 @@ cursor_update_common(const struct cursor_context *ctx,
  		 */
  		wlr_seat_pointer_notify_clear_focus(wlr_seat);
  		if (!seat->drag.active) {

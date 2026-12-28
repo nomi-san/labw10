@@ -6,27 +6,158 @@ Subject: [PATCH] move: draw the cursor in the same frame as the view
 A hardware cursor can be ahead of everything else on the screen, most of all
 in virtual machines, where the host draws it. While a view is moved or
 resized, use a software cursor, so that the view stays with it.
----
- include/output.h  |  3 +++
- src/interactive.c | 25 +++++++++++++++++++++++++
- 2 files changed, 28 insertions(+)
 
+Virtual machines hide the hardware cursor at once, but show the next frame
+some time later. So the frame gets a second cursor as soon as the button is
+pressed, and there is always one to see when the first one goes away.
+---
+ include/input/cursor.h | 11 +++++++
+ include/output.h       |  5 +++
+ src/input/cursor.c     | 69 ++++++++++++++++++++++++++++++++++++++++++
+ src/interactive.c      | 26 ++++++++++++++++
+ 4 files changed, 111 insertions(+)
+
+diff --git a/include/input/cursor.h b/include/input/cursor.h
+index 3958f3f..a6d4238 100644
+--- a/include/input/cursor.h
++++ b/include/input/cursor.h
+@@ -73,6 +73,17 @@ void cursor_set(struct seat *seat, enum lab_cursors cursor);
+ 
+ void cursor_set_visible(struct seat *seat, bool visible);
+ 
++/**
++ * cursor_remove_twins - remove the cursors that are drawn into the frame while
++ * a button is pressed
++ *
++ * Virtual machines hide the hardware cursor at once, but show the frame with
++ * the software cursor only later. So as soon as a button is pressed where a
++ * drag can begin, the frame gets a second cursor at the place of the first
++ * one. It stays until the cursor moves or the button is released.
++ */
++void cursor_remove_twins(void);
++
+ /*
+  * Safely store a cursor context to saved_ctx. saved_ctx is cleared when either
+  * of its node, surface and view is destroyed.
 diff --git a/include/output.h b/include/output.h
-index c17defa..7407c91 100644
+index c17defa..4055487 100644
 --- a/include/output.h
 +++ b/include/output.h
-@@ -23,6 +23,9 @@ struct output {
+@@ -23,6 +23,11 @@ struct output {
  
  	struct wl_list regions;  /* struct region.link */
  
 +	/* True while a view is moved or resized, see interactive_begin() */
 +	bool cursor_in_frame;
++	/* A second cursor in the frame, see cursor_remove_twins() */
++	struct wlr_output_cursor *cursor_twin;
 +
  	struct wl_listener destroy;
  	struct wl_listener frame;
  	struct wl_listener request_state;
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 0cb7554..180c120 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -18,6 +18,7 @@
+ #include <wlr/types/wlr_xdg_shell.h>
+ #include <wlr/util/region.h>
+ #include "action.h"
++#include "buffer.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "config/mousebind.h"
+@@ -406,6 +407,69 @@ cursor_set_visible(struct seat *seat, bool visible)
+ 	cursor_update_image(seat);
+ }
+ 
++/* Without the translucent pixels, which would be darker below the first cursor */
++static struct wlr_buffer *
++create_twin_image(const struct wlr_xcursor_image *image)
++{
++	size_t nr_pixels = (size_t)image->width * image->height;
++	const uint32_t *pixels = (const uint32_t *)image->buffer;
++	uint32_t *opaque = znew_n(uint32_t, nr_pixels);
++	for (size_t i = 0; i < nr_pixels; i++) {
++		if (pixels[i] >> 24 == 0xff) {
++			opaque[i] = pixels[i];
++		}
++	}
++	return &buffer_create_from_data(opaque, image->width, image->height,
++		image->width * 4)->base;
++}
++
++static void
++add_twins(struct seat *seat)
++{
++	/* Only when labwc itself has set the image */
++	if (seat->server_cursor == LAB_CURSOR_CLIENT || !seat->cursor_visible) {
++		return;
++	}
++
++	struct output *output;
++	wl_list_for_each(output, &server.outputs, link) {
++		struct wlr_output *wlr_output = output->wlr_output;
++		struct wlr_xcursor *xcursor = wlr_xcursor_manager_get_xcursor(
++			seat->xcursor_manager, cursor_names[seat->server_cursor],
++			wlr_output->scale);
++		if (!wlr_output->hardware_cursor || output->cursor_twin || !xcursor) {
++			continue;
++		}
++
++		output->cursor_twin = wlr_output_cursor_create(wlr_output);
++		if (!output->cursor_twin) {
++			continue;
++		}
++		double x = seat->cursor->x;
++		double y = seat->cursor->y;
++		wlr_output_layout_output_coords(server.output_layout,
++			wlr_output, &x, &y);
++		wlr_output_cursor_move(output->cursor_twin, x, y);
++		struct wlr_xcursor_image *image = xcursor->images[0];
++		struct wlr_buffer *buffer = create_twin_image(image);
++		wlr_output_cursor_set_buffer(output->cursor_twin, buffer,
++			image->hotspot_x, image->hotspot_y);
++		wlr_buffer_drop(buffer);
++	}
++}
++
++void
++cursor_remove_twins(void)
++{
++	struct output *output;
++	wl_list_for_each(output, &server.outputs, link) {
++		if (output->cursor_twin) {
++			wlr_output_cursor_destroy(output->cursor_twin);
++			output->cursor_twin = NULL;
++		}
++	}
++}
++
+ void
+ cursor_update_image(struct seat *seat)
+ {
+@@ -665,6 +729,7 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
+ 			 * moving/resizing the wrong view
+ 			 */
+ 			mousebind->pressed_in_context = false;
++			cursor_remove_twins();
+ 			actions_run(seat->pressed.ctx.view,
+ 				&mousebind->actions, &seat->pressed.ctx);
+ 		}
+@@ -1128,6 +1193,10 @@ process_press_mousebinding(struct cursor_context *ctx,
+ 					consumed_by_frame_context |=
+ 						mousebind->context == LAB_NODE_ALL;
+ 					mousebind->pressed_in_context = true;
++					if (mousebind->mouse_event == MOUSE_ACTION_DRAG
++							&& server.grabbed_view) {
++						add_twins(&server.seat);
++					}
+ 				}
+ 				continue;
+ 			case MOUSE_ACTION_DOUBLECLICK:
 diff --git a/src/interactive.c b/src/interactive.c
-index 8dd6ce6..a0a04d6 100644
+index 8dd6ce6..3eb96ec 100644
 --- a/src/interactive.c
 +++ b/src/interactive.c
 @@ -78,6 +78,28 @@ interactive_set_grab_context(const struct cursor_context *ctx)
@@ -66,7 +197,15 @@ index 8dd6ce6..a0a04d6 100644
  
  	/*
  	 * Un-tile maximized/tiled view immediately if <unSnapThreshold> is
-@@ -385,6 +408,8 @@ interactive_cancel(struct view *view)
+@@ -371,6 +394,7 @@ interactive_cancel(struct view *view)
+ 	}
+ 
+ 	server.grabbed_view = NULL;
++	cursor_remove_twins();
+ 
+ 	/*
+ 	 * It's possible that grabbed_view was set but interactive_begin()
+@@ -385,6 +409,8 @@ interactive_cancel(struct view *view)
  
  	resize_indicator_hide(view);
  

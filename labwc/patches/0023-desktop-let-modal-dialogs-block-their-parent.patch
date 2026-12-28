@@ -199,7 +199,7 @@ diff --git a/src/input/cursor.c b/src/input/cursor.c
 index 6eefd05..760c48d 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
-@@ -1232,6 +1232,12 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+@@ -1301,6 +1301,12 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
  #endif
  	}
  
@@ -212,7 +212,7 @@ index 6eefd05..760c48d 100644
  	/* Bindings to the Frame context swallow mouse events if activated */
  	bool consumed_by_frame_context =
  		process_press_mousebinding(&ctx, button);
-@@ -1293,7 +1299,9 @@ cursor_process_button_release(struct seat *seat, uint32_t button,
+@@ -1362,7 +1368,9 @@ cursor_process_button_release(struct seat *seat, uint32_t button,
  		return notify;
  	}
  

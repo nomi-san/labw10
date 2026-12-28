@@ -13,7 +13,7 @@ diff --git a/src/input/cursor.c b/src/input/cursor.c
 index 0cb7554..43c8590 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
-@@ -1494,6 +1494,15 @@ handle_axis(struct wl_listener *listener, void *data)
+@@ -1563,6 +1563,15 @@ handle_axis(struct wl_listener *listener, void *data)
  	bool notify = process_cursor_axis(event->orientation,
  		event->delta, event->delta_discrete);
  
