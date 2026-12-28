@@ -15,7 +15,7 @@ prepare() {
 	# Programs written in QML have styles of their own. The one of KDE draws with ours.
 	if [ -z "$QT_QUICK_CONTROLS_STYLE" ]; then
 		export QT_QUICK_CONTROLS_STYLE=Fusion
-		for style in /usr/lib/qt6/qml/org/kde/desktop /usr/lib64/qt6/qml/org/kde/desktop /usr/lib/*/qt6/qml/org/kde/desktop; do
+		for style in /usr/lib/qt6/qml/org/kde/desktop /usr/lib64/qt6/qml/org/kde/desktop /usr/lib/*-linux-gnu*/qt6/qml/org/kde/desktop; do
 			[ ! -d "$style" ] || QT_QUICK_CONTROLS_STYLE=org.kde.desktop
 		done
 	fi
@@ -33,7 +33,9 @@ prepare() {
 	keyboard=/etc/X11/xorg.conf.d/00-keyboard.conf
 	[ -n "$XKB_DEFAULT_LAYOUT" ] || [ ! -r "$keyboard" ] ||
 		eval "$(sed -n 's/^[[:space:]]*Option[[:space:]]*"Xkb\(Model\|Layout\|Variant\|Options\)"[[:space:]]*"\([[:alnum:]_,:()+-]*\)".*/export XKB_DEFAULT_\U\1\E="\2"/p' "$keyboard")"
-	if [ "$(systemd-detect-virt 2>/dev/null)" = vmware ]; then
+	vendor=
+	[ ! -r /sys/class/dmi/id/sys_vendor ] || read -r vendor </sys/class/dmi/id/sys_vendor
+	if [ "$vendor" = 'VMware, Inc.' ]; then
 		# VMware shows 3D frames late when there are many, up to several seconds. Drawing with the processor has no such delay there.
 		[ -n "$WLR_RENDERER" ] || export WLR_RENDERER=pixman
 		# Without this, the desktop can stand still for good in rare cases.
@@ -67,20 +69,70 @@ if [ "$1" = --reload ]; then # one after the other, so that the last one leaves 
 	exec 9>"$XDG_RUNTIME_DIR/labw10-reload"
 	flock 9
 fi
+# The screen stays black until all this is done, so it starts as few other programs as possible.
+nl='
+'
 settings=${XDG_CONFIG_HOME:-$HOME/.config}/labw10
-is() { grep -qx "$1" "$settings/labw10.conf" 2>/dev/null; } # a line of the settings
+lines=$nl font= terminal= accent=
+if [ -r "$settings/labw10.conf" ]; then
+	while IFS= read -r line || [ -n "$line" ]; do
+		lines=$lines$line$nl
+		case $line in
+		font=*) font=${line#*=} ;;
+		terminal=*) terminal=${line#*=} ;;
+		accent=\#*) accent=${line#*#} ;;
+		esac
+	done <"$settings/labw10.conf"
+fi
+is() { case $lines in *"$nl$1$nl"*) ;; *) return 1 ;; esac; } # whether this is a line of the settings
 still() { is animations=false || is saving=true; } # nothing moves, also while battery saver is on
 # Your own copy of the window manager settings wins over the shipped one.
 config=$settings/labwc
 [ -f "$config/rc.xml" ] || config=$prefix/share/labw10/labwc
-font=$(sed -n 's/^font=//p' "$settings/labw10.conf" 2>/dev/null | tail -n 1 | tr -cd '[:alnum:] ._-')
-[ -n "$font" ] && fc-list -q "$font" || font=Selawik
-terminal=$(sed -n 's/^terminal=\([[:alnum:]_./-]\{1,\}\)$/\1/p' "$settings/labw10.conf" 2>/dev/null | tail -n 1)
-terminal=${terminal:-qterminal}
+
+export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
+# Desktops such as Plasma write their look into the settings of GTK programs. If there is another desktop, labw10 keeps these
+# settings in a place of its own, so that neither changes the look of the other.
+for other in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
+	case ${other##*/} in
+	labw10.desktop | labwc.desktop | '*.desktop') continue ;;
+	lxqt*.desktop) command -v lxqt-panel >/dev/null || continue ;; # Debian adds this file together with a small program of LXQt
+	esac
+	[ -n "$DCONF_PROFILE" ] || export DCONF_PROFILE="$prefix/share/dconf/profile/labw10"
+	break
+done
+if [ -n "$DCONF_PROFILE" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/dconf/labw10" ] && # the first time
+	gsettings list-keys org.gnome.desktop.interface >/dev/null 2>&1; then
+	while read -r key value; do gsettings set org.gnome.desktop.interface "$key" "$value"; done <<-'END'
+		gtk-theme labw10
+		icon-theme labw10
+		cursor-theme labw10
+		cursor-size 32
+		color-scheme default
+		font-antialiasing rgba
+		font-hinting full
+		text-scaling-factor 1.0
+	END
+	gsettings set org.gnome.desktop.wm.preferences button-layout appmenu:minimize,maximize,close
+fi
+
+# These two take the longest, so they run side by side.
+case $font in *[![:alnum:]\ ._-]*) font= ;; esac
+[ -z "$font" ] || fc-list -q "$font" &
+searching=$!
+answer=/dev/null
+if [ -d "$XDG_RUNTIME_DIR" ]; then
+	answer=$XDG_RUNTIME_DIR/labw10-gtk
+	gsettings list-recursively org.gnome.desktop.interface >"$answer" 2>/dev/null &
+	asking=$!
+fi
+
+case $terminal in '' | *[![:alnum:]_./-]*) terminal=qterminal ;; esac
 
 # Title bars and window borders in the accent color. The writing is white or black, whichever can be read on it.
-accent=$(sed -n 's/^accent=#\([0-9a-fA-F]\{6\}\)$/\1/p' "$settings/labw10.conf" 2>/dev/null | tail -n 1)
-accent=${accent:-0078d7} theme=labw10
+theme=labw10
+case $accent in *[!0-9a-fA-F]*) accent= ;; esac
+[ ${#accent} = 6 ] || accent=0078d7
 if is accentOnTitles=true; then
 	ink=000000
 	echo "$accent" | awk '{
@@ -98,6 +150,7 @@ moving=true
 ! still && ! is controls=false || moving=false
 
 gtk=labw10 pointers=labw10 # the themes of GTK programs
+wait "$searching" && [ -n "$font" ] || font=Selawik
 
 # labwc takes the font of the window titles and the theme from rc.xml, and other colors from themerc-override. So it gets a
 # folder with links to the files above and, where something differs, changed copies.
@@ -164,54 +217,38 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	export XDG_CONFIG_DIRS="$run/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 fi
 
-export XDG_CURRENT_DESKTOP=labw10:wlroots XDG_SESSION_DESKTOP=labw10 XDG_SESSION_TYPE=wayland
-# Desktops such as Plasma write their look into the settings of GTK programs. If there is another desktop, labw10 keeps these
-# settings in a place of its own, so that neither changes the look of the other.
-for other in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
-	case ${other##*/} in
-	labw10.desktop | labwc.desktop | '*.desktop') continue ;;
-	lxqt*.desktop) command -v lxqt-panel >/dev/null || continue ;; # Debian adds this file together with a small program of LXQt
-	esac
-	[ -n "$DCONF_PROFILE" ] || export DCONF_PROFILE="$prefix/share/dconf/profile/labw10"
-	break
-done
-if [ -n "$DCONF_PROFILE" ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/dconf/labw10" ] && # the first time
-	gsettings list-keys org.gnome.desktop.interface >/dev/null 2>&1; then
-	while read -r key value; do gsettings set org.gnome.desktop.interface "$key" "$value"; done <<-'END'
-		gtk-theme labw10
-		icon-theme labw10
-		cursor-theme labw10
-		cursor-size 32
-		color-scheme default
-		font-antialiasing rgba
-		font-hinting full
-		text-scaling-factor 1.0
-	END
-	gsettings set org.gnome.desktop.wm.preferences button-layout appmenu:minimize,maximize,close
-fi
 # GTK programs ask here for their font and whether things move. Their other settings for labw10 are in the file labw10.gschema.override.
-old=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null) && [ "$old" != "'$font 9'" ] &&
-	gsettings set org.gnome.desktop.interface font-name "$font 9"
-old=$(gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null) && [ "$old" != "$moving" ] &&
-	gsettings set org.gnome.desktop.interface enable-animations "$moving"
-old=$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null)
-case $old in
-"'$gtk'") ;;
-"'labw10'" | "'labw10-flat'") gsettings set org.gnome.desktop.interface gtk-theme "$gtk" ;;
+[ -z "$asking" ] || wait "$asking"
+has_font= has_motion= has_theme= has_pointers= icons=
+while read -r _ name value; do
+	value=${value#\'} value=${value%\'}
+	case $name in
+	font-name) has_font=$value ;;
+	enable-animations) has_motion=$value ;;
+	gtk-theme) has_theme=$value ;;
+	cursor-theme) has_pointers=$value ;;
+	icon-theme) icons=$value ;;
+	esac
+done <"$answer"
+[ -z "$asking" ] || rm -f "$answer"
+# change <name> <old value> <new value>: nothing if there is no such setting
+change() { [ -z "$2" ] || [ "$2" = "$3" ] || gsettings set org.gnome.desktop.interface "$1" "$3"; }
+change font-name "$has_font" "$font 9"
+change enable-animations "$has_motion" "$moving"
+case $has_theme in
+labw10 | labw10-flat) change gtk-theme "$has_theme" "$gtk" ;;
 *) gtk= ;; # the user has chosen another one
 esac
-old=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null)
-case $old in
-"'$pointers'") ;;
-"'labw10'" | "'labw10-shadow'") gsettings set org.gnome.desktop.interface cursor-theme "$pointers" ;;
+case $has_pointers in
+labw10 | labw10-shadow) change cursor-theme "$has_pointers" "$pointers" ;;
+*) pointers=$has_pointers ;;
 esac
 # Those that run over X11 cannot ask there. They look into these files.
 if [ -d "$run" ]; then
 	mkdir "$run/xdg/gtk-3.0" "$run/xdg/gtk-4.0"
 	{
 		printf '[Settings]\ngtk-font-name=%s 9\ngtk-enable-animations=%s\n' "$font" "$moving"
-		gsettings list-recursively org.gnome.desktop.interface 2>/dev/null |
-			sed -n "s/^[^ ]* \(icon\|cursor\)-theme '\(.*\)'\$/gtk-\1-theme-name=\2/p; s/^[^ ]* gtk-theme '\(.*\)'\$/gtk-theme-name=\1/p"
+		[ -z "$icons" ] || printf 'gtk-%s\n' "cursor-theme-name=$pointers" "theme-name=${gtk:-$has_theme}" "icon-theme-name=$icons"
 	} | tee "$run/xdg/gtk-3.0/settings.ini" >"$run/xdg/gtk-4.0/settings.ini"
 fi
 # Newer programs of GNOME (those made with libadwaita) take another look from this variable only.
