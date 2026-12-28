@@ -20,7 +20,8 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
   your distribution.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
-- **Settings app** for displays, background, colors, fonts, the lock screen, Start and the taskbar.
+- **Animations and shadows** as in Windows 10, for windows, menus, the taskbar and its popups. You can turn off each kind.
+- **Settings app** for displays, background, colors, fonts, the lock screen, Start, the taskbar and visual effects.
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu. The login
   screen can start other desktops too.
@@ -200,6 +201,7 @@ Win+I opens the Settings app. Changes apply at once.
 | Fonts | the font of the desktop and its programs |
 | Start | what the menu lists, more tiles, and the folders in its sidebar |
 | Taskbar | its edge of the screen, small buttons, hiding, the icons next to the clock, and several screens |
+| Visual effects | what moves, and what casts a shadow |
 | Activation | the watermark |
 
 The app writes the file `~/.config/labw10/labw10.conf`. You can edit it as well: changes apply when you save it. A few
@@ -223,6 +225,16 @@ This page is behind a link on the Display page.
 - **Hardware-accelerated GTK 4 apps** counts for programs that you open afterwards. Where programs cannot use the graphics
   card, as in VMware, it is off from the start. There, each of these programs would load a driver that draws with the
   processor and takes 50 to 120 MB. GTK 3 programs never use the graphics card for their windows.
+
+### Visual effects
+
+This page is behind the tile **Ease of Access**. One switch is for everything that moves and one for all shadows. The boxes
+below them turn off single kinds, such as the animations of windows or the shadow under menus. GTK programs and Firefox follow
+the switch for animations too.
+
+- The shadow under the mouse pointer is off at first, as in Windows 10. Programs made with Qt 5 and those that use the older
+  window system X11 change their pointer only when you start them again.
+- Programs that draw their whole window themselves, such as Chrome, can keep a shadow of their own.
 
 ### A new picture every day
 
@@ -286,7 +298,6 @@ again.
 - searching for files
 - a file manager of its own: folders open in PCManFM-Qt, or in the one you have chosen for the system
 - switching between keyboard layouts
-- window animations
 
 ## How it is built
 
@@ -305,11 +316,12 @@ again.
 | `src/session` | two small helpers: one keeps the desktop from freezing inside VMware, the other lets programs with `sudo` rights open X11 windows |
 | `labwc` | build script, small patches, theme and key bindings for labwc |
 | `gtk` | the look of GTK 3 and GTK 4 programs, written in CSS |
-| `assets` | the script for Windows files, and the font Selawik |
+| `assets` | the script for Windows files, the tool that gives the mouse pointers a shadow, and the font Selawik |
 | `scripts` | small helpers for the network and for building labw10 again after updates of Qt, which the installer uses |
 | `tests` | small helpers for trying things out |
 
-The labwc patches only add details. If one does not fit a newer labwc, the build skips it and goes on.
+Most of the labwc patches only add details. The two largest are for the animations of windows and for the shadows and
+animations of menus. If a patch does not fit a newer labwc, the build skips it and goes on, and only that part is missing.
 
 ## Licence
 
