@@ -25,6 +25,7 @@ public:
         toggle(tr("Show shadows"), shadow, true, 21);
         box(shadow, tr("Under windows"), QStringLiteral("effects/windowShadow"), true, 14);
         box(shadow, tr("Under menus"), QStringLiteral("effects/menuShadow"), true);
+        box(shadow, tr("Under the mouse pointer"), QStringLiteral("effects/pointerShadow"), false);
         box(shadow, tr("Under the names of desktop icons"), QStringLiteral("effects/iconShadow"), true);
     }
 
