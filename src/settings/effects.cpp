@@ -15,7 +15,8 @@ public:
         const QString motion = QStringLiteral("effects/animations"), shadow = QStringLiteral("effects/shadows");
         heading(tr("Animations"), 16);
         toggle(tr("Show animations"), motion, true, 21);
-        box(motion, tr("Start menu, taskbar popups and notifications"), QStringLiteral("effects/popups"), true, 14);
+        box(motion, tr("Windows (opening, closing, minimizing and maximizing)"), QStringLiteral("effects/windows"), true, 14);
+        box(motion, tr("Start menu, taskbar popups and notifications"), QStringLiteral("effects/popups"), true);
         box(motion, tr("Buttons, scrolling and other controls in apps"), QStringLiteral("effects/controls"), true);
 
         heading(tr("Shadows"), 28);

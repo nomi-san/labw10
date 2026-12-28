@@ -53,7 +53,7 @@ Shell *Shell::instance()
 }
 
 // labwc and programs made with GTK learn about these from labw10-session.
-static int effectsElsewhere() { return Effects::on(Effects::Controls) | Effects::on(Effects::WindowShadow) << 1; }
+static int effectsElsewhere() { return Effects::on(Effects::Controls) | Effects::on(Effects::WindowShadow) << 1 | Effects::on(Effects::Windows) << 2; }
 
 void Shell::start()
 {
@@ -137,6 +137,7 @@ void Shell::start()
         {"graphics/gtk4", QStringLiteral("auto")}, // auto, on, off: whether programs made with GTK 4 draw with the graphics card
         {"graphics/variableRefresh", false}, // a screen that can do it follows the frame rate of a window in full screen
         {"effects/animations", true}, // the main switch for what moves. These and the shadows count for all programs
+        {"effects/windows", true}, // when they open, close and get another size
         {"effects/popups", true}, // Start and what opens from the taskbar
         {"effects/controls", true}, // buttons, scrolling and so on
         {"effects/shadows", true}, // the main switch for shadows
