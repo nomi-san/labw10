@@ -2,6 +2,7 @@
 #include "desktopicons.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "common/fileops.h"
 #include "common/thumbs.h"
 #include "deskactions.h"
@@ -100,7 +101,8 @@ void DesktopIcons::applySettings()
 {
     const QSettings &s = Labw10::settings();
     const int size = qBound(DeskGrid::smallest, s.value(QStringLiteral("desktop/iconSize"), 48).toInt(), DeskGrid::largest);
-    if (!m_saveSize.isActive() && std::exchange(m_size, size) != size | std::exchange(m_font, Labw10::fontName()) != Labw10::fontName())
+    const bool shadow = Effects::on(Effects::IconShadow);
+    if (!m_saveSize.isActive() && std::exchange(m_size, size) != size | std::exchange(m_font, Labw10::fontName()) != Labw10::fontName() | std::exchange(m_shadow, shadow) != shadow)
         for (DeskView *v : std::as_const(m_views))
             v->rebuild();
     m_shown = s.value(QStringLiteral("desktop/icons"), true).toBool();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "scroll.h"
+#include "effects.h"
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -67,6 +68,10 @@ void Glide::updateCurrentTime(int time)
 
 void Glide::begin(Kind kind, double goal)
 {
+    if (kind == Wheel && !Effects::on(Effects::Controls)) {
+        stop();
+        return take(goal);
+    }
     m_from = now();
     m_goal = goal;
     m_kind = kind;
@@ -167,6 +172,10 @@ void OverlayBar::run(QVariantAnimation &a, qreal &value, qreal to)
     if (value == to && a.state() == QAbstractAnimation::Stopped)
         return;
     a.stop();
+    if (!Effects::on(Effects::Controls)) {
+        value = to;
+        return update();
+    }
     a.setStartValue(value);
     a.setEndValue(to);
     a.start();

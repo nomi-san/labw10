@@ -7,7 +7,7 @@ if(NOT TARGET Qt5::WidgetsPrivate OR NOT TARGET Qt5::ThemeSupportPrivate)
 	return()
 endif()
 
-add_library(common5 STATIC ../../common/accent.cpp ../../common/accent.h ../../common/data.cpp ../../common/data.h)
+add_library(common5 STATIC ../../common/accent.cpp ../../common/accent.h ../../common/data.cpp ../../common/data.h ../../common/effects.cpp ../../common/effects.h)
 target_link_libraries(common5 PUBLIC Qt5::Widgets)
 target_include_directories(common5 PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_definitions(common5 PUBLIC LABW10_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/labw10" QT_NO_CAST_TO_ASCII)

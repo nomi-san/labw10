@@ -3,6 +3,7 @@
 #include "background.h"
 #include "canvas.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "look.h"
 
 #include <QBackingStore>
@@ -46,7 +47,6 @@ Wallpaper::Wallpaper(QScreen *screen) : m_screen(screen)
         keepPatches();
         m_now = {};
     });
-    m_fade.setDuration(600);
     m_fade.setStartValue(0.0);
     m_fade.setEndValue(1.0);
     connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
@@ -134,6 +134,7 @@ void Wallpaper::fadeTo(const QPixmap &next)
     m_next = next;
     m_part = 0;
     m_forget.stop();
+    m_fade.setDuration(Effects::time(Effects::Motion, 600));
     m_fade.start();
 }
 

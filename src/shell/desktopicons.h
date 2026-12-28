@@ -111,7 +111,7 @@ private:
     Thumbnails *m_thumbnails;
     QTimer m_save, m_saveSize, m_renameSoon;
     int m_size = 48;
-    bool m_shown = true, m_auto = false, m_align = true;
+    bool m_shown = true, m_auto = false, m_align = true, m_shadow = true;
     int m_order = -1;
     bool m_turned = false;
     QString m_font;

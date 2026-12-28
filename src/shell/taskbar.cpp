@@ -3,6 +3,7 @@
 #include "common/apps.h"
 #include "common/clockwatch.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "common/toplevels.h"
 #include "flyout.h"
 #include "look.h"
@@ -337,7 +338,6 @@ Taskbar::Taskbar(QScreen *screen, bool main)
 
     if (dock.autoHide) {
         m_slide = new QPropertyAnimation(m_strip, "pos", this);
-        m_slide->setDuration(200);
         m_slide->setEasingCurve(QEasingCurve::OutCubic);
         connect(m_slide, &QPropertyAnimation::finished, this, [this] { // only the visible line takes the pointer then
             windowHandle()->setMask(m_in ? QRegion() : QRegion(rect() & m_strip->geometry()));
@@ -410,6 +410,7 @@ void Taskbar::slide(bool in)
     m_slide->stop();
     m_slide->setStartValue(m_strip->pos());
     m_slide->setEndValue(in ? QPoint() : out);
+    m_slide->setDuration(Effects::time(Effects::Motion, 200));
     m_slide->start();
     if (in) {
         windowHandle()->setMask({});

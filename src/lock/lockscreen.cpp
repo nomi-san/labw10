@@ -6,6 +6,7 @@
 #include "common/bluetoothswitch.h"
 #include "common/clockwatch.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "common/login.h"
 #include "common/screens.h"
 #include "lockwindow.h"
@@ -77,8 +78,8 @@ LockScreen::LockScreen(int ready, bool login) : m_login(login), m_users(login ? 
         a->setEndValue(1.0);
         connect(a, &QVariantAnimation::valueChanged, this, &LockScreen::updateAll);
     }
-    m_move.setDuration(500);
-    m_clock.setDuration(300);
+    m_move.setDuration(Effects::time(Effects::Motion, 500));
+    m_clock.setDuration(Effects::time(Effects::Motion, 300));
     m_minute.setSingleShot(true);
     connect(ClockWatch::instance(), &ClockWatch::set, &m_minute, [this] { m_minute.start(0); });
     connect(&m_minute, &QTimer::timeout, this, [this] {

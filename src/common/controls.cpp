@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "controls.h"
+#include "effects.h"
 #include "scroll.h"
 #include "ui.h"
 
@@ -69,7 +70,6 @@ static constexpr int widest = 442; // of the title of a switch
 Toggle::Toggle(const QString &title, QWidget *parent) : QCheckBox(title, parent)
 {
     prepare(this);
-    m_slide.setDuration(110);
     connect(&m_slide, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
     connect(this, &QCheckBox::toggled, this, [this](bool on) {
         m_slide.stop();
@@ -77,6 +77,7 @@ Toggle::Toggle(const QString &title, QWidget *parent) : QCheckBox(title, parent)
             return;
         m_slide.setStartValue(on ? 0.0 : 1.0);
         m_slide.setEndValue(on ? 1.0 : 0.0);
+        m_slide.setDuration(Effects::time(Effects::Controls, 110));
         m_slide.start();
     });
 }
@@ -211,9 +212,8 @@ Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent)
     // It becomes a little smaller while it is held down.
     m_press.setStartValue(1.0);
     m_press.setEndValue(0.97);
-    m_press.setDuration(167);
     m_press.setEasingCurve(QEasingCurve::OutQuint);
-    const auto go = [this](QAbstractAnimation::Direction d) { m_press.setDirection(d); m_press.start(); };
+    const auto go = [this](QAbstractAnimation::Direction d) { m_press.setDuration(Effects::time(Effects::Controls, 167)); m_press.setDirection(d); m_press.start(); };
     connect(&m_press, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
     connect(this, &QPushButton::pressed, this, [go] { go(QAbstractAnimation::Forward); });
     connect(this, &QPushButton::released, this, [go] { go(QAbstractAnimation::Backward); });

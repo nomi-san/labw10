@@ -9,6 +9,7 @@
 #pragma once
 #include "uxtheme.h"
 #include "vssym.h"
+#include "common/effects.h"
 
 #include <QtWidgets/private/qwindowsstyle_p.h>
 #include <QtWidgets/private/qwindowsstyle_p_p.h>
@@ -125,7 +126,7 @@ public:
     bool drawBackground(QWindowsThemeData &themeData, qreal correctionFactor = 1);
 
     QTime animationTime() const;
-    bool transitionsEnabled() const { return true; }
+    bool transitionsEnabled() const { return Effects::on(Effects::Controls); }
 
     QRgb groupBoxTextColor = 0;
     QRgb groupBoxTextColorDisabled = 0;

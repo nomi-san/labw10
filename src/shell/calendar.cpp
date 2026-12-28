@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "calendar.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "look.h"
 
 #include <QDateTime>
@@ -146,6 +147,8 @@ void Calendar::open(Page page, const QDate &d)
     m_closer = page < m_page;
     m_page = page;
     m_at = placeOf(titleOf(page, d));
+    if (!Effects::on(Effects::Popups))
+        return update();
     m_change.start();
     m_old = old;
     m_new = picture();

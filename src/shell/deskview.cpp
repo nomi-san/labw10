@@ -2,6 +2,7 @@
 #include "deskview.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "deskdrag.h"
 #include "deskitems.h"
 #include "desktopicons.h"
@@ -315,7 +316,7 @@ private:
 
 // White letters with the shadow of Windows: every pixel that a letter touches darkens a patch of 4 x 5 pixels, each by 1/16.
 // "letters" is white on black, smoothed with the colours of the pixels, and so says for each of them how much letter is there.
-// Alone they are for a transparent picture, which knows only one strength for each pixel.
+// Alone they are for a transparent picture, which knows only one strength for each pixel. The user can turn the shadow off.
 static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters, qreal scale, bool alone)
 {
     const int w = letters.width(), h = letters.height(), wide = qRound(4 * scale), high = qRound(5 * scale), before = qRound(scale);
@@ -329,7 +330,7 @@ static void drawLetters(QPainter &p, const QPoint &corner, const QImage &letters
     }
     // How much stays of the picture behind, and the white that is added. FreeType draws thin strokes darker than Windows does.
     QImage stays(w, h, QImage::Format_RGB32), white(w, h, alone ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
-    const double each = 255 / (16 * scale * scale), more = 1 + 0.2 / (scale * scale);
+    const double each = Effects::on(Effects::IconShadow) ? 255 / (16 * scale * scale) : 0, more = 1 + 0.2 / (scale * scale);
     for (int y = 0; y < h; ++y) {
         const auto *in = reinterpret_cast<const QRgb *>(letters.constScanLine(y));
         auto *back = reinterpret_cast<QRgb *>(stays.scanLine(y)), *front = reinterpret_cast<QRgb *>(white.scanLine(y));

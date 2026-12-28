@@ -2,6 +2,7 @@
 #include "start.h"
 #include "common/apps.h"
 #include "common/data.h"
+#include "common/effects.h"
 #include "common/fieldbutton.h"
 #include "common/fileclip.h"
 #include "common/filemanager.h"
@@ -844,7 +845,7 @@ void Rail::setWide(bool on)
     m_wide = on;
     raise();
     auto *a = new QPropertyAnimation(this, "size", this);
-    a->setDuration(120);
+    a->setDuration(Effects::time(Effects::Popups, 120));
     a->setEndValue(QSize(on ? wide + shadow : narrow, height()));
     a->start(QAbstractAnimation::DeleteWhenStopped);
 }

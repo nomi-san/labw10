@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "entrance.h"
+#include "common/effects.h"
 #include "common/frames.h"
 #include "look.h"
 
@@ -42,6 +43,8 @@ Entrance::Entrance(QWidget *popup, QWidget *window) : QWidget(window), m_popup(p
 void Entrance::begin(bool fromSide)
 {
     end();
+    if (!Effects::on(Effects::Popups))
+        return;
     m_side = fromSide;
     switch (Look::dock.edge) {
     case Look::Edge::Bottom: m_from = {0, 1}; break;
