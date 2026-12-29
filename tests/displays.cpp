@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The sizes and refresh rates that a virtual display may have
+// Checks the sizes and refresh rates that a virtual display may have. Prints what is wrong and returns how many checks failed.
 #include "../src/common/displays.h"
 
-#include <QDebug>
+#include <cstdio>
+
+static int failed;
+static void check(const QSize &got, const QSize &wanted, const char *what)
+{
+    if (got != wanted && ++failed)
+        printf("%s: %dx%d instead of %dx%d\n", what, got.width(), got.height(), wanted.width(), wanted.height());
+}
+static void check(int got, int wanted, const char *what)
+{
+    if (got != wanted && ++failed)
+        printf("%s: %d instead of %d\n", what, got, wanted);
+}
 
 int main()
 {
-    int failed = 0;
-    const auto check = [&failed](const auto &got, const auto &wanted, const char *what) {
-        if (got == wanted)
-            return;
-        ++failed;
-        qWarning() << "FAIL" << what << "got" << got << "wanted" << wanted;
-    };
     using Displays::allowedRate, Displays::allowedSize;
     check(allowedSize({1920, 1080}), QSize(1920, 1080), "a usual size");
     check(allowedSize({3840, 2160}), QSize(2560, 1440), "4K keeps its shape");
@@ -36,6 +41,6 @@ int main()
     check(allowedRate(144), 120, "144 Hz");
     check(allowedRate(0), 60, "none");
     check(allowedRate(-5), 60, "nonsense");
-    qInfo() << failed << "failed";
-    return failed != 0;
+    printf("displays: %d failed\n", failed);
+    return failed;
 }
