@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 12:09:22 +0700
+Subject: [PATCH] output: let a screen that is only dark keep its windows
+
+A client can switch a screen off to save power. Then the output is not enabled,
+and output_is_usable() took it for one that is gone, although it keeps its place
+in the layout. A window that opened meanwhile was not placed and landed at 0,0
+with its title bar outside of the screen, and full screen was refused. When
+another output came or went, the windows there belonged to no output any more.
+
+Now an output remembers that it is only asleep. The scene_output alone does not
+tell that: an output whose first commit has failed has one too, but no size.
+---
+ include/output.h |  5 +++++
+ src/animation.c  |  3 ++-
+ src/layers.c     |  9 +--------
+ src/output.c     | 17 ++++++++++++++---
+ 4 files changed, 22 insertions(+), 12 deletions(-)
+
+diff --git a/include/output.h b/include/output.h
+index 6e975cf..3659309 100644
+--- a/include/output.h
++++ b/include/output.h
+@@ -27,6 +27,11 @@ struct output {
+ 
+ 	/* True while a view is moved or resized, see interactive_begin() */
+ 	bool cursor_in_frame;
++	/*
++	 * A client has switched the screen off to save power, because nobody is
++	 * there. The output keeps its place in the layout, see output_is_usable()
++	 */
++	bool asleep;
+ 	/* A second cursor in the frame, see cursor_remove_twins() */
+ 	struct wlr_output_cursor *cursor_twin;
+ 
+diff --git a/src/animation.c b/src/animation.c
+index 9030bc5..bfeceba 100644
+--- a/src/animation.c
++++ b/src/animation.c
+@@ -613,7 +613,8 @@ appear(struct view *view)
+ 		} else {
+ 			finish(animation);
+ 		}
+-	} else if (is_enabled() && output_is_usable(view->output)) {
++	} else if (is_enabled() && output_is_usable(view->output)
++			&& view->output->wlr_output->enabled) {
+ 		/* The rest is decided when the window has got its size */
+ 		animation = create_animation(view);
+ 		int duration_ms = was_minimized ? 175 : 250;
+diff --git a/src/layers.c b/src/layers.c
+index 474764b..593fbee 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -702,14 +702,7 @@ handle_new_layer_surface(struct wl_listener *listener, void *data)
+ 
+ 	if (!layer_surface->output) {
+ 		struct output *output = output_nearest_to_cursor();
+-		if (!output || !output->scene_output) {
+-			/*
+-			 * We are not using output_is_usable() here because
+-			 * it also checks if the output is enabled which is
+-			 * not the case when wlopm is used. Thus we allow
+-			 * layer surfaces to spawn on disabled outputs as
+-			 * long as it is part of the scene layout.
+-			 */
++		if (!output_is_usable(output)) {
+ 			wlr_log(WLR_INFO,
+ 				"No output available to assign layer surface");
+ 			wlr_layer_surface_v1_destroy(layer_surface);
+diff --git a/src/output.c b/src/output.c
+index bf38898..6bd4a05 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -1026,6 +1026,7 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
+ 			success = false;
+ 			break;
+ 		}
++		output->asleep = false;
+ 
+ 		if (output_enabled) {
+ 			/*
+@@ -1378,8 +1379,14 @@ output_is_usable(struct output *output)
+ 	 * Checking output->scene_output != NULL is necessary in case the
+ 	 * wlr_output was initially enabled but hasn't been configured yet
+ 	 * (occurs with autoEnableOutputs=no).
++	 *
++	 * An output that is only asleep still has its place and its size, so
++	 * views open there as usual, and stay when another output comes or goes.
++	 * But it draws no frames. One that is not enabled for another reason,
++	 * for example because its first commit has failed, may have no size.
+ 	 */
+-	return output && output->wlr_output->enabled && output->scene_output;
++	return output && output->scene_output
++		&& (output->wlr_output->enabled || output->asleep);
+ }
+ 
+ /* returns true if usable area changed */
+@@ -1463,6 +1470,7 @@ handle_output_power_manager_set_mode(struct wl_listener *listener, void *data)
+ 		if (!event->output->enabled) {
+ 			return;
+ 		}
++		output->asleep = true;
+ 		wlr_output_state_set_enabled(&output->pending, false);
+ 		output_state_commit(output);
+ 		break;
+@@ -1471,7 +1479,9 @@ handle_output_power_manager_set_mode(struct wl_listener *listener, void *data)
+ 			return;
+ 		}
+ 		wlr_output_state_set_enabled(&output->pending, true);
+-		output_state_commit(output);
++		if (output_state_commit(output)) {
++			output->asleep = false;
++		}
+ 		/*
+ 		 * Re-set the cursor image so that the cursor
+ 		 * isn't invisible on the newly enabled output.
+@@ -1500,7 +1510,8 @@ void
+ output_set_has_fullscreen_view(struct output *output, bool has_fullscreen_view)
+ {
+ 	if (rc.adaptive_sync != LAB_ADAPTIVE_SYNC_FULLSCREEN
+-			|| !output_is_usable(output)) {
++			|| !output_is_usable(output)
++			|| !output->wlr_output->enabled) {
+ 		return;
+ 	}
+ 	/* Enable adaptive sync if view is fullscreen */
