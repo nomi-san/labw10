@@ -35,8 +35,11 @@
 #include "taskbar.h"
 #include "tasklist.h"
 #include "tray.h"
+#include "virtualdisplays.h"
 
 #include <QApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -140,6 +143,7 @@ void Shell::start()
         {"background/shuffle", false},
         {"background/onBattery", false},
         {"background/source", Spotlight::source(Spotlight::Desktop)}, // of a new picture every day: bing, wikimedia
+        {"displays/virtual", QString()}, // the names of displays that exist only in memory: labw10-1, labw10-2
         {"desktop/icons", true},
         {"desktop/iconSize", 48}, // 16 to 256
         {"desktop/autoArrange", false},
@@ -234,6 +238,7 @@ void Shell::start()
         Q_EMIT settingsChanged();
         shareWithLogin();
     });
+    QTimer::singleShot(0, this, [] { VirtualDisplays::start(); }); // the desktop on the real screens comes first
     QTimer::singleShot(3000, this, [] { // not while the desktop is still starting
         shareWithLogin();
         Daily::instance()->refresh();
@@ -442,6 +447,14 @@ bool Shell::Run(const QString &c)
     else if (c == u"brightness-up") Backlight::instance()->setPercent(Backlight::instance()->percent() + 10);
     else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
     else if (c.startsWith(u"night-light-preview ")) WarmScreens::instance()->preview(c.section(u' ', 1).toInt());
+    else if (const QString word = c.section(u' ', 0, 0); word == u"add-display" || word == u"remove-display") {
+        VirtualDisplays::Done done = [](bool) {};
+        if (calledFromDBus()) { // a script goes on only when it is there
+            setDelayedReply(true);
+            done = [m = message()](bool ok) { QDBusConnection::sessionBus().send(ok ? m.createReply(true) : m.createErrorReply(QDBusError::Failed, tr("labwc did not do it."))); };
+        }
+        (word == u"add-display" ? VirtualDisplays::add : VirtualDisplays::remove)(c.section(u' ', 1), done);
+    }
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
     else if (c == u"settings") openSettings();
     else if (c == u"files") Apps::start({QStringLiteral("pcmanfm-qt")});

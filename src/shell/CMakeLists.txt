@@ -48,6 +48,7 @@ add_executable(labw10-shell
 	tasklist.cpp tasklist.h
 	thumbnails.cpp thumbnails.h
 	tray.cpp tray.h
+	virtualdisplays.cpp virtualdisplays.h
 	../common/users.cpp ../common/users.h)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(labw10-shell PRIVATE idle nightlight screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface

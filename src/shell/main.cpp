@@ -26,8 +26,8 @@ int main(int argc, char **argv)
             return 0;
         }
         QDBusMessage m = QDBusMessage::createMethodCall(service, QStringLiteral("/Shell"), service, QStringLiteral("Run"));
-        m << QString::fromLocal8Bit(argv[1]);
-        const QDBusMessage r = QDBusConnection::sessionBus().call(m, QDBus::Block, 2000);
+        m << QCoreApplication::arguments().mid(1).join(u' ');
+        const QDBusMessage r = QDBusConnection::sessionBus().call(m, QDBus::Block, 5000);
         if (r.type() == QDBusMessage::ErrorMessage) {
             std::fprintf(stderr, "labw10-shell: %s\n", qPrintable(r.errorMessage()));
             return 1;

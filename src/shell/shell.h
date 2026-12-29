@@ -2,6 +2,7 @@
 // Ties the parts together: which popups are open, what was typed into the search box, and the commands
 // that key bindings send with "labw10-shell <command>".
 #pragma once
+#include <QDBusContext>
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -15,7 +16,7 @@ class Standby;
 class Taskbar;
 class Watermark;
 
-class Shell : public QObject
+class Shell : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.labw10.Shell")
