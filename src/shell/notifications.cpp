@@ -18,6 +18,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPixmapCache>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QTextDocumentFragment>
@@ -81,13 +82,12 @@ uint Notifications::Notify(const QString &app_name, uint replaces_id, const QStr
                            const QStringList &actions, const QVariantMap &hints, int expire_timeout)
 {
     Note n;
-    n.id = replaces_id && find(replaces_id) ? replaces_id : m_next++;
+    n.id = find(replaces_id) ? replaces_id : 0;
     n.app = app_name;
     n.icon = app_icon;
     n.title = plain(summary);
     n.body = plain(body);
     n.actions = actions.mid(0, actions.size() / 2 * 2);
-    n.time = QDateTime::currentDateTime();
     n.urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
     n.transient = hints.value(QStringLiteral("transient")).toBool();
     n.desktopEntry = hints.value(QStringLiteral("desktop-entry")).toString();
@@ -98,14 +98,30 @@ uint Notifications::Notify(const QString &app_name, uint replaces_id, const QStr
         if (const QString path = hints.value(QStringLiteral("image-path")).toString(); !path.isEmpty())
             path.contains(u'/') ? void(n.image = QImage(path.startsWith(u"file:") ? QUrl(path).toLocalFile() : path)) : void(n.icon = path);
 
+    return post(n, n.urgency >= 2 ? 0 : expire_timeout > 0 ? expire_timeout : 5000); // urgent messages stay until they are dismissed
+}
+
+uint Notifications::post(Note n, int timeout)
+{
+    if (!n.id)
+        n.id = m_next++;
+    n.time = QDateTime::currentDateTime();
     m_notes.removeIf([&](const Note &o) { return o.id == n.id; });
     m_notes.prepend(n);
     if (m_notes.size() > 100)
-        m_notes.removeLast();
-    // urgent messages stay until they are dismissed
-    Q_EMIT arrived(n.id, n.urgency >= 2 ? 0 : expire_timeout > 0 ? expire_timeout : 5000);
+        remove(m_notes.constLast().id, Expired);
+    Q_EMIT arrived(n.id, timeout);
     Q_EMIT changed();
     return n.id;
+}
+
+void Notifications::setPicture(uint id, const QByteArray &picture)
+{
+    for (Note &n : m_notes)
+        if (n.id == id) {
+            n.picture = picture;
+            Q_EMIT changed();
+        }
 }
 
 const Note *Notifications::find(uint id) const
@@ -136,6 +152,10 @@ void Notifications::invoke(uint id, const QString &action)
     const Note *n = find(id);
     if (!n)
         return;
+    if (n->click) {
+        Q_EMIT opened(id);
+        return std::function(n->click)(); // from a copy, because this may take the message away
+    }
     if (n->actions.contains(action))
         Q_EMIT ActionInvoked(id, action);
     remove(id, Dismissed);
@@ -178,6 +198,34 @@ static QStringList buttonsOf(const Note &n)
         if (n.actions[i] != u"default")
             l << n.actions[i] << n.actions[i + 1];
     return l;
+}
+
+// The large picture above the text. It is not enlarged. What is higher than Windows shows is cut off below.
+static constexpr int pictureHeight = 180;
+
+static QPixmap pictureOf(const Note &n)
+{
+    if (n.picture.isEmpty())
+        return {};
+    QPixmap pm;
+    const QString key = QStringLiteral("labw10note/%1/%2").arg(n.id).arg(qHash(n.picture));
+    if (!QPixmapCache::find(key, &pm)) {
+        pm.loadFromData(n.picture);
+        pm.setDevicePixelRatio(qGuiApp->devicePixelRatio());
+        QPixmapCache::insert(key, pm);
+    }
+    return pm;
+}
+
+static int pictureRoom(const Note &n) { return qMin(pictureHeight, int(pictureOf(n).deviceIndependentSize().height())); }
+
+static void drawPicture(QPainter &p, const Note &n, const QRect &r)
+{
+    const QPixmap pm = pictureOf(n);
+    if (pm.isNull())
+        return;
+    const double dpr = pm.devicePixelRatio(), wide = qMin<double>(r.width(), pm.width() / dpr);
+    p.drawPixmap(QRectF(r.x() + qRound((r.width() - wide) / 2 * dpr) / dpr, r.y(), wide, r.height()), pm, QRectF(0, 0, wide * dpr, r.height() * dpr));
 }
 
 static void drawButtons(QPainter &p, const Note &n, const QRect &card, const QPoint &mouse)
@@ -248,6 +296,7 @@ Toasts::Toasts(QObject *parent)
         refresh();
     });
     connect(n, &Notifications::removed, this, &Toasts::drop);
+    connect(n, &Notifications::opened, this, &Toasts::drop);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](const QScreen *s) {
         if (s != screen())
             return;
@@ -280,7 +329,7 @@ void Toasts::refresh()
     int all = 0;
     for (Item &i : m_items) {
         const Note *n = Notifications::instance()->find(i.id);
-        const int h = n ? qMax(84, 32 + textHeight(*n, toastWidth - 80 - 40, 4)) + (buttonsOf(*n).isEmpty() ? 0 : 48) : 0;
+        const int h = n ? pictureRoom(*n) + qMax(84, 32 + textHeight(*n, toastWidth - 80 - 40, 4)) + (buttonsOf(*n).isEmpty() ? 0 : 48) : 0;
         i.rect = QRect(left ? toastSide : 0, all, toastWidth, h);
         all += h + toastGap;
     }
@@ -309,8 +358,10 @@ void Toasts::paintEvent(QPaintEvent *e)
         p.setTransform(i.id == m_new ? QTransform::fromTranslate(qRound(way * ahead * dpr) / dpr, 0) : QTransform());
         const QRect r = i.rect;
         p.fillRect(r, Look::flyout);
-        p.drawPixmap(r.x() + 16, r.y() + 16, Look::pixmap(Notifications::instance()->iconOf(*n), 48, dpr));
-        QRect text(r.x() + 80, r.y() + 14, toastWidth - 80 - 40, r.height());
+        const int top = r.y() + pictureRoom(*n);
+        drawPicture(p, *n, {r.x() + 1, r.y() + 1, toastWidth - 2, top - r.y()});
+        p.drawPixmap(r.x() + 16, top + 16, Look::pixmap(Notifications::instance()->iconOf(*n), 48, dpr));
+        QRect text(r.x() + 80, top + 14, toastWidth - 80 - 40, r.height());
         p.setPen(Qt::white);
         const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
         p.setPen(QColor(0xb8, 0xb8, 0xb8));
@@ -516,11 +567,14 @@ void ActionCenter::paintEvent(QPaintEvent *)
         const qsizetype shown = all ? notes.size() : qMin(notes.size(), qsizetype(collapsed));
         for (qsizetype i = 0; i < shown; ++i) {
             const Note *n = notes[i];
-            const int textWidth = width() - 2 * cardMargin - 32, h = 62 + textHeight(*n, textWidth, 6) + (buttonsOf(*n).isEmpty() ? 0 : 40);
+            const int textWidth = width() - 2 * cardMargin - 32, top = pictureRoom(*n), h = top + 62 + textHeight(*n, textWidth, 6) + (buttonsOf(*n).isEmpty() ? 0 : 40);
             const QRect r(cardMargin, y, width() - 2 * cardMargin, h);
             const bool hover = r.contains(m_mouse);
             p.fillRect(r, hover ? Look::cardHover : Look::card);
-            const QRect text(r.x() + 16, r.y() + 20, textWidth, h);
+            p.setOpacity(0.8);
+            drawPicture(p, *n, {r.x(), r.y(), r.width(), top});
+            p.setOpacity(1);
+            const QRect text(r.x() + 16, r.y() + top + 20, textWidth, h);
             p.setPen(Qt::white);
             const int used = Look::paragraph(&p, px(15, QFont::DemiBold), text, n->title, 2);
             p.setPen(grey);

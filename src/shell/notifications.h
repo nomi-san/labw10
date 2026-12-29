@@ -16,6 +16,8 @@ struct Note {
     uint id = 0;
     QString app, icon, title, body, desktopEntry;
     QImage image;
+    QByteArray picture; // a large one above the text, packed. It is as wide as it shall appear, in pixels of the finest screen.
+    std::function<void()> click; // of a message from the shell itself. It stays in the Action Center then.
     QStringList actions; // id, text, id, text, ...
     QDateTime time;
     int urgency = 1;
@@ -38,6 +40,8 @@ public:
     void clear();
     void invoke(uint id, const QString &action); // also removes it
     QIcon iconOf(const Note &n) const;
+    uint post(Note note, int timeout = 5000); // also for messages from the shell itself. If it has the id of another one, it takes its place.
+    void setPicture(uint id, const QByteArray &picture);
 
 public Q_SLOTS:
     Q_SCRIPTABLE QStringList GetCapabilities() const;
@@ -51,6 +55,7 @@ Q_SIGNALS:
     Q_SCRIPTABLE void ActionInvoked(uint id, const QString &action_key);
     void arrived(uint id, int timeout);
     void removed(uint id);
+    void opened(uint id); // by a click, and it stays
     void changed();
 
 private:
