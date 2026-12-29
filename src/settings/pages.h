@@ -31,6 +31,7 @@ Page *newDisplayPage();
 Page *newEffectsPage();
 Page *newBackgroundPage();
 Page *newBatteryPage();
+Page *newClipboardPage();
 Page *newColorsPage();
 Page *newFontsPage();
 Page *newGraphicsPage();

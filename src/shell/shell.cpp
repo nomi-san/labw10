@@ -87,6 +87,12 @@ void Shell::start()
     m_effects = effectsElsewhere();
     Toplevels::instance();
     connect(Clipboard::instance(), &Clipboard::copied, ClipHistory::instance(), &ClipHistory::add);
+    const auto count = [this] {
+        if (const bool any = HasCopies(); std::exchange(m_copies, any) != any)
+            Q_EMIT copiesChanged(any);
+    };
+    connect(Clipboard::instance(), &Clipboard::emptyChanged, this, count);
+    connect(ClipHistory::instance(), &ClipHistory::changed, this, count);
     Pasting::instance();
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
@@ -284,6 +290,12 @@ void Shell::applyHistory()
         h->setOn(on);
         h->add(Clipboard::instance()->last()); // so that there is something to see at once
     }
+}
+
+bool Shell::HasCopies()
+{
+    const QList<ClipHistory::Entry> &all = ClipHistory::instance()->entries();
+    return !Clipboard::instance()->isEmpty() || !std::all_of(all.begin(), all.end(), [](const ClipHistory::Entry &e) { return e.pinned; });
 }
 
 // Below the text cursor of the program in use, or else at the lower right of the screen in use
@@ -508,6 +520,10 @@ bool Shell::Run(const QString &c)
     else if (c == u"bluetooth") toggle(BluetoothList, m_main);
     else if (c == u"project") isOpen(Project) ? static_cast<ProjectPanel *>(m_popups[Project]->content())->next() : toggle(Project, m_main);
     else if (c == u"clipboard") showClipboard();
+    else if (c == u"clear-clipboard") {
+        ClipHistory::instance()->clear();
+        Clipboard::instance()->clear();
+    }
     else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
     else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());

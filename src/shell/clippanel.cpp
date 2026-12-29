@@ -226,10 +226,7 @@ void ClipPanel::menu(quint64 number, const QPoint &at)
     if (e->copy.has(Copy::html))
         add(tr("Paste as plain text"), tr("Paste as plain text (T)"), tr("Paste text without any formatting."), [this, number] { paste(number, true); });
     m->addSeparator();
-    add(tr("Clear all"), tr("Clear all"), tr("Delete all items from your clipboard history except pinned items."), [h] {
-        h->clear();
-        Clipboard::instance()->clear();
-    });
+    add(tr("Clear all"), tr("Clear all"), tr("Delete all items from your clipboard history except pinned items."), [] { Shell::instance()->Run(QStringLiteral("clear-clipboard")); });
     m->installEventFilter(this);
     Look::popUpAt(m, this, at);
 }

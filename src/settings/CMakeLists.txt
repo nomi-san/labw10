@@ -10,6 +10,7 @@ add_executable(labw10-settings
 	../common/powerslider.cpp ../common/powerslider.h
 	background.cpp
 	battery.cpp
+	clipboard.cpp
 	colorpicker.cpp colorpicker.h
 	colors.cpp
 	deskicons.cpp deskicons.h

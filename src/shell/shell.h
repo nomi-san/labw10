@@ -57,11 +57,13 @@ public Q_SLOTS:
     Q_SCRIPTABLE QList<uint> Snips();
     Q_SCRIPTABLE void SnipPicture(uint number, const QDBusUnixFileDescriptor &pipe);
     Q_SCRIPTABLE void SetSnip(uint number, const QDBusUnixFileDescriptor &pipe);
+    Q_SCRIPTABLE bool HasCopies(); // whether "clear-clipboard" would delete anything
 
 Q_SIGNALS:
     Q_SCRIPTABLE void pictureChanged(const QString &file);
     Q_SCRIPTABLE void trayChanged();
     Q_SCRIPTABLE void spotlightChanged(); // today's picture is there
+    Q_SCRIPTABLE void copiesChanged(bool any);
     void settingsChanged();
     void openStateChanged();
     void searchTextChanged(); // or its caret or selection
@@ -84,6 +86,7 @@ private:
     bool m_vary = false; // the refresh rate, for games
     int m_effects = 0; // those that labwc and programs made with GTK take part in
     int m_unread = 0;
+    bool m_copies = false;
     Standby *m_standby = nullptr;
     QTimer m_screensLater;
 };
