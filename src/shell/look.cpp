@@ -370,6 +370,58 @@ public:
     }
 };
 
+// The light menu of newer programs: only text, with much room around it
+class RoomyMenuStyle : public QProxyStyle
+{
+    static constexpr int row = 34, sides = 13; // without the frame of 1 px
+    static QFont font() { return Look::fieldFont(14); }
+
+public:
+    int pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const override
+    {
+        return m == PM_MenuPanelWidth ? 1 : m == PM_MenuHMargin ? 0 : m == PM_MenuVMargin ? 4 : QProxyStyle::pixelMetric(m, o, w);
+    }
+    int styleHint(StyleHint h, const QStyleOption *o, const QWidget *w, QStyleHintReturn *r) const override
+    {
+        return h == SH_UnderlineShortcut ? 0 : QProxyStyle::styleHint(h, o, w, r);
+    }
+    QSize sizeFromContents(ContentsType t, const QStyleOption *o, const QSize &s, const QWidget *w) const override
+    {
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (t != CT_MenuItem || !item)
+            return QProxyStyle::sizeFromContents(t, o, s, w);
+        if (item->menuItemType == QStyleOptionMenuItem::Separator)
+            return {96, 9};
+        return {qMax(96, qCeil(QFontMetricsF(font()).horizontalAdvance(plain(item->text))) + 2 * sides), row};
+    }
+    void drawPrimitive(PrimitiveElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == PE_PanelMenu) {
+            p->fillRect(o->rect, QColor(0xd1, 0xd1, 0xd1));
+            p->fillRect(o->rect.adjusted(1, 1, -1, -1), QColor(0xf2, 0xf2, 0xf2));
+        } else if (e != PE_FrameMenu) {
+            QProxyStyle::drawPrimitive(e, o, p, w);
+        }
+    }
+    void drawControl(ControlElement e, const QStyleOption *o, QPainter *p, const QWidget *w) const override
+    {
+        if (e == CE_MenuEmptyArea)
+            return;
+        auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
+        if (e != CE_MenuItem || !item)
+            return QProxyStyle::drawControl(e, o, p, w);
+        const QRect r = o->rect;
+        if (item->menuItemType == QStyleOptionMenuItem::Separator)
+            return p->fillRect(r.x() + 12, r.y() + 4, r.width() - 24, 1, QColor(0x91, 0x91, 0x91));
+        const bool enabled = o->state & State_Enabled;
+        if (enabled && (o->state & State_Selected))
+            p->fillRect(r.adjusted(2, 2, -2, -2), QColor(0xda, 0xda, 0xda));
+        p->setPen(enabled ? Qt::black : QColor(0x91, 0x91, 0x91));
+        p->setFont(font());
+        p->drawText(QPointF(r.x() + sides, r.y() + 21), plain(item->text));
+    }
+};
+
 // The light menu of text fields: only text, which is larger than in the dark ones
 class TextMenuStyle : public QProxyStyle
 {
@@ -473,6 +525,15 @@ QMenu *darkMenu(QWidget *parent, bool jumpList)
     return m;
 }
 
+QMenu *roomyMenu(QWidget *parent)
+{
+    static auto *const style = new RoomyMenuStyle;
+    auto *m = new ShellMenu(parent);
+    m->setStyle(style);
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    return m;
+}
+
 QMenu *lightMenu(QWidget *parent)
 {
     static auto *const style = new LightMenuStyle;
@@ -534,7 +595,7 @@ namespace {
 class Tip : public QLabel
 {
 public:
-    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below) : QLabel(text, w, Qt::ToolTip), m_on(on)
+    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below) : Tip(w, on, text)
     {
         setForegroundRole(QPalette::ToolTipText);
         setBackgroundRole(QPalette::ToolTipBase);
@@ -557,14 +618,34 @@ public:
                 corner.setY(at.y() + arrow);
         }
         move(window->mapToGlobal(corner));
-        if (!on.isNull())
-            qApp->installEventFilter(this);
-        QTimer::singleShot(10000, this, &QObject::deleteLater);
+    }
+    Tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &title, const QString &text) : Tip(w, on, text)
+    {
+        m_title = title;
+        setFont(fieldFont(12));
+        QPalette ink = palette();
+        ink.setColor(QPalette::WindowText, Qt::black);
+        setPalette(ink);
+        setWordWrap(true);
+        setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        setContentsMargins(sides, 32, sides, 8);
+        const int wide = qMax(QFontMetrics(bold()).horizontalAdvance(title), QFontMetrics(font()).boundingRect(QRect(0, 0, 262, 1000), Qt::TextWordWrap, text).width());
+        resize(wide + 2 * sides, heightForWidth(wide + 2 * sides));
+        move(w->mapToGlobal(QPoint(pointer.x() - width() / 2, on.y() - 6 - height())));
     }
 
 protected:
     void paintEvent(QPaintEvent *e) override
     {
+        if (!m_title.isEmpty()) {
+            QPainter p(this);
+            p.fillRect(rect(), QColor(0xd1, 0xd1, 0xd1));
+            p.fillRect(rect().adjusted(1, 1, -1, -1), QColor(0xf2, 0xf2, 0xf2));
+            p.setFont(bold());
+            p.drawText(sides, 19, m_title);
+            p.end();
+            return QLabel::paintEvent(e);
+        }
         QStylePainter p(this);
         QStyleOptionFrame o;
         o.initFrom(this);
@@ -583,19 +664,40 @@ protected:
     }
 
 private:
+    static constexpr int sides = 9;
+    Tip(QWidget *w, const QRect &on, const QString &text) : QLabel(text, w, Qt::ToolTip), m_on(on)
+    {
+        if (!on.isNull())
+            qApp->installEventFilter(this);
+        QTimer::singleShot(10000, this, &QObject::deleteLater);
+    }
+    QFont bold() const
+    {
+        QFont f = font();
+        f.setBold(true);
+        return f;
+    }
+
     QRect m_on;
+    QString m_title;
 };
+
+void show(Tip *tip)
+{
+    static QPointer<Tip> now;
+    delete now;
+    now = tip;
+    if (tip)
+        tip->show();
+}
 } // namespace
 
 void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below)
 {
-    static QPointer<Tip> now;
-    delete now;
-    if (text.isEmpty())
-        return;
-    now = new Tip(w, pointer, on, text, below);
-    now->show();
+    show(text.isEmpty() ? nullptr : new Tip(w, pointer, on, text, below));
 }
+
+void titledTip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &title, const QString &text) { show(new Tip(w, pointer, on, title, text)); }
 
 // Windows draws the grey text of its shell wider and softer than FreeType: a stroke also covers a part of the pixels next to
 // it. Without that, ours has only 80 to 90% of the original's brightness. The numbers are fitted to DrawThemeTextEx, which

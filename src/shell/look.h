@@ -64,6 +64,7 @@ void dropPictures(QWidget *closed);
 // The dark right-click menu of the taskbar and the start menu. The list of a task button has no frame and more room.
 QMenu *darkMenu(QWidget *parent, bool jumpList = false);
 QMenu *lightMenu(QWidget *parent); // for the desktop
+QMenu *roomyMenu(QWidget *parent); // for the clipboard. It is light too, and has more room, as in newer programs.
 // A name for a menu entry. A menu takes a single & for the mark of a keyboard shortcut.
 inline QString menuText(QString name) { return name.replace(u'&', QStringLiteral("&&")); }
 
@@ -80,6 +81,7 @@ void textMenu(QLineEdit *field, QWidget *w, const QPoint &pointer);
 // upright taskbar it ends above that part, and on the desktop it is below the arrow of the pointer. Without a part it stays for ten
 // seconds, whatever the user does.
 void tip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &text, bool below = false);
+void titledTip(QWidget *w, const QPoint &pointer, const QRect &on, const QString &title, const QString &text); // for a roomyMenu(), above its entry
 
 // One line of text, in the middle of r from top to bottom. Fonts differ in the room they keep above and below the
 // letters, so this places the line the letters stand on, and the shell looks the same with every font.

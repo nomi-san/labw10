@@ -14,8 +14,8 @@ class Flyout : public QWidget
     Q_OBJECT
 public:
     // At the start button, the tray, or with its middle at a point of the taskbar. AtSide is at the tray too, but comes in from the
-    // side of the screen, and the others out of the taskbar.
-    enum Place { AtStart, AtTray, AtSide, AtAnchor };
+    // side of the screen, and the others out of the taskbar. AtPoint is anywhere, and so it does not move.
+    enum Place { AtStart, AtTray, AtSide, AtAnchor, AtPoint };
 
     // Takes ownership of content.
     Flyout(QWidget *content, Place place, const QString &scope);
@@ -28,6 +28,10 @@ public:
     // Call when the content wants another size.
     void place();
     void setAnchor(int along) { m_anchor = along; } // that point, or how far from the start button it begins
+    void setPoint(const QPoint &p) { m_point = p; } // of the layout of all screens, for its upper left corner without its margins
+    // A guest leaves the keyboard to another window of the shell, such as the one with the search box, which stays open. It gets the keys first.
+    void setGuest(bool on) { m_guest = on; }
+    bool isGuest() const { return m_guest; }
 
     static void dismissAll(const Flyout *except = nullptr);
 
@@ -39,6 +43,7 @@ protected:
     void resizeEvent(QResizeEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     bool event(QEvent *) override;
+    bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
     void focusMoved(QWindow *to);
@@ -46,7 +51,8 @@ private:
     QWidget *m_content;
     Place m_place;
     int m_anchor = 0;
-    bool m_open = false, m_hadFocus = false;
+    QPoint m_point;
+    bool m_open = false, m_hadFocus = false, m_guest = false;
     QElapsedTimer m_closed; // Not the time of day. That can be set back by hours, for example when the network is there.
     Entrance *m_entrance;
 };
