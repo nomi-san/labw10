@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "idle.h"
 #include "ext-idle-notify-v1.h"
+#include "outputs.h"
 #include "wlr-output-power-management-unstable-v1.h"
 
 #include <QDBusConnection>
@@ -77,6 +78,8 @@ void Idle::lightScreens(bool on)
         zwlr_output_power_v1_set_mode(p, on ? ZWLR_OUTPUT_POWER_V1_MODE_ON : ZWLR_OUTPUT_POWER_V1_MODE_OFF);
         zwlr_output_power_v1_destroy(p);
     }
+    if (on)
+        Outputs::instance()->awake();
 }
 
 bool Idle::isVirtualComputer()

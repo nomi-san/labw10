@@ -61,7 +61,7 @@ add_library(idle STATIC common/idle.cpp common/idle.h)
 use_protocols(idle
 	${PROJECT_SOURCE_DIR}/../protocols/wlr-output-power-management-unstable-v1.xml
 	${PROTOCOLS}/staging/ext-idle-notify/ext-idle-notify-v1.xml)
-target_link_libraries(idle PUBLIC common PRIVATE Qt6::DBus)
+target_link_libraries(idle PUBLIC common PRIVATE screens Qt6::DBus)
 
 # The open windows. Used by the taskbar and by Task Manager.
 add_library(toplevels STATIC common/toplevels.cpp common/toplevels.h)

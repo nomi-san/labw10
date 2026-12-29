@@ -2,6 +2,7 @@
 #include "outputs.h"
 
 #include <QGuiApplication>
+#include <QScreen>
 #include <QTimer>
 #include <algorithm>
 #include <wayland-client.h>
@@ -38,11 +39,21 @@ struct Mode {
 };
 struct Head {
     zwlr_output_head_v1 *handle;
-    ScreenInfo info;
+    ScreenInfo info; // as labwc says
     QList<Mode *> modes;
     Mode *current = nullptr;
     bool varying = false, gone = false;
     bool placed = false; // it got a place by name, see OutputsPrivate::apply()
+    bool asleep = false; // labwc says that it is off, but it is only dark because nobody is there
+
+    ScreenState now() const
+    {
+        ScreenState s = info.now;
+        s.on |= asleep;
+        if (current)
+            s.size = current->info.size, s.refresh = current->info.refresh;
+        return s;
+    }
 };
 } // namespace
 
@@ -74,13 +85,14 @@ struct OutputsPrivate {
             for (qsizetype i = h->modes.size() - 1; i >= 0; --i)
                 if (h->modes[i]->gone)
                     delete h->modes.takeAt(i);
+            // Programs do not see a screen any more that is really off.
+            const auto seen = QGuiApplication::screens();
+            h->asleep = !h->info.now.on && h->current && std::any_of(seen.cbegin(), seen.cend(), [h](const QScreen *s) { return s->name() == h->info.name; });
+            h->placed &= h->info.now.on || h->asleep;
             ScreenInfo s = h->info;
             for (const Mode *m : std::as_const(h->modes))
                 s.modes << m->info;
-            if (h->current) {
-                s.now.size = h->current->info.size;
-                s.now.refresh = h->current->info.refresh;
-            }
+            s.now = h->now();
             q->m_screens << s;
         }
         // The numbers of the displays follow this order, so it is the same in every program. labwc begins with the newest one, but only
@@ -114,11 +126,7 @@ static const zwlr_output_head_v1_listener headListener = {
         as<Head>(d)->modes << mode;
         zwlr_output_mode_v1_add_listener(m, &modeListener, mode);
     },
-    .enabled = [](void *d, zwlr_output_head_v1 *, int32_t on) {
-        as<Head>(d)->info.now.on = on;
-        if (!on)
-            as<Head>(d)->placed = false;
-    },
+    .enabled = [](void *d, zwlr_output_head_v1 *, int32_t on) { as<Head>(d)->info.now.on = on; },
     .current_mode = [](void *d, zwlr_output_head_v1 *, zwlr_output_mode_v1 *m) {
         auto *h = as<Head>(d);
         h->current = nullptr;
@@ -220,7 +228,7 @@ void OutputsPrivate::apply(Request *r)
     // first request moves them by a point, and the next one puts them back.
     const auto moves = [r](const Head *h) {
         const auto it = r->wanted.constFind(h->info.name);
-        return it != r->wanted.cend() && it->on && (!h->info.now.on || it->at != h->info.now.at);
+        return it != r->wanted.cend() && it->on && (!h->now().on || it->at != h->info.now.at);
     };
     const auto rank = [&moves](const Head *h) { return h->info.isVirtual() ? 0 : moves(h) ? 1 : 2; };
     const bool any = std::any_of(heads.cbegin(), heads.cend(), moves);
@@ -231,9 +239,7 @@ void OutputsPrivate::apply(Request *r)
         if (h->gone)
             continue;
         const auto it = r->wanted.constFind(h->info.name);
-        ScreenState s = h->info.now;
-        if (h->current)
-            s.size = h->current->info.size, s.refresh = h->current->info.refresh;
+        ScreenState s = h->now();
         if (it != r->wanted.cend())
             s = *it;
         if (any && s.on && rank(h) == 2 && !h->placed) {
@@ -292,6 +298,12 @@ const ScreenInfo *Outputs::find(const QString &name) const
 void Outputs::apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done)
 {
     d->apply(new OutputsPrivate::Request{wanted, std::move(done)});
+}
+
+void Outputs::awake()
+{
+    if (std::any_of(d->heads.cbegin(), d->heads.cend(), [](const Head *h) { return h->asleep; }))
+        apply({});
 }
 
 // labwc has one answer for all screens in a request, so it is asked for one after the other.
