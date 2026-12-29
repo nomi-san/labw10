@@ -275,9 +275,10 @@ void Link::paintEvent(QPaintEvent *)
 
 // -------------------------------------------------------------------------------------------------
 
-SymbolEntry::SymbolEntry(const QString &symbol, const QString &text, bool button, QWidget *parent) : QPushButton(text, parent), m_symbol(symbol), m_button(button)
+SymbolEntry::SymbolEntry(const QString &symbol, const QString &text, bool button, QWidget *parent) : QPushButton(text, parent), m_symbol(symbol), m_button(button), m_edge(button ? 10 : 0)
 {
     prepare(this);
+    setProperty("outdent", m_edge);
     setFocusPolicy(button ? Qt::StrongFocus : Qt::NoFocus);
     setAttribute(Qt::WA_TransparentForMouseEvents, !button);
 }
@@ -285,13 +286,22 @@ SymbolEntry::SymbolEntry(const QString &symbol, const QString &text, bool button
 void SymbolEntry::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    if (m_button && underMouse())
-        p.fillRect(rect(), ink(isDown() ? 20 : 10));
-    p.fillRect(0, 0, 40, 40, m_button ? ink(20) : Ui::accent());
-    p.drawPixmap(12, 12, Labw10::symbol(m_symbol, 16, m_button ? ink(isEnabled() ? 100 : 40) : QColor(Qt::white), devicePixelRatioF()));
+    m_press.apply(p);
+    const QRect square(m_edge, m_edge, 40, 40);
+    const bool lit = m_button && isEnabled() && (underMouse() || isDown());
+    if (lit)
+        p.fillRect(rect(), Ui::theme().popup);
+    p.fillRect(square, m_button ? ink(20) : Ui::accent());
+    if (lit) { // now the square has an edge: its inside is a little lighter
+        QColor light = Ui::theme().window;
+        light.setAlphaF(0.1f);
+        p.fillRect(square.adjusted(2, 2, -2, -2), light);
+    }
+    p.drawPixmap(square.topLeft() + QPoint(12, 12), Labw10::symbol(m_symbol, 16, m_button ? ink(isEnabled() ? 100 : 40) : QColor(Qt::white), devicePixelRatioF()));
     p.setPen(ink(isEnabled() ? 100 : 40));
     p.setFont(Ui::font(Ui::body));
-    Ui::line(p, QPointF(50, m_button ? 1 : 10), fontMetrics().elidedText(text(), Qt::ElideMiddle, width() - 60));
+    const QPoint corner = square.topLeft() + QPoint(50, m_button ? 0 : 10);
+    Ui::line(p, corner, QFontMetrics(p.font()).elidedText(text(), Qt::ElideMiddle, width() - 10 - corner.x()));
 }
 
 // -------------------------------------------------------------------------------------------------

@@ -38,7 +38,7 @@ public:
 
         m_plain << add(new Text(tr("Choose your background color")), 48);
         m_colors = add(new ColorTiles(tr("Choose your background color")), 8);
-        auto *custom = add(new SymbolEntry(QStringLiteral("add"), tr("Custom color"), true), 22);
+        auto *custom = add(new SymbolEntry(QStringLiteral("add"), tr("Custom color"), true), 12);
         connect(custom, &QPushButton::clicked, this, [this] {
             askForColor(window(), tr("Choose a custom background color"), Backdrop::scene().color, false, [](const QColor &c) { Store::set(QStringLiteral("background/color"), c.name()); });
         });

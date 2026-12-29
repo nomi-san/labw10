@@ -32,12 +32,12 @@ public:
         m_all = add(new ColorTiles(tr("Accent colors")), 8);
         for (ColorTiles *t : {m_recent, m_all})
             connect(t, &ColorTiles::chosen, this, &ColorsPage::choose);
-        auto *custom = add(new SymbolEntry(QStringLiteral("add"), tr("Custom color"), true), 22);
+        auto *custom = add(new SymbolEntry(QStringLiteral("add"), tr("Custom color"), true), 12);
         connect(custom, &QPushButton::clicked, this, [this] {
             askForColor(window(), tr("Choose a custom accent color"), Labw10::accent(), true, [self = QPointer(this)](const QColor &c) { if (self) self->choose(c); });
         });
 
-        add(new Text(tr("Show accent color on the following surfaces")), 47);
+        add(new Text(tr("Show accent color on the following surfaces")), 37);
         m_bar = add(new Check(tr("Start, taskbar, and action center")), 12);
         m_titles = add(new Check(tr("Title bars and window borders")), 12);
         connect(m_bar, &QCheckBox::clicked, this, [](bool on) { Store::set(QStringLiteral("accentOnTaskbar"), on); });

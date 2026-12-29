@@ -149,14 +149,16 @@ class SymbolEntry : public QPushButton
     Q_OBJECT
 public:
     SymbolEntry(const QString &symbol, const QString &text, bool button, QWidget *parent = nullptr);
-    QSize sizeHint() const override { return {448, 40}; }
+    QSize sizeHint() const override { return {448, 40 + 2 * m_edge}; }
 
 protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    QString m_symbol;
-    bool m_button;
+    const QString m_symbol;
+    const bool m_button;
+    const int m_edge; // the ground of a button under the pointer is larger by this, and reaches over the edge of the page
+    PressMotion m_press{this};
 };
 
 // A drop-down list below its title

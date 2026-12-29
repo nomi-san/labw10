@@ -142,10 +142,10 @@ public:
 
         heading(tr("Virtual displays"), 31);
         add(new Text(tr("These displays exist only in memory. Other devices can show them over the network."), Text::Grey), 8);
-        m_add = add(new SymbolEntry(QStringLiteral("add"), tr("Add a virtual display"), true), 20);
+        m_add = add(new SymbolEntry(QStringLiteral("add"), tr("Add a virtual display"), true), 10);
         connect(m_add, &QPushButton::clicked, this, [this] { tellShell(QStringLiteral("add-display")); });
         for (VirtualEntry *&e : m_virtual) {
-            e = add(new VirtualEntry, &e == m_virtual ? 12 : 0);
+            e = add(new VirtualEntry, &e == m_virtual ? 2 : 0);
             connect(e, &QAbstractButton::clicked, this, [this, e](bool on) {
                 for (VirtualEntry *other : m_virtual)
                     if (other != e)
