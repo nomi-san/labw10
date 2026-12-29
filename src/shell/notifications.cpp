@@ -211,7 +211,7 @@ static QPixmap pictureOf(const Note &n)
     QPixmap pm;
     const QString key = QStringLiteral("labw10note/%1/%2").arg(n.id).arg(qHash(n.picture));
     if (!QPixmapCache::find(key, &pm)) {
-        pm.loadFromData(n.picture);
+        pm.loadFromData(n.picture, "PNG");
         pm.setDevicePixelRatio(qGuiApp->devicePixelRatio());
         QPixmapCache::insert(key, pm);
     }

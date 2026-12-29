@@ -119,7 +119,7 @@ private Q_SLOTS:
             }
             for (int i = 0; i < icons.size(); ++i) {
                 QPixmap picture;
-                picture.loadFromData(icons[i].value(QStringLiteral("icon")).toByteArray());
+                picture.loadFromData(icons[i].value(QStringLiteral("icon")).toByteArray(), "PNG");
                 const QString text = icons[i].value(QStringLiteral("text")).toString();
                 m_rows[i]->setIcon(picture, text.isEmpty() ? m_rows[i]->text() : text);
             }
