@@ -1,0 +1,459 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Wed, 30 Dec 2026 00:31:52 +0700
+Subject: [PATCH] text-cursor: tell clients where text is being entered
+
+---
+ include/input/ime.h                 |  17 ++++
+ include/text-cursor.h               |   7 ++
+ protocols/labw10-text-cursor-v1.xml |  39 +++++++++
+ protocols/meson.build               |   1 +
+ src/input/ime.c                     | 127 ++++++++++++++++++++--------
+ src/meson.build                     |   1 +
+ src/server.c                        |   2 +
+ src/text-cursor.c                   |  89 +++++++++++++++++++
+ 8 files changed, 250 insertions(+), 33 deletions(-)
+ create mode 100644 include/text-cursor.h
+ create mode 100644 protocols/labw10-text-cursor-v1.xml
+ create mode 100644 src/text-cursor.c
+
+diff --git a/include/input/ime.h b/include/input/ime.h
+index 046e092..e287da3 100644
+--- a/include/input/ime.h
++++ b/include/input/ime.h
+@@ -4,6 +4,7 @@
+ #define LABWC_IME_H
+ 
+ #include <wayland-server-core.h>
++#include <wlr/util/box.h>
+ 
+ struct keyboard;
+ struct wlr_keyboard_key_event;
+@@ -29,6 +30,9 @@ struct input_method_relay {
+ 	 */
+ 	struct text_input *active_text_input;
+ 
++	/* Somebody waits for the place of the text cursor */
++	void (*cursor_found)(const struct wlr_box *box);
++
+ 	struct wl_list popups; /* input_method_popup.link */
+ 	struct wlr_scene_tree *popup_tree;
+ 
+@@ -59,6 +63,10 @@ struct text_input {
+ 	struct wlr_text_input_v3 *input;
+ 	struct wl_list link;
+ 
++	/* Relative to the surface. Qt tells it again only if it has changed. */
++	struct wlr_box cursor;
++	bool cursor_known;
++
+ 	struct wl_listener enable;
+ 	struct wl_listener commit;
+ 	struct wl_listener disable;
+@@ -88,4 +96,13 @@ void input_method_relay_finish(struct input_method_relay *relay);
+ void input_method_relay_set_focus(struct input_method_relay *relay,
+ 	struct wlr_surface *surface);
+ 
++/*
++ * Clients tell where their text cursor is only while there is an input method.
++ * This makes the focused one do it in any case, and calls found when it has.
++ * Call it again with NULL then, or after some time without an answer.
++ * Returns false if there is nobody who could tell.
++ */
++bool input_method_relay_ask_cursor(struct input_method_relay *relay,
++	void (*found)(const struct wlr_box *box));
++
+ #endif
+diff --git a/include/text-cursor.h b/include/text-cursor.h
+new file mode 100644
+index 0000000..bf3effd
+--- /dev/null
++++ b/include/text-cursor.h
+@@ -0,0 +1,7 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_TEXT_CURSOR_H
++#define LABWC_TEXT_CURSOR_H
++
++void text_cursor_init(void);
++
++#endif /* LABWC_TEXT_CURSOR_H */
+diff --git a/protocols/labw10-text-cursor-v1.xml b/protocols/labw10-text-cursor-v1.xml
+new file mode 100644
+index 0000000..d67207e
+--- /dev/null
++++ b/protocols/labw10-text-cursor-v1.xml
+@@ -0,0 +1,39 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="labw10_text_cursor_v1">
++  <copyright>
++    SPDX-License-Identifier: MIT
++  </copyright>
++
++  <description summary="where text is being entered">
++    Programs tell only input methods where their text cursor is. A panel that
++    offers something to paste wants to open there as well.
++  </description>
++
++  <interface name="labw10_text_cursor_v1" version="1">
++    <request name="destroy" type="destructor">
++      <description summary="the object is no longer needed"/>
++    </request>
++
++    <request name="get">
++      <description summary="ask for the place of the text cursor">
++        The program in use is asked for it, so ask before taking the keyboard.
++        The answer is either a place or an unknown event. It comes after 50
++        milliseconds at the latest.
++      </description>
++    </request>
++
++    <event name="place">
++      <description summary="the place of the text cursor">
++        In the layout of all screens.
++      </description>
++      <arg name="x" type="int" summary="left edge"/>
++      <arg name="y" type="int" summary="top edge"/>
++      <arg name="width" type="int" summary="width"/>
++      <arg name="height" type="int" summary="height"/>
++    </event>
++
++    <event name="unknown">
++      <description summary="no text is being entered, or the program does not tell"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/protocols/meson.build b/protocols/meson.build
+index f7e1160..955fc06 100644
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -15,6 +15,7 @@ wayland_scanner_server = generator(
+ 
+ server_protocols = [
+ 	'labw10-show-desktop-v1.xml',
++	'labw10-text-cursor-v1.xml',
+ 	'labw10-window-places-v1.xml',
+ 	'labw10-window-process-v1.xml',
+ 	'wlr-layer-shell-unstable-v1.xml',
+diff --git a/src/input/ime.c b/src/input/ime.c
+index 1758d1c..5d8d513 100644
+--- a/src/input/ime.c
++++ b/src/input/ime.c
+@@ -143,7 +143,8 @@ update_active_text_input(struct input_method_relay *relay)
+ /*
+  * Updates focused surface of text-inputs and sends enter/leave events to
+  * the text-inputs whose focused surface is changed.
+- * When input-method is present, text-inputs whose client is the same as the
++ * When input-method is present or somebody asks for the text cursor,
++ * text-inputs whose client is the same as the
+  * relay's focused surface also have that focused surface. Clients can then
+  * send enable request on a text-input which has the focused surface to make
+  * the text-input active and start communicating with input-method.
+@@ -156,7 +157,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
+ 		struct wlr_text_input_v3 *input = text_input->input;
+ 
+ 		struct wlr_surface *new_focused_surface;
+-		if (relay->input_method && relay->focused_surface
++		if ((relay->input_method || relay->cursor_found)
++				&& relay->focused_surface
+ 				&& SAME_CLIENT(input, relay->focused_surface)) {
+ 			new_focused_surface = relay->focused_surface;
+ 		} else {
+@@ -175,6 +177,44 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
+ 	}
+ }
+ 
++/*
++ * Where the text cursor is in the layout of all outputs. Returns false if the
++ * client has not told.
++ */
++static bool
++get_cursor_box(struct input_method_relay *relay, struct text_input *text_input,
++		struct wlr_box *box)
++{
++	struct wlr_xdg_surface *xdg_surface =
++		wlr_xdg_surface_try_from_wlr_surface(relay->focused_surface);
++	struct wlr_layer_surface_v1 *layer_surface =
++		wlr_layer_surface_v1_try_from_wlr_surface(relay->focused_surface);
++
++	if (!text_input->cursor_known || !(xdg_surface || layer_surface)) {
++		return false;
++	}
++	*box = text_input->cursor;
++
++	/*
++	 * wlr_surface->data is:
++	 * - for XDG surfaces: view->content_tree
++	 * - for layer surfaces: lab_layer_surface->scene_layer_surface->tree
++	 * - for layer popups: lab_layer_popup->scene_tree
++	 */
++	struct wlr_scene_tree *tree = relay->focused_surface->data;
++	int lx, ly;
++	wlr_scene_node_coords(&tree->node, &lx, &ly);
++	box->x += lx;
++	box->y += ly;
++
++	if (xdg_surface) {
++		/* Take into account invisible xdg-shell CSD borders */
++		box->x -= xdg_surface->geometry.x;
++		box->y -= xdg_surface->geometry.y;
++	}
++	return true;
++}
++
+ static void
+ update_popup_position(struct input_method_popup *popup)
+ {
+@@ -186,37 +226,8 @@ update_popup_position(struct input_method_popup *popup)
+ 		return;
+ 	}
+ 
+-	struct wlr_box cursor_rect;
+-	struct wlr_xdg_surface *xdg_surface =
+-		wlr_xdg_surface_try_from_wlr_surface(relay->focused_surface);
+-	struct wlr_layer_surface_v1 *layer_surface =
+-		wlr_layer_surface_v1_try_from_wlr_surface(relay->focused_surface);
+-
+-	if ((text_input->input->current.features
+-			& WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE)
+-			&& (xdg_surface || layer_surface)) {
+-		cursor_rect = text_input->input->current.cursor_rectangle;
+-
+-		/*
+-		 * wlr_surface->data is:
+-		 * - for XDG surfaces: view->content_tree
+-		 * - for layer surfaces: lab_layer_surface->scene_layer_surface->tree
+-		 * - for layer popups: lab_layer_popup->scene_tree
+-		 */
+-		struct wlr_scene_tree *tree = relay->focused_surface->data;
+-		int lx, ly;
+-		wlr_scene_node_coords(&tree->node, &lx, &ly);
+-		cursor_rect.x += lx;
+-		cursor_rect.y += ly;
+-
+-		if (xdg_surface) {
+-			/* Take into account invisible xdg-shell CSD borders */
+-			cursor_rect.x -= xdg_surface->geometry.x;
+-			cursor_rect.y -= xdg_surface->geometry.y;
+-		}
+-	} else {
+-		cursor_rect = (struct wlr_box){0};
+-	}
++	struct wlr_box cursor_rect = {0};
++	get_cursor_box(relay, text_input, &cursor_rect);
+ 
+ 	struct output *output =
+ 		output_nearest_to(cursor_rect.x, cursor_rect.y);
+@@ -477,6 +488,28 @@ send_state_to_input_method(struct input_method_relay *relay)
+ 	wlr_input_method_v2_send_done(input_method);
+ }
+ 
++static void
++remember_cursor(struct text_input *text_input)
++{
++	struct wlr_text_input_v3_state *state = &text_input->input->current;
++	if (state->features & WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE) {
++		text_input->cursor = state->cursor_rectangle;
++		text_input->cursor_known = true;
++	}
++}
++
++static void
++tell_cursor(struct text_input *text_input)
++{
++	struct input_method_relay *relay = text_input->relay;
++	struct wlr_box box;
++	if (relay->cursor_found && text_input->input->focused_surface
++			&& text_input->input->current_enabled
++			&& get_cursor_box(relay, text_input, &box)) {
++		relay->cursor_found(&box);
++	}
++}
++
+ static void
+ handle_text_input_enable(struct wl_listener *listener, void *data)
+ {
+@@ -484,11 +517,13 @@ handle_text_input_enable(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, text_input, enable);
+ 	struct input_method_relay *relay = text_input->relay;
+ 
++	remember_cursor(text_input);
+ 	update_active_text_input(relay);
+ 	if (relay->active_text_input == text_input) {
+ 		update_popups_position(relay);
+ 		send_state_to_input_method(relay);
+ 	}
++	tell_cursor(text_input);
+ }
+ 
+ static void
+@@ -511,10 +546,12 @@ handle_text_input_commit(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, text_input, commit);
+ 	struct input_method_relay *relay = text_input->relay;
+ 
++	remember_cursor(text_input);
+ 	if (relay->active_text_input == text_input) {
+ 		update_popups_position(relay);
+ 		send_state_to_input_method(relay);
+ 	}
++	tell_cursor(text_input);
+ }
+ 
+ static void
+@@ -627,3 +664,27 @@ input_method_relay_set_focus(struct input_method_relay *relay,
+ 	update_text_inputs_focused_surface(relay);
+ 	update_active_text_input(relay);
+ }
++
++bool
++input_method_relay_ask_cursor(struct input_method_relay *relay,
++		void (*found)(const struct wlr_box *box))
++{
++	relay->cursor_found = found;
++	update_text_inputs_focused_surface(relay);
++	if (!found) {
++		return false;
++	}
++	if (relay->active_text_input) {
++		/* An input method runs, so the client has told already */
++		tell_cursor(relay->active_text_input);
++		return true;
++	}
++
++	struct text_input *text_input;
++	wl_list_for_each(text_input, &relay->text_inputs, link) {
++		if (text_input->input->focused_surface) {
++			return !relay->input_method;
++		}
++	}
++	return false;
++}
+diff --git a/src/meson.build b/src/meson.build
+index c595c06..2c74add 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -30,6 +30,7 @@ labwc_sources = files(
+   'snap-constraints.c',
+   'snap.c',
+   'tearing.c',
++  'text-cursor.c',
+   'theme.c',
+   'view.c',
+   'view-impl-common.c',
+diff --git a/src/server.c b/src/server.c
+index cd8a87d..0cf7c37 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -80,6 +80,7 @@
+ #include "session-lock.h"
+ #include "show-desktop.h"
+ #include "ssd.h"
++#include "text-cursor.h"
+ #include "theme.h"
+ #include "view.h"
+ #include "window-places.h"
+@@ -815,6 +816,7 @@ server_init(void)
+ 	window_process_init();
+ 	show_desktop_init();
+ 	window_places_init();
++	text_cursor_init();
+ 
+ 	server.foreign_toplevel_list =
+ 		wlr_ext_foreign_toplevel_list_v1_create(
+diff --git a/src/text-cursor.c b/src/text-cursor.c
+new file mode 100644
+index 0000000..af5179f
+--- /dev/null
++++ b/src/text-cursor.c
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Tells clients where the text cursor of the program in use is, so that a
++ * panel can open next to it.
++ */
++#include "text-cursor.h"
++#include <wlr/util/box.h>
++#include "input/ime.h"
++#include "labw10-text-cursor-v1-protocol.h"
++#include "labwc.h"
++
++static struct wl_resource *asker;
++static struct wl_event_source *patience;
++
++static void
++answer(const struct wlr_box *box)
++{
++	wl_event_source_timer_update(patience, 0);
++	input_method_relay_ask_cursor(server.seat.input_method_relay, NULL);
++	if (asker && box) {
++		labw10_text_cursor_v1_send_place(asker,
++			box->x, box->y, box->width, box->height);
++	} else if (asker) {
++		labw10_text_cursor_v1_send_unknown(asker);
++	}
++	asker = NULL;
++}
++
++static int
++handle_timeout(void *data)
++{
++	answer(NULL);
++	return 0;
++}
++
++static void
++handle_get(struct wl_client *client, struct wl_resource *resource)
++{
++	if (asker) {
++		answer(NULL);
++	}
++	asker = resource;
++	wl_event_source_timer_update(patience, 50);
++	if (!input_method_relay_ask_cursor(
++			server.seat.input_method_relay, answer)) {
++		answer(NULL);
++	}
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct labw10_text_cursor_v1_interface text_cursor_impl = {
++	.destroy = handle_destroy,
++	.get = handle_get,
++};
++
++static void
++handle_resource_destroy(struct wl_resource *resource)
++{
++	if (asker == resource) {
++		asker = NULL;
++	}
++}
++
++static void
++handle_bind(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&labw10_text_cursor_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &text_cursor_impl, NULL,
++		handle_resource_destroy);
++}
++
++void
++text_cursor_init(void)
++{
++	patience = wl_event_loop_add_timer(server.wl_event_loop,
++		handle_timeout, NULL);
++	wl_global_create(server.wl_display, &labw10_text_cursor_v1_interface,
++		/* version */ 1, NULL, handle_bind);
++}
+-- 
+2.47.3
+
