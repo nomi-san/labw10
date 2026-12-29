@@ -53,14 +53,14 @@ osd.bg.color: #1f1f1f
 osd.border.color: #4c4c4c
 osd.border.width: 1
 osd.label.text.color: #ffffff
-osd.window-switcher.style-thumbnail.width.max: 80%
-osd.window-switcher.style-thumbnail.padding: 16
-osd.window-switcher.style-thumbnail.item.width: 260
-osd.window-switcher.style-thumbnail.item.height: 190
+# Alt+Tab, as measured on Windows 10. Patch 0037 puts icon and title above the previews and calculates their size.
+osd.window-switcher.style-thumbnail.width.max: 84%
+osd.window-switcher.style-thumbnail.padding: 21
+osd.window-switcher.style-thumbnail.bg.color: #171717d9
 osd.window-switcher.style-thumbnail.item.padding: 6
 osd.window-switcher.style-thumbnail.item.active.border.width: 2
 osd.window-switcher.style-thumbnail.item.active.border.color: #ffffff
-osd.window-switcher.style-thumbnail.item.active.bg.color: #1f1f1f
+osd.window-switcher.style-thumbnail.item.active.bg.color: #ffffff00
 osd.window-switcher.style-thumbnail.item.icon.size: 24
 osd.window-switcher.preview.border.width: 1
 osd.window-switcher.preview.border.color: #707070

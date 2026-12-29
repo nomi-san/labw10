@@ -1,0 +1,901 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 13:39:05 +0700
+Subject: [PATCH] cycle: icon and title above each preview, and sizes like
+ Windows 10
+
+---
+ docs/labwc-theme.5.scd    |  13 +-
+ docs/themerc              |   2 -
+ include/cycle.h           |   6 +-
+ include/theme.h           |   1 +
+ src/cycle/osd-classic.c   |   4 +-
+ src/cycle/osd-scroll.c    |  21 +-
+ src/cycle/osd-thumbnail.c | 527 ++++++++++++++++++++++++++------------
+ src/theme.c               |   8 +
+ 8 files changed, 395 insertions(+), 187 deletions(-)
+
+diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
+index 330f16c..87e4fd0 100644
+--- a/docs/labwc-theme.5.scd
++++ b/docs/labwc-theme.5.scd
+@@ -371,17 +371,20 @@ all are supported.
+ *osd.window-switcher.style-thumbnail.width.max*
+ 	Maximum width of window switcher in pixels. Width can also be a
+ 	percentage of the monitor width by adding '%' as suffix (e.g. 70%).
+-	Default is 80%.
++	It never gets wider than 1500 pixels. Default is 80%.
+ 
+ *osd.window-switcher.style-thumbnail.padding*
+ 	Padding of window switcher in pixels. This is the space between the
+-	window-switcher border and its items. Default is 4.
++	edge of the window switcher and its items. Default is 4.
+ 
+-*osd.window-switcher.style-thumbnail.item.width*
+-	Width of window switcher items in pixels. Default is 300.
++*osd.window-switcher.style-thumbnail.bg.color*
++	Background color of the window switcher. Inherits *osd.bg.color* if not
++	set.
+ 
++*osd.window-switcher.style-thumbnail.item.width*++
+ *osd.window-switcher.style-thumbnail.item.height*
+-	Height of window switcher items in pixels. Default is 250.
++	Not used. The size of the items depends on the windows and on how many
++	there are.
+ 
+ *osd.window-switcher.style-thumbnail.item.padding*
+ 	Padding of window switcher items in pixels. This is the space between
+diff --git a/docs/themerc b/docs/themerc
+index 83ea726..0bc0e62 100644
+--- a/docs/themerc
++++ b/docs/themerc
+@@ -105,8 +105,6 @@ osd.window-switcher.style-classic.item.active.bg.color: #bfbcba
+ 
+ osd.window-switcher.style-thumbnail.width.max: 80%
+ osd.window-switcher.style-thumbnail.padding: 4
+-osd.window-switcher.style-thumbnail.item.width: 300
+-osd.window-switcher.style-thumbnail.item.height: 250
+ osd.window-switcher.style-thumbnail.item.padding: 10
+ osd.window-switcher.style-thumbnail.item.active.border.width: 2
+ osd.window-switcher.style-thumbnail.item.active.border.color: #706f6d
+diff --git a/include/cycle.h b/include/cycle.h
+index 440b938..469e401 100644
+--- a/include/cycle.h
++++ b/include/cycle.h
+@@ -77,7 +77,7 @@ struct cycle_osd_output {
+ 	/* used in osd-scroll.c */
+ 	struct cycle_osd_scroll_context {
+ 		int top_row_idx;
+-		int nr_rows, nr_cols, nr_visible_rows;
++		int nr_rows, nr_visible_rows;
+ 		int delta_y;
+ 		struct wlr_box bar_area;
+ 		struct wlr_scene_tree *bar_tree;
+@@ -127,6 +127,7 @@ void cycle_osd_field_free(struct cycle_osd_field *field);
+ struct cycle_osd_item {
+ 	struct view *view;
+ 	struct wlr_scene_tree *tree;
++	int row; /* used in osd-scroll.c */
+ 	struct wl_list link;
+ };
+ 
+@@ -150,7 +151,6 @@ struct cycle_osd_impl {
+  * @output: Output of the OSD
+  * @bar_area: Area where the scrollbar is drawn
+  * @delta_y: The vertical delta by which items are scrolled (usually item height)
+- * @nr_cols: Number of columns in the OSD
+  * @nr_rows: Number of rows in the OSD
+  * @nr_visible_rows: Number of visible rows in the OSD
+  * @border_color: Border color of the scrollbar
+@@ -158,7 +158,7 @@ struct cycle_osd_impl {
+  */
+ void cycle_osd_scroll_init(struct cycle_osd_output *osd_output,
+ 	struct wlr_box bar_area, int delta_y,
+-	int nr_cols, int nr_rows, int nr_visible_rows,
++	int nr_rows, int nr_visible_rows,
+ 	float *border_color, float *bg_color);
+ 
+ /* Scroll the OSD to show server.cycle.selected_view if needed */
+diff --git a/include/theme.h b/include/theme.h
+index 0a3b91c..c6fa62b 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -202,6 +202,7 @@ struct theme {
+ 		int item_height;
+ 		int item_padding;
+ 		int item_active_border_width;
++		float bg_color[4];
+ 		float item_active_border_color[4];
+ 		float item_active_bg_color[4];
+ 		int item_icon_size;
+diff --git a/src/cycle/osd-classic.c b/src/cycle/osd-classic.c
+index 7e5abfb..50ee1cc 100644
+--- a/src/cycle/osd-classic.c
++++ b/src/cycle/osd-classic.c
+@@ -163,11 +163,13 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 	osd_output->items_tree = lab_wlr_scene_tree_create(osd_output->tree);
+ 
+ 	/* Draw text for each node */
++	int row = 0;
+ 	struct view *view;
+ 	wl_list_for_each(view, &server.cycle.views, cycle_link) {
+ 		struct cycle_osd_classic_item *item = znew(*item);
+ 		wl_list_append(&osd_output->items, &item->base.link);
+ 		item->base.view = view;
++		item->base.row = row++;
+ 		item->base.tree = lab_wlr_scene_tree_create(osd_output->items_tree);
+ 		node_descriptor_create(&item->base.tree->node,
+ 			LAB_NODE_CYCLE_OSD_ITEM, NULL, item);
+@@ -228,7 +230,7 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 	};
+ 	cycle_osd_scroll_init(osd_output, scrollbar_area,
+ 		switcher_theme->item_height,
+-		/*nr_cols*/ 1, /*nr_rows*/ nr_views, nr_visible_views,
++		/*nr_rows*/ nr_views, nr_visible_views,
+ 		active_border_color, active_bg_color);
+ 
+ error:;
+diff --git a/src/cycle/osd-scroll.c b/src/cycle/osd-scroll.c
+index e788a47..0c8a541 100644
+--- a/src/cycle/osd-scroll.c
++++ b/src/cycle/osd-scroll.c
+@@ -9,7 +9,7 @@
+ 
+ void
+ cycle_osd_scroll_init(struct cycle_osd_output *osd_output, struct wlr_box bar_area,
+-		int delta_y, int nr_cols, int nr_rows, int nr_visible_rows,
++		int delta_y, int nr_rows, int nr_visible_rows,
+ 		float *border_color, float *bg_color)
+ {
+ 	if (nr_visible_rows >= nr_rows) {
+@@ -18,7 +18,6 @@ cycle_osd_scroll_init(struct cycle_osd_output *osd_output, struct wlr_box bar_ar
+ 	}
+ 
+ 	struct cycle_osd_scroll_context *scroll = &osd_output->scroll;
+-	scroll->nr_cols = nr_cols;
+ 	scroll->nr_rows = nr_rows;
+ 	scroll->nr_visible_rows = nr_visible_rows;
+ 	scroll->top_row_idx = 0;
+@@ -40,15 +39,13 @@ cycle_osd_scroll_init(struct cycle_osd_output *osd_output, struct wlr_box bar_ar
+ }
+ 
+ static int
+-get_cycle_idx(struct cycle_osd_output *osd_output)
++get_selected_row(struct cycle_osd_output *osd_output)
+ {
+-	int idx = 0;
+ 	struct cycle_osd_item *item;
+ 	wl_list_for_each(item, &osd_output->items, link) {
+ 		if (item->view == server.cycle.selected_view) {
+-			return idx;
++			return item->row;
+ 		}
+-		idx++;
+ 	}
+ 	assert(false && "selected view not found in items");
+ 	return -1;
+@@ -62,15 +59,15 @@ cycle_osd_scroll_update(struct cycle_osd_output *osd_output)
+ 		return;
+ 	}
+ 
+-	int cycle_idx = get_cycle_idx(osd_output);
++	int selected_row = get_selected_row(osd_output);
+ 
+ 	/* Update the range of visible rows */
+ 	int bottom_row_idx = scroll->top_row_idx + scroll->nr_visible_rows;
+-	while (cycle_idx < scroll->top_row_idx * scroll->nr_cols) {
++	while (selected_row < scroll->top_row_idx) {
+ 		scroll->top_row_idx--;
+ 		bottom_row_idx--;
+ 	}
+-	while (cycle_idx >= bottom_row_idx * scroll->nr_cols) {
++	while (selected_row >= bottom_row_idx) {
+ 		scroll->top_row_idx++;
+ 		bottom_row_idx++;
+ 	}
+@@ -83,12 +80,10 @@ cycle_osd_scroll_update(struct cycle_osd_output *osd_output)
+ 		-scroll->delta_y * scroll->top_row_idx);
+ 
+ 	/* Hide items outside of visible area */
+-	int idx = 0;
+ 	struct cycle_osd_item *item;
+ 	wl_list_for_each(item, &osd_output->items, link) {
+-		bool visible = idx >= scroll->top_row_idx * scroll->nr_cols
+-			&& idx < bottom_row_idx * scroll->nr_cols;
++		bool visible = item->row >= scroll->top_row_idx
++			&& item->row < bottom_row_idx;
+ 		wlr_scene_node_set_enabled(&item->tree->node, visible);
+-		idx++;
+ 	}
+ }
+diff --git a/src/cycle/osd-thumbnail.c b/src/cycle/osd-thumbnail.c
+index defedf0..2779fd2 100644
+--- a/src/cycle/osd-thumbnail.c
++++ b/src/cycle/osd-thumbnail.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-#include <assert.h>
++#include <limits.h>
++#include <math.h>
+ #include <wlr/render/allocator.h>
+ #include <wlr/render/swapchain.h>
+ #include <wlr/types/wlr_buffer.h>
+@@ -21,23 +22,39 @@
+ #include "theme.h"
+ #include "view.h"
+ 
++/*
++ * The layout follows Windows 10, in logical pixels: icon and title are on the
++ * left above each preview. All previews are equally high and as wide as their
++ * window needs. Few windows get large previews, many get small ones.
++ */
++#define OSD_MAX_WIDTH 1500
++#define OSD_MAX_HEIGHT 1000
++#define OSD_MAX_HEIGHT_PERCENT 80 /* of the screen without the panels */
++#define THUMB_MIN_HEIGHT 163
++#define THUMB_MIN_HEIGHT_PERCENT 13 /* of the screen */
++#define THUMB_MAX_HEIGHT 375
++#define THUMB_MAX_HEIGHT_PERCENT 30
++#define THUMB_MIN_WIDTH 120
++#define ROW_GAP 4
++#define TITLE_GAP 5
++
+ struct cycle_osd_thumbnail_item {
+ 	struct cycle_osd_item base;
+-	struct scaled_font_buffer *normal_label;
+-	struct scaled_font_buffer *active_label;
+ 	struct lab_scene_rect *active_bg;
++	double aspect; /* width / height of the window, limited for very wide ones */
+ };
+ 
+ static void
+-render_node(struct wlr_render_pass *pass,
+-		struct wlr_scene_node *node, int x, int y)
++render_node(struct wlr_render_pass *pass, struct wlr_scene_node *node,
++		int x, int y, double scale_x, double scale_y)
+ {
+ 	switch (node->type) {
+ 	case WLR_SCENE_NODE_TREE: {
+ 		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
+ 		struct wlr_scene_node *child;
+ 		wl_list_for_each(child, &tree->children, link) {
+-			render_node(pass, child, x + node->x, y + node->y);
++			render_node(pass, child, x + node->x, y + node->y,
++				scale_x, scale_y);
+ 		}
+ 		break;
+ 	}
+@@ -56,14 +73,19 @@ render_node(struct wlr_render_pass *pass,
+ 		if (!texture) {
+ 			break;
+ 		}
++		/* Neighbors share their rounded edge, so there is no gap */
++		int left = round(x * scale_x);
++		int top = round(y * scale_y);
++		int right = round((x + scene_buffer->dst_width) * scale_x);
++		int bottom = round((y + scene_buffer->dst_height) * scale_y);
+ 		wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
+ 			.texture = texture,
+ 			.src_box = scene_buffer->src_box,
+ 			.dst_box = {
+-				.x = x,
+-				.y = y,
+-				.width = scene_buffer->dst_width,
+-				.height = scene_buffer->dst_height,
++				.x = left,
++				.y = top,
++				.width = MAX(right - left, 1),
++				.height = MAX(bottom - top, 1),
+ 			},
+ 			.transform = scene_buffer->transform,
+ 		});
+@@ -77,78 +99,268 @@ render_node(struct wlr_render_pass *pass,
+ }
+ 
+ static struct wlr_buffer *
+-render_thumb(struct output *output, struct view *view)
++create_buffer(struct output *output, int width, int height)
++{
++	struct wlr_buffer *buffer = wlr_allocator_create_buffer(server.allocator,
++		width, height, &output->wlr_output->swapchain->format);
++	if (!buffer) {
++		wlr_log(WLR_ERROR, "failed to allocate buffer for thumbnail");
++	}
++	return buffer;
++}
++
++/* Draws the window into the upper left corner of a buffer */
++static bool
++render_window(struct wlr_buffer *buffer, struct view *view, int width, int height)
++{
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(
++		server.renderer, buffer, NULL);
++	if (!pass) {
++		return false;
++	}
++	/* There can be another window from before */
++	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
++		.box = { .width = width, .height = height },
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	render_node(pass, &view->content_tree->node, 0, 0,
++		(double)width / view->current.width,
++		(double)height / view->current.height);
++	return wlr_render_pass_submit(pass);
++}
++
++/* Draws what is in the upper left corner of a buffer at half its size */
++static bool
++render_half(struct wlr_buffer *buffer, struct wlr_buffer *from, int width, int height)
++{
++	struct wlr_texture *texture = wlr_texture_from_buffer(server.renderer, from);
++	if (!texture) {
++		return false;
++	}
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(
++		server.renderer, buffer, NULL);
++	if (!pass) {
++		wlr_texture_destroy(texture);
++		return false;
++	}
++	wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
++		.texture = texture,
++		.src_box = { .width = 2 * width, .height = 2 * height },
++		.dst_box = { .width = width, .height = height },
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	bool ok = wlr_render_pass_submit(pass);
++	wlr_texture_destroy(texture);
++	return ok;
++}
++
++/*
++ * A new pixel is made of four old ones at most, so thin lines and text would
++ * get lost in a picture that is much smaller than the window. That is why the
++ * window is drawn larger first, and then halved until it has the right size.
++ *
++ * @steps are the two buffers for that. All windows share them, because new
++ * buffers take most of the time.
++ */
++static struct wlr_buffer *
++render_thumb(struct output *output, struct view *view, int width, int height,
++		struct wlr_buffer *steps[static 2])
+ {
+-	if (!view->content_tree) {
++	if (!view->content_tree || wlr_box_empty(&view->current)) {
+ 		/*
+ 		 * Defensive. Could possibly occur if view was unmapped
+ 		 * with OSD already displayed.
+ 		 */
+ 		return NULL;
+ 	}
+-	struct wlr_buffer *buffer = wlr_allocator_create_buffer(server.allocator,
+-		view->current.width, view->current.height,
+-		&output->wlr_output->swapchain->format);
+-	if (!buffer) {
+-		wlr_log(WLR_ERROR, "failed to allocate buffer for thumbnail");
++	/* as many pixels as the screen shows */
++	float scale = output->wlr_output->scale;
++	width = MAX(roundf(width * scale), 1);
++	height = MAX(roundf(height * scale), 1);
++	struct wlr_buffer *thumb = create_buffer(output, width, height);
++	if (!thumb) {
+ 		return NULL;
+ 	}
+-	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(
+-		server.renderer, buffer, NULL);
+-	render_node(pass, &view->content_tree->node, 0, 0);
+-	if (!wlr_render_pass_submit(pass)) {
+-		wlr_log(WLR_ERROR, "failed to submit render pass");
+-		wlr_buffer_drop(buffer);
++
++	int nr_steps = 0;
++	while (view->current.width * scale > 2.5 * (width << nr_steps)) {
++		nr_steps++;
++	}
++	for (int i = 0; i < MIN(nr_steps, 2); i++) {
++		int step_width = width << (nr_steps - i);
++		int step_height = height << (nr_steps - i);
++		if (steps[i]) {
++			if (steps[i]->width >= step_width
++					&& steps[i]->height >= step_height) {
++				continue;
++			}
++			step_width = MAX(step_width, steps[i]->width);
++			step_height = MAX(step_height, steps[i]->height);
++			wlr_buffer_drop(steps[i]);
++		}
++		steps[i] = create_buffer(output, step_width, step_height);
++		if (!steps[i]) {
++			nr_steps = 0;
++		}
++	}
++
++	bool ok = render_window(nr_steps ? steps[0] : thumb, view,
++		width << nr_steps, height << nr_steps);
++	for (int i = 1; ok && i <= nr_steps; i++) {
++		ok = render_half(i < nr_steps ? steps[i % 2] : thumb,
++			steps[(i - 1) % 2],
++			width << (nr_steps - i), height << (nr_steps - i));
++	}
++	if (!ok) {
++		wlr_log(WLR_ERROR, "failed to draw thumbnail");
++		wlr_buffer_drop(thumb);
+ 		return NULL;
+ 	}
+-	return buffer;
++	return thumb;
+ }
+ 
+-static struct scaled_font_buffer *
+-create_label(struct wlr_scene_tree *parent, struct view *view,
+-		struct window_switcher_thumbnail_theme *switcher_theme,
+-		const float *text_color, const float *bg_color, int y)
++/* The room around a preview, for the border of the selected item */
++static int
++get_item_edge(void)
+ {
+-	struct buf buf = BUF_INIT;
+-	cycle_osd_field_set_custom(&buf, view,
+-		rc.window_switcher.osd.thumbnail_label_format);
+-	struct scaled_font_buffer *buffer =
+-		scaled_font_buffer_create(parent);
+-	scaled_font_buffer_update(buffer, buf.data,
+-		switcher_theme->item_width - 2 * switcher_theme->item_padding,
+-		&rc.font_osd, text_color, bg_color);
+-	buf_reset(&buf);
+-	wlr_scene_node_set_position(&buffer->scene_buffer->node,
+-		(switcher_theme->item_width - buffer->width) / 2, y);
+-	return buffer;
++	struct window_switcher_thumbnail_theme *switcher_theme =
++		&rc.theme->osd_window_switcher_thumbnail;
++	return switcher_theme->item_padding
++		+ switcher_theme->item_active_border_width;
++}
++
++/* The room above a preview, for icon and title */
++static int
++get_item_header(void)
++{
++	struct window_switcher_thumbnail_theme *switcher_theme =
++		&rc.theme->osd_window_switcher_thumbnail;
++	return switcher_theme->item_padding + switcher_theme->item_icon_size + 4;
++}
++
++static int
++get_item_width(struct cycle_osd_thumbnail_item *item, int thumb_height)
++{
++	/* A preview is never larger than its window */
++	int width = MIN((int)(item->aspect * thumb_height),
++		item->base.view->current.width);
++	return MAX(width, THUMB_MIN_WIDTH) + 2 * get_item_edge();
++}
++
++static int
++get_widest_row(struct cycle_osd_output *osd_output, int thumb_height)
++{
++	int row = 0, width = 0, widest = 0;
++	struct cycle_osd_thumbnail_item *item;
++	wl_list_for_each(item, &osd_output->items, base.link) {
++		if (item->base.row != row) {
++			row = item->base.row;
++			width = 0;
++		}
++		width += get_item_width(item, thumb_height);
++		widest = MAX(widest, width);
++	}
++	return widest;
++}
++
++/*
++ * Puts the items into rows. A row ends before it gets wider than @max_width,
++ * and before the middle of an item is beyond @average. Only the last one of
++ * @nr_rows may get wider.
++ */
++static void
++fill_rows(struct cycle_osd_output *osd_output, int thumb_height,
++		int nr_rows, int average, int max_width)
++{
++	int row = 0, x = 0;
++	struct cycle_osd_thumbnail_item *item;
++	wl_list_for_each(item, &osd_output->items, base.link) {
++		int width = get_item_width(item, thumb_height);
++		if (x > 0 && row < nr_rows - 1 && (x + width > max_width
++				|| x + width / 2 > average)) {
++			row++;
++			x = 0;
++		}
++		item->base.row = row;
++		x += width;
++	}
+ }
+ 
+-static struct cycle_osd_thumbnail_item *
+-create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+-		struct cycle_osd_output *osd_output)
++/* Puts all items into rows and returns the height of the previews */
++static int
++arrange_items(struct cycle_osd_output *osd_output, int max_width, int max_height)
++{
++	int output_width, output_height;
++	wlr_output_effective_resolution(osd_output->output->wlr_output,
++		&output_width, &output_height);
++	int lowest = MIN(THUMB_MIN_HEIGHT,
++		output_height * THUMB_MIN_HEIGHT_PERCENT / 100);
++	int highest = MIN(THUMB_MAX_HEIGHT,
++		output_height * THUMB_MAX_HEIGHT_PERCENT / 100);
++
++	/* Wide windows are usual on upright screens too */
++	double max_aspect = 1.5 * MAX(output_width, output_height)
++		/ MIN(output_width, output_height);
++	int nr_items = 0, tallest_window = 0;
++	struct cycle_osd_thumbnail_item *item;
++	wl_list_for_each(item, &osd_output->items, base.link) {
++		struct wlr_box *window = &item->base.view->current;
++		item->aspect = MIN(max_aspect,
++			(double)window->width / MAX(window->height, 1));
++		tallest_window = MAX(tallest_window, window->height);
++		nr_items++;
++	}
++
++	/* As few rows as possible, with about the same width */
++	int total = get_widest_row(osd_output, lowest);
++	int nr_rows = (total + max_width - 1) / max_width;
++	while (true) {
++		fill_rows(osd_output, lowest, nr_rows, total / nr_rows, max_width);
++		if (get_widest_row(osd_output, lowest) <= max_width
++				|| nr_rows >= nr_items) {
++			break;
++		}
++		nr_rows++;
++	}
++
++	/* The highest previews for which there is room then */
++	int extra_height = get_item_header() + get_item_edge();
++	int nr_visible_rows = MIN(nr_rows,
++		(max_height + ROW_GAP) / (lowest + extra_height + ROW_GAP));
++	nr_visible_rows = MAX(nr_visible_rows, 1);
++	highest = MIN(highest, (max_height + ROW_GAP) / nr_visible_rows
++		- ROW_GAP - extra_height);
++	highest = MIN(highest, tallest_window);
++	int height = MAX(highest, lowest);
++	while (height > lowest && get_widest_row(osd_output, height) > max_width) {
++		height--;
++	}
++
++	/* Fill the rows again, for this height */
++	if (height == highest) {
++		max_width = MIN(max_width, get_widest_row(osd_output, height));
++	}
++	fill_rows(osd_output, height, INT_MAX, INT_MAX, max_width);
++	return height;
++}
++
++static void
++create_item_scene(struct cycle_osd_output *osd_output,
++		struct cycle_osd_thumbnail_item *item, int width, int thumb_height,
++		struct wlr_buffer *steps[static 2])
+ {
+ 	struct theme *theme = rc.theme;
+ 	struct window_switcher_thumbnail_theme *switcher_theme =
+ 		&theme->osd_window_switcher_thumbnail;
+-	int padding = theme->border_width + switcher_theme->item_padding;
+-	int title_y = switcher_theme->item_height - padding - switcher_theme->title_height;
+-	struct wlr_box thumb_bounds = {
+-		.x = padding,
+-		.y = padding,
+-		.width = switcher_theme->item_width - 2 * padding,
+-		.height = title_y - 2 * padding,
+-	};
+-	if (thumb_bounds.width <= 0 || thumb_bounds.height <= 0) {
+-		wlr_log(WLR_ERROR, "too small thumbnail area");
+-		return NULL;
+-	}
++	struct view *view = item->base.view;
++	int padding = switcher_theme->item_padding;
++	int icon_size = switcher_theme->item_icon_size;
++	int height = get_item_header() + thumb_height + get_item_edge();
+ 
+-	struct cycle_osd_thumbnail_item *item = znew(*item);
+-	wl_list_append(&osd_output->items, &item->base.link);
+-	struct wlr_scene_tree *tree = lab_wlr_scene_tree_create(parent);
++	struct wlr_scene_tree *tree =
++		lab_wlr_scene_tree_create(osd_output->items_tree);
+ 	node_descriptor_create(&tree->node, LAB_NODE_CYCLE_OSD_ITEM, NULL, item);
+ 	item->base.tree = tree;
+-	item->base.view = view;
+ 
+ 	/* background for selected item */
+ 	struct lab_scene_rect_options opts = {
+@@ -156,152 +368,145 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+ 		.nr_borders = 1,
+ 		.border_width = switcher_theme->item_active_border_width,
+ 		.bg_color = switcher_theme->item_active_bg_color,
+-		.width = switcher_theme->item_width,
+-		.height = switcher_theme->item_height,
++		.width = width,
++		.height = height,
+ 	};
+ 	item->active_bg = lab_scene_rect_create(tree, &opts);
++	wlr_scene_node_set_enabled(&item->active_bg->tree->node, false);
+ 
+ 	/* hitbox for mouse clicks */
+-	lab_wlr_scene_rect_create(tree, switcher_theme->item_width,
+-		switcher_theme->item_height, (float[4]) {0});
++	lab_wlr_scene_rect_create(tree, width, height, (float[4]) {0});
+ 
+ 	/* thumbnail */
+-	struct wlr_buffer *thumb_buffer = render_thumb(osd_output->output, view);
++	struct wlr_box thumb_box = box_fit_within(
++		view->current.width, view->current.height, &(struct wlr_box){
++			.x = get_item_edge(),
++			.width = width - 2 * get_item_edge(),
++			.height = thumb_height,
++		});
++	struct wlr_buffer *thumb_buffer = render_thumb(osd_output->output, view,
++		thumb_box.width, thumb_box.height, steps);
+ 	if (thumb_buffer) {
+ 		struct wlr_scene_buffer *thumb_scene_buffer =
+ 			lab_wlr_scene_buffer_create(tree, thumb_buffer);
+ 		wlr_buffer_drop(thumb_buffer);
+-		struct wlr_box thumb_box = box_fit_within(
+-			thumb_buffer->width, thumb_buffer->height,
+-			&thumb_bounds);
+ 		wlr_scene_buffer_set_dest_size(thumb_scene_buffer,
+ 			thumb_box.width, thumb_box.height);
++		/* directly below the title, also if it is less high */
+ 		wlr_scene_node_set_position(&thumb_scene_buffer->node,
+-			thumb_box.x, thumb_box.y);
++			thumb_box.x, get_item_header());
+ 	}
+ 
+-	/* title */
+-	item->normal_label = create_label(tree, view,
+-		switcher_theme, theme->osd_label_text_color,
+-		theme->osd_bg_color, title_y);
+-	item->active_label = create_label(tree, view,
+-		switcher_theme, theme->osd_label_text_color,
+-		switcher_theme->item_active_bg_color, title_y);
+-
+ 	/* icon */
+-	int icon_size = switcher_theme->item_icon_size;
+ 	struct scaled_icon_buffer *icon_buffer =
+ 		scaled_icon_buffer_create(tree, icon_size, icon_size);
+ 	scaled_icon_buffer_set_view(icon_buffer, view);
+-	int x = (switcher_theme->item_width - icon_size) / 2;
+-	int y = title_y - padding - icon_size + 10; /* slide by 10px */
+-	wlr_scene_node_set_position(&icon_buffer->scene_buffer->node, x, y);
+-
+-	return item;
+-}
+-
+-static void
+-get_items_geometry(struct output *output, int nr_thumbs,
+-		int *nr_cols, int *nr_rows, int *nr_visible_rows)
+-{
+-	struct theme *theme = rc.theme;
+-	struct window_switcher_thumbnail_theme *switcher_theme =
+-		&theme->osd_window_switcher_thumbnail;
+-	int output_width, output_height;
+-	wlr_output_effective_resolution(output->wlr_output,
+-		&output_width, &output_height);
+-	int padding = theme->osd_border_width + switcher_theme->padding;
+-
+-	int max_bg_width = switcher_theme->max_width;
+-	if (switcher_theme->max_width_is_percent) {
+-		max_bg_width = output_width * switcher_theme->max_width / 100;
+-	}
+-
+-	*nr_rows = 1;
+-	*nr_cols = nr_thumbs;
+-	while (1) {
+-		assert(*nr_rows <= nr_thumbs);
+-		int bg_width = *nr_cols * switcher_theme->item_width + 2 * padding;
+-		if (bg_width < max_bg_width) {
+-			break;
+-		}
+-		if (*nr_rows >= nr_thumbs) {
+-			break;
+-		}
+-		(*nr_rows)++;
+-		*nr_cols = ceilf((float)nr_thumbs / *nr_rows);
+-	}
++	wlr_scene_node_set_position(&icon_buffer->scene_buffer->node,
++		padding, padding);
+ 
+-	*nr_visible_rows = MIN(*nr_rows,
+-		(output_height - 2 * padding) / switcher_theme->item_height);
++	/* title */
++	struct buf buf = BUF_INIT;
++	cycle_osd_field_set_custom(&buf, view,
++		rc.window_switcher.osd.thumbnail_label_format);
++	int title_x = padding + icon_size + TITLE_GAP;
++	struct scaled_font_buffer *title = scaled_font_buffer_create(tree);
++	scaled_font_buffer_update(title, buf.data,
++		width - title_x - TITLE_GAP - padding, &rc.font_osd,
++		theme->osd_label_text_color, (float[4]) {0});
++	buf_reset(&buf);
++	wlr_scene_node_set_position(&title->scene_buffer->node, title_x,
++		padding + (icon_size - title->height + 1) / 2);
+ }
+ 
+ static void
+ cycle_osd_thumbnail_init(struct cycle_osd_output *osd_output)
+ {
+ 	struct output *output = osd_output->output;
+-	struct theme *theme = rc.theme;
+ 	struct window_switcher_thumbnail_theme *switcher_theme =
+-		&theme->osd_window_switcher_thumbnail;
+-	int padding = theme->osd_border_width + switcher_theme->padding;
++		&rc.theme->osd_window_switcher_thumbnail;
+ 
+ 	osd_output->tree = lab_wlr_scene_tree_create(output->cycle_osd_tree);
++	/* As long as it is hidden, the scene does not follow every change */
++	wlr_scene_node_set_enabled(&osd_output->tree->node, false);
+ 	osd_output->items_tree = lab_wlr_scene_tree_create(osd_output->tree);
+ 
+-	int nr_views = wl_list_length(&server.cycle.views);
+-	assert(nr_views > 0);
+-	int nr_cols, nr_rows, nr_visible_rows;
+-	get_items_geometry(output, nr_views, &nr_cols, &nr_rows, &nr_visible_rows);
+-
+-	/* items */
+ 	struct view *view;
+-	int index = 0;
+ 	wl_list_for_each(view, &server.cycle.views, cycle_link) {
+-		struct cycle_osd_thumbnail_item *item = create_item_scene(
+-			osd_output->items_tree, view, osd_output);
+-		if (!item) {
+-			break;
++		struct cycle_osd_thumbnail_item *item = znew(*item);
++		item->base.view = view;
++		wl_list_append(&osd_output->items, &item->base.link);
++	}
++
++	struct wlr_box area = output_usable_area_in_layout_coords(output);
++	int osd_width = switcher_theme->max_width;
++	if (switcher_theme->max_width_is_percent) {
++		osd_width = area.width * switcher_theme->max_width / 100;
++	}
++	osd_width = MIN(osd_width, OSD_MAX_WIDTH);
++	int osd_height = MIN(OSD_MAX_HEIGHT,
++		area.height * OSD_MAX_HEIGHT_PERCENT / 100);
++	int padding = switcher_theme->padding;
++	int padding_top = padding + switcher_theme->item_active_border_width;
++
++	int max_height = osd_height - padding_top - padding;
++	int thumb_height = arrange_items(osd_output,
++		MAX(osd_width - 2 * padding, 1), max_height);
++	int items_width = get_widest_row(osd_output, thumb_height);
++	int row_height = get_item_header() + thumb_height + get_item_edge()
++		+ ROW_GAP;
++
++	/* items, with each row in the middle */
++	int nr_rows = 0, x = 0;
++	struct wlr_buffer *steps[2] = {0};
++	struct cycle_osd_thumbnail_item *item;
++	wl_list_for_each(item, &osd_output->items, base.link) {
++		if (item->base.row == nr_rows) {
++			nr_rows++;
++			int row_width = 0;
++			struct cycle_osd_thumbnail_item *other;
++			wl_list_for_each(other, &osd_output->items, base.link) {
++				if (other->base.row == item->base.row) {
++					row_width += get_item_width(other, thumb_height);
++				}
++			}
++			x = padding + (items_width - row_width) / 2;
+ 		}
+-		int x = (index % nr_cols) * switcher_theme->item_width + padding;
+-		int y = (index / nr_cols) * switcher_theme->item_height + padding;
+-		wlr_scene_node_set_position(&item->base.tree->node, x, y);
+-		index++;
++		int width = get_item_width(item, thumb_height);
++		create_item_scene(osd_output, item, width, thumb_height, steps);
++		wlr_scene_node_set_position(&item->base.tree->node, x,
++			padding_top + item->base.row * row_height);
++		x += width;
+ 	}
++	wlr_buffer_drop(steps[0]);
++	wlr_buffer_drop(steps[1]);
+ 
+-	int items_width = switcher_theme->item_width * nr_cols;
+-	int items_height = switcher_theme->item_height * nr_visible_rows;
++	int nr_visible_rows = MIN(nr_rows, (max_height + ROW_GAP) / row_height);
++	nr_visible_rows = MAX(nr_visible_rows, 1);
++	int items_height = nr_visible_rows * row_height - ROW_GAP;
++	osd_width = items_width + 2 * padding;
++	osd_height = padding_top + items_height + padding;
+ 
+ 	struct wlr_box scrollbar_area = {
+-		.x = padding + items_width - SCROLLBAR_W,
+-		.y = padding,
++		.x = osd_width - (padding + SCROLLBAR_W) / 2,
++		.y = padding_top,
+ 		.width = SCROLLBAR_W,
+ 		.height = items_height,
+ 	};
+ 	cycle_osd_scroll_init(osd_output, scrollbar_area,
+-		switcher_theme->item_height, nr_cols, nr_rows, nr_visible_rows,
++		row_height, nr_rows, nr_visible_rows,
+ 		switcher_theme->item_active_border_color,
+ 		switcher_theme->item_active_bg_color);
+ 
+ 	/* background */
+-	struct lab_scene_rect_options bg_opts = {
+-		.border_colors = (float *[1]) { theme->osd_border_color },
+-		.nr_borders = 1,
+-		.border_width = theme->osd_border_width,
+-		.bg_color = theme->osd_bg_color,
+-		.width = items_width + 2 * padding,
+-		.height = items_height + 2 * padding,
+-	};
+-	struct lab_scene_rect *bg =
+-		lab_scene_rect_create(osd_output->tree, &bg_opts);
+-	wlr_scene_node_lower_to_bottom(&bg->tree->node);
++	struct wlr_scene_rect *bg = lab_wlr_scene_rect_create(osd_output->tree,
++		osd_width, osd_height, switcher_theme->bg_color);
++	wlr_scene_node_lower_to_bottom(&bg->node);
+ 
+ 	/* center */
+-	struct wlr_box output_box;
+-	wlr_output_layout_get_box(server.output_layout, output->wlr_output,
+-		&output_box);
+-	int lx = output_box.x + (output_box.width - bg_opts.width) / 2;
+-	int ly = output_box.y + (output_box.height - bg_opts.height) / 2;
+-	wlr_scene_node_set_position(&osd_output->tree->node, lx, ly);
++	wlr_scene_node_set_position(&osd_output->tree->node,
++		area.x + (area.width - osd_width) / 2,
++		area.y + (area.height - osd_height) / 2);
++	wlr_scene_node_set_enabled(&osd_output->tree->node, true);
+ }
+ 
+ static void
+@@ -311,12 +516,8 @@ cycle_osd_thumbnail_update(struct cycle_osd_output *osd_output)
+ 
+ 	struct cycle_osd_thumbnail_item *item;
+ 	wl_list_for_each(item, &osd_output->items, base.link) {
+-		bool active = (item->base.view == server.cycle.selected_view);
+-		wlr_scene_node_set_enabled(&item->active_bg->tree->node, active);
+-		wlr_scene_node_set_enabled(
+-			&item->active_label->scene_buffer->node, active);
+-		wlr_scene_node_set_enabled(
+-			&item->normal_label->scene_buffer->node, !active);
++		wlr_scene_node_set_enabled(&item->active_bg->tree->node,
++			item->base.view == server.cycle.selected_view);
+ 	}
+ }
+ 
+diff --git a/src/theme.c b/src/theme.c
+index e28b58a..a2f9fd2 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -666,6 +666,7 @@ theme_builtin(struct theme *theme)
+ 	theme->osd_window_switcher_thumbnail.item_height = 250;
+ 	theme->osd_window_switcher_thumbnail.item_padding = 10;
+ 	theme->osd_window_switcher_thumbnail.item_active_border_width = 2;
++	theme->osd_window_switcher_thumbnail.bg_color[0] = FLT_MIN;
+ 	theme->osd_window_switcher_thumbnail.item_active_border_color[0] = FLT_MIN;
+ 	theme->osd_window_switcher_thumbnail.item_active_bg_color[0] = FLT_MIN;
+ 	theme->osd_window_switcher_thumbnail.item_icon_size = 60;
+@@ -1103,6 +1104,9 @@ entry(struct theme *theme, const char *key, const char *value)
+ 		switcher_thumb_theme->padding = get_int_if_positive(
+ 			value, "osd.window-switcher.style-thumbnail.padding");
+ 	}
++	if (match_glob(key, "osd.window-switcher.style-thumbnail.bg.color")) {
++		parse_color(value, switcher_thumb_theme->bg_color);
++	}
+ 	if (match_glob(key, "osd.window-switcher.style-thumbnail.item.width")) {
+ 		switcher_thumb_theme->item_width = get_int_if_positive(
+ 			value, "osd.window-switcher.style-thumbnail.item.width");
+@@ -1865,6 +1869,10 @@ post_processing(struct theme *theme)
+ 		blend_color_with_bg(switcher_classic_theme->item_active_bg_color,
+ 			theme->osd_label_text_color, 0.15, theme->osd_bg_color);
+ 	}
++	if (switcher_thumb_theme->bg_color[0] == FLT_MIN) {
++		memcpy(switcher_thumb_theme->bg_color, theme->osd_bg_color,
++			sizeof(switcher_thumb_theme->bg_color));
++	}
+ 	if (switcher_thumb_theme->item_active_border_color[0] == FLT_MIN) {
+ 		blend_color_with_bg(switcher_thumb_theme->item_active_border_color,
+ 			theme->osd_label_text_color, 0.50, theme->osd_bg_color);
