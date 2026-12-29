@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 18:50:21 +0700
+Subject: [PATCH] keyboard: let keybinds work while a menu is open
+
+---
+ docs/labwc-config.5.scd  |  8 +++++++-
+ include/config/keybind.h |  1 +
+ src/config/rcxml.c       |  1 +
+ src/input/keyboard.c     | 20 +++++++++++++++++---
+ src/layers.c             |  5 +++++
+ 5 files changed, 31 insertions(+), 4 deletions(-)
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index 3a3c743..e8fa2b8 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -818,7 +818,7 @@ References:
+ 	it when switching back to the window. Default is global.
+ 
+ *<keyboard><keybind key="" layoutDependent="" onRelease="" allowWhenLocked=""
+-overrideInhibition="">*
++allowInMenu="" overrideInhibition="">*
+ 	Define a *key* binding in the format *modifier-key*, where supported
+ 	modifiers are:
+ 	- S (shift)
+@@ -866,6 +866,12 @@ overrideInhibition="">*
+ 	*allowWhenLocked* [yes|no]
+ 	Make this keybind work even if the screen is locked. Default is no.
+ 
++	*allowInMenu* [yes|no]
++	Make this keybind work while a menu of labwc is open. The menu stays
++	open, so a keybind that takes a picture of the screen has it in the
++	picture. Without this, a keybind with W closes the menu first, and all
++	others belong to the menu. Default is no.
++
+ 	*overrideInhibition* [yes|no]
+ 	Make this keybind work even if the view inhibits keybinds.
+ 	This can be used to prevent W-Tab and similar keybinds from being
+diff --git a/include/config/keybind.h b/include/config/keybind.h
+index d02de38..37b6ad1 100644
+--- a/include/config/keybind.h
++++ b/include/config/keybind.h
+@@ -20,6 +20,7 @@ struct keybind {
+ 	size_t keycodes_len;
+ 	int keycodes_layout;
+ 	bool allow_when_locked;
++	bool allow_in_menu;
+ 	struct wl_list actions;  /* struct action.link */
+ 	struct wl_list link;     /* struct rcxml.keybinds */
+ 	bool on_release;
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index 40fbb30..45e6207 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -607,6 +607,7 @@ fill_keybind(xmlNode *node)
+ 	lab_xml_get_bool(node, "onRelease", &keybind->on_release);
+ 	lab_xml_get_bool(node, "layoutDependent", &keybind->use_syms_only);
+ 	lab_xml_get_bool(node, "allowWhenLocked", &keybind->allow_when_locked);
++	lab_xml_get_bool(node, "allowInMenu", &keybind->allow_in_menu);
+ 	lab_xml_get_bool(node, "overrideInhibition", &keybind->override_inhibition);
+ 
+ 	append_parsed_actions(node, &keybind->actions);
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index a9c0f90..8378992 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -519,6 +519,9 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+ 				cur_keybind = NULL;
+ 				return LAB_KEY_HANDLED_TRUE;
+ 			}
++			if (server.input_mode == LAB_INPUT_STATE_MENU) {
++				menu_close_root();
++			}
+ 			actions_run(NULL, &cur_keybind->actions, NULL);
+ 			return LAB_KEY_HANDLED_TRUE;
+ 		} else {
+@@ -556,9 +559,20 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+ 	 */
+ 	if (!locked) {
+ 		if (server.input_mode == LAB_INPUT_STATE_MENU) {
+-			key_state_store_pressed_key_as_bound(event->keycode);
+-			handle_menu_keys(&keyinfo.translated);
+-			return LAB_KEY_HANDLED_TRUE;
++			struct keybind *keybind =
++				match_keybinding(&keyinfo, keyboard->is_virtual);
++			bool with_logo = keyinfo.modifiers & WLR_MODIFIER_LOGO;
++			if (keybind && with_logo && !keybind->allow_in_menu) {
++				/* It works as if there was no menu */
++				menu_close_root();
++			} else if (!keybind || !keybind->allow_in_menu) {
++				cur_keybind = NULL;
++				key_state_store_pressed_key_as_bound(event->keycode);
++				if (!with_logo) {
++					handle_menu_keys(&keyinfo.translated);
++				}
++				return LAB_KEY_HANDLED_TRUE;
++			}
+ 		} else if (server.input_mode == LAB_INPUT_STATE_CYCLE) {
+ 			if (handle_cycle_view_key(&keyinfo)) {
+ 				key_state_store_pressed_key_as_bound(event->keycode);
+diff --git a/src/layers.c b/src/layers.c
+index 593fbee..7ef2ca9 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -22,6 +22,7 @@
+ #include "config/rcxml.h"
+ #include "first-picture.h"
+ #include "labwc.h"
++#include "menu/menu.h"
+ #include "node.h"
+ #include "output.h"
+ #include "popup-effects.h"
+@@ -231,6 +232,10 @@ layer_try_set_focus(struct seat *seat, struct wlr_layer_surface_v1 *layer_surfac
+ 	case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE:
+ 		wlr_log(WLR_DEBUG, "interactive-exclusive '%p'", layer_surface);
+ 		if (has_precedence(seat, layer_surface->current.layer)) {
++			if (server.input_mode == LAB_INPUT_STATE_MENU) {
++				/* It would keep all keys and clicks for itself */
++				menu_close_root();
++			}
+ 			seat_set_focus_layer(seat, layer_surface);
+ 		}
+ 		break;
