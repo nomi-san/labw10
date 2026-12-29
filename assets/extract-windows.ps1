@@ -82,6 +82,9 @@ $glyphs = [ordered]@{
 	music = 0xEC4F; video = 0xE714; 'personal-folder' = 0xEC25; 'all-apps' = 0xE71D
 	# of the list of system icons
 	clock = 0xE121; notes = 0xEC42
+	# of the snipping bar and Photo Viewer
+	'snip-rectangle' = 0xF407; 'snip-freeform' = 0xF408; 'snip-window' = 0xF7ED; 'snip-close' = 0xEDAE; fit = 0xE9A6; minus = 0xE738; fullscreen = 0xE740; 'fullscreen-end' = 0xE73F; rotate = 0xE7AD; edit = 0xE70F
+	undo = 0xE7A7; redo = 0xE7A6; pen = 0xE76D; highlighter = 0xE7E6; eraser = 0xE75C; crop = 0xE7A8; copy = 0xE8C8; save = 0xE74E
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93

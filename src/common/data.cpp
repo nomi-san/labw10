@@ -180,6 +180,15 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
         {QStringLiteral("clock"), QStringLiteral("clock")}, {QStringLiteral("globe"), QStringLiteral("globe")}, {QStringLiteral("notes"), QStringLiteral("dialog-messages")},
+        {QStringLiteral("snip-rectangle"), QStringLiteral("select-rectangular")}, {QStringLiteral("snip-freeform"), QStringLiteral("edit-select-lasso")},
+        {QStringLiteral("snip-window"), QStringLiteral("window")}, {QStringLiteral("snip-close"), QStringLiteral("window-close-symbolic")},
+        {QStringLiteral("fit"), QStringLiteral("zoom-fit-best")}, {QStringLiteral("minus"), QStringLiteral("list-remove")},
+        {QStringLiteral("fullscreen"), QStringLiteral("view-fullscreen")}, {QStringLiteral("fullscreen-end"), QStringLiteral("view-restore")},
+        {QStringLiteral("rotate"), QStringLiteral("object-rotate-right")}, {QStringLiteral("edit"), QStringLiteral("document-edit")},
+        {QStringLiteral("undo"), QStringLiteral("edit-undo")}, {QStringLiteral("redo"), QStringLiteral("edit-redo")},
+        {QStringLiteral("pen"), QStringLiteral("draw-freehand")}, {QStringLiteral("highlighter"), QStringLiteral("draw-highlight")},
+        {QStringLiteral("eraser"), QStringLiteral("draw-eraser")}, {QStringLiteral("crop"), QStringLiteral("transform-crop")},
+        {QStringLiteral("copy"), QStringLiteral("edit-copy")}, {QStringLiteral("save"), QStringLiteral("document-save")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7, battery-charging-7 and battery-saver-7 to battery-070, battery-070-charging and battery-070-profile-powersave
