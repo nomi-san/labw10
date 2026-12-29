@@ -178,6 +178,10 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	! still && ! is menus=false || change="$change /<menu>/,/<.menu>/s|<animations>yes<|<animations>no<|;"
 	! is shadows=false && ! is windowShadow=false || change="$change /<theme>/,/<.theme>/s|<dropShadows>yes<|<dropShadows>no<|;"
 	! is shadows=false && ! is menuShadow=false || change="$change /<menu>/,/<.menu>/s|<dropShadows>yes<|<dropShadows>no<|;"
+	if [ "$config" != "$prefix/share/labw10/labwc" ] && ! grep -q labw10-add-display "$config/rc.xml"; then
+		rules=$(grep 'identifier="labw10-[a-z]*-display-' "$prefix/share/labw10/labwc/rc.xml" | tr '\n' ' ') # for virtual displays
+		change="$change s|</[a-z]*_config>|<windowRules>$rules</windowRules>&|;"
+	fi
 	if [ -n "$change" ]; then
 		rm "$run/rc.xml"
 		sed "$change" "$config/rc.xml" >"$run/rc.xml"

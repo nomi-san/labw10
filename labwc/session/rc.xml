@@ -75,6 +75,11 @@
         <action name="ToggleAlwaysOnBottom"/><action name="ToggleAlwaysOnTop"/><action name="ToggleAlwaysOnTop"/><action name="Lower"/><action name="Raise"/>
       </then></action>
     </windowRule>
+    <!-- Virtual displays, see src/common/displays.h. labw10-session adds these four lines to a copy of your own that lacks them. -->
+    <windowRule identifier="labw10-add-display-1" skipTaskbar="yes"><action name="VirtualOutputAdd" output_name="labw10-1"/></windowRule>
+    <windowRule identifier="labw10-add-display-2" skipTaskbar="yes"><action name="VirtualOutputAdd" output_name="labw10-2"/></windowRule>
+    <windowRule identifier="labw10-remove-display-1" skipTaskbar="yes"><action name="VirtualOutputRemove" output_name="labw10-1"/></windowRule>
+    <windowRule identifier="labw10-remove-display-2" skipTaskbar="yes"><action name="VirtualOutputRemove" output_name="labw10-2"/></windowRule>
   </windowRules>
   <windowSwitcher><osd show="yes" style="thumbnail" thumbnailLabelFormat="%T"/></windowSwitcher>
   <menu>
