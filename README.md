@@ -20,6 +20,9 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
   your distribution.
 - **Popups** for volume, network, Bluetooth, battery, calendar and notifications, with switches for Bluetooth, night light and
   battery saver.
+- **Snips** of the screen with Win+Shift+S. They are ready to paste at once, and a click on the notification opens them for
+  marking and cropping.
+- **Photo Viewer** for pictures of all usual kinds, from JPEG to WebP and AVIF, with pens and cropping.
 - **Several screens** that you arrange with the mouse, a projector with Win+P, and virtual displays that other devices can
   show over the network.
 - **Night light** with warm colors, at set hours or from sunset to sunrise.
@@ -155,6 +158,40 @@ Some things are different from Windows:
 - **New** in the right-click menu also offers what you put into your `Templates` folder.
 - Programs that still use the older window system X11 can take files, but dragging something out of them does not work yet.
   Copying and pasting does.
+
+## Snips and photos
+
+Win+Shift+S freezes the screens and shows a bar with four ways to take a snip:
+
+| Button | What it takes |
+| --- | --- |
+| Rectangle | the area that you drag over |
+| Freeform | what you draw a line around. Everything else becomes transparent |
+| Window | the window that you click on, or the whole screen if you click on the desktop |
+| Full screen | all screens in one picture |
+
+You can paste the snip right away. A click on its notification opens it in **Photo Viewer**, where you can mark and crop it.
+Every change is copied again by itself. The last ten snips stay in the notification list until you remove them or sign out. They
+are only in memory, so save the ones that you want to keep with Ctrl+S.
+
+If you need some seconds to prepare the screen, search for "snip" and choose "Snip in 3 seconds", or 5 or 10.
+
+Photo Viewer opens when you double-click a picture:
+
+| Keys | Action |
+| --- | --- |
+| Left, Right | the picture before or after this one in the folder |
+| mouse wheel, double click | zoom, or switch between the whole picture and its actual size |
+| F11 | full screen |
+| Ctrl+E | mark and crop. Shift draws straight lines, and a second click on a pen shows its colors, sizes and arrows |
+| Ctrl+, Ctrl+. | rotate left, rotate right |
+| Delete, Ctrl+Z | to the Recycle Bin, and back |
+
+- Rotating is saved in the file if no quality gets lost, which is so for JPEG, PNG, TIFF and BMP. Other pictures only turn in
+  the window, and **Save as** keeps the result. Marks and cropping are only saved when you say so.
+- HEIC, the format of iPhone photos, works on Debian and Arch. Fedora and openSUSE leave its decoder out. The package
+  `libheif-freeworld` from RPM Fusion or `libheif-HEIF` from Packman brings it.
+- To use another program for pictures, right-click one and choose **Open with**.
 
 ## Task Manager
 
@@ -347,7 +384,10 @@ again.
 | Win+Up, Win+Down | maximize or restore, minimize |
 | Win+Shift+Left, Win+Shift+Right | move the window to another display |
 | Alt+Tab, Alt+F4, Alt+Space | switch, close, system menu |
-| Print | screenshot to `Pictures/Screenshots` |
+| Win+Shift+S | [snip](#snips-and-photos) a part of the screen |
+| Print | copy the whole screen |
+| Alt+Print | copy the active window |
+| Win+Print | save the whole screen to `Pictures/Screenshots` |
 
 ## Not there yet
 
@@ -363,6 +403,7 @@ again.
 | --- | --- |
 | `src/shell` | taskbar, start menu, popups, wallpaper, the icons on the desktop |
 | `src/files` | copies, moves and deletes files, with all windows that belong to it |
+| `src/photos` | Photo Viewer, also for marking and cropping snips |
 | `src/thumbnailer` | makes the small previews of pictures, in a program of its own |
 | `src/settings` | the Settings app |
 | `src/taskmgr` | Task Manager, the Run window, and the small service that reads numbers as root |
