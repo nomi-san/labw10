@@ -36,7 +36,7 @@ static constexpr uint shift = 1, control = 4; // as they are in every keymap
 
 struct PastingEvents {
     static inline const labw10_text_cursor_v1_listener cursor = {
-        .place = [](void *data, auto *, int32_t x, int32_t y, int32_t w, int32_t h) { static_cast<Pasting *>(data)->found({x, y, qMax(w, 1), qMax(h, 1)}); },
+        .place = [](void *data, auto *, int32_t x, int32_t y, int32_t w, int32_t h) { static_cast<Pasting *>(data)->found({x, y, qMax(w, 1), h}); },
         .unknown = [](void *data, auto *) { static_cast<Pasting *>(data)->found({}); },
     };
     static inline const wl_registry_listener registry = {
@@ -77,8 +77,9 @@ void Pasting::findCursor(std::function<void(const QRect &)> answer)
 
 void Pasting::found(QRect at)
 {
-    // Programs made with Qt also tell a place for lists of files and the like. That is an entry of the list, or the middle of it.
-    if (at.width() > 64 || at.height() > 240)
+    // A list of files tells the place of an entry, because that can get a new name. Our style for Qt makes the height 0 where no text
+    // can be entered at all.
+    if (at.width() > 64 || at.height() < 1 || at.height() > 240)
         at = {};
     if (!m_waiting.isEmpty())
         m_waiting.takeFirst()(at);

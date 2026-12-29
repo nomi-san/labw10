@@ -84,6 +84,23 @@ private:
 };
 #endif
 
+// A button and the like tells the middle of itself as the place of its text cursor, and Win+V would open its list there.
+class CursorRepair : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() != QEvent::InputMethodQuery || !o->isWidgetType() || static_cast<QWidget *>(o)->testAttribute(Qt::WA_InputMethodEnabled))
+            return false;
+        o->event(e);
+        static_cast<QInputMethodQueryEvent *>(e)->setValue(Qt::ImCursorRectangle, QRect());
+        return true;
+    }
+};
+
 // The chosen entry of a menu stays a little longer than the rest and fades out. labwc does this. It takes the entry from the input
 // region, which the menu limits to it here right before it closes.
 class ChosenEntry : public QObject
@@ -138,6 +155,7 @@ void Labw10Style::setUpApplication()
     if (!std::exchange(once, false))
         return;
     qApp->installEventFilter(new ChosenEntry(qApp));
+    qApp->installEventFilter(new CursorRepair(qApp));
 #if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
     qApp->installEventFilter(new ScaleRepair(qApp));
 #endif
