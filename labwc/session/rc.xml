@@ -106,6 +106,8 @@
     <keybind key="W-d"><action name="Unfocus"/><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-e"><action name="Execute" command="sh -c 'labw10-shell files || pcmanfm-qt'"/></keybind>
     <keybind key="W-i"><action name="Execute" command="labw10-settings"/></keybind>
+    <keybind key="W-p"><action name="Execute" command="labw10-shell project"/></keybind>
+    <keybind key="XF86Display"><action name="Execute" command="labw10-shell project"/></keybind>
     <keybind key="W-r"><action name="Execute" command="labw10-taskmgr --run"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="labw10-taskmgr"/></keybind>
     <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>

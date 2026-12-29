@@ -28,6 +28,7 @@
 #include "power.h"
 #include "powercare.h"
 #include "preview.h"
+#include "project.h"
 #include "search.h"
 #include "standby.h"
 #include "start.h"
@@ -349,6 +350,7 @@ void Shell::createPopups()
     add(BluetoothList, new BluetoothPanel, Flyout::AtTray, "labw10-bluetooth");
     connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
     add(Overflow, new TrayOverflow, Flyout::AtAnchor, "labw10-overflow");
+    add(Project, new ProjectPanel, Flyout::AtSide, "labw10-project");
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) searchInput()->setText({}); });
     connect(searchInput(), &QLineEdit::textEdited, this, [this] { // typed or pasted into the start menu, and so it takes its place
         if (isOpen(Start) && !isOpen(Search)) {
@@ -392,6 +394,7 @@ void Shell::toggle(Popup p, QScreen *screen, int along)
         case NotificationList: setUnread(0); Backlight::instance()->refresh(); break;
         case BluetoothList: static_cast<BluetoothPanel *>(f->content())->reset(); break;
         case Overflow: f->setAnchor(along); break;
+        case Project: static_cast<ProjectPanel *>(f->content())->reset(); break;
         default: break;
         }
     }
@@ -441,6 +444,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"volume") toggle(Volume, m_main);
     else if (c == u"network") toggle(NetworkList, m_main);
     else if (c == u"bluetooth") toggle(BluetoothList, m_main);
+    else if (c == u"project") isOpen(Project) ? static_cast<ProjectPanel *>(m_popups[Project]->content())->next() : toggle(Project, m_main);
     else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
     else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());

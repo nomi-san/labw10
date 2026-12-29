@@ -24,7 +24,7 @@ public:
     static Shell *instance();
     void start();
 
-    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, PopupCount };
+    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, Project, PopupCount };
     // "along" matters only for Overflow. It is the place of its arrow on the taskbar.
     void toggle(Popup popup, QScreen *screen, int along = 0);
     bool isOpen(Popup popup, const QScreen *screen = nullptr) const; // on that screen, or on any
