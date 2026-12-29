@@ -89,6 +89,7 @@ $glyphs = [ordered]@{
 	# of the snipping bar and Photo Viewer
 	'snip-rectangle' = 0xF407; 'snip-freeform' = 0xF408; 'snip-window' = 0xF7ED; 'snip-close' = 0xEDAE; fit = 0xE9A6; minus = 0xE738; fullscreen = 0xE740; 'fullscreen-end' = 0xE73F; rotate = 0xE7AD; edit = 0xE70F
 	undo = 0xE7A7; redo = 0xE7A6; pen = 0xE76D; highlighter = 0xE7E6; eraser = 0xE75C; crop = 0xE7A8; copy = 0xE8C8; save = 0xE74E
+	clipboard = 0xE77F; pinned = 0xE840
 }
 0..9 | ForEach-Object { $glyphs["battery-$_"] = 0xE850 + $_ }; $glyphs['battery-10'] = 0xE83F
 0..8 | ForEach-Object { $glyphs["battery-charging-$_"] = 0xE85A + $_ }; $glyphs['battery-charging-9'] = 0xE83E; $glyphs['battery-charging-10'] = 0xEA93
@@ -98,7 +99,9 @@ foreach ($k in $glyphs.Keys) { [Glyphs]::Save('Segoe MDL2 Assets', $glyphs[$k], 
 [Glyphs]::SaveFitted('Segoe UI Symbol', 0xE2F9, 'gear', $sizes, "$Out\glyphs", 0.75)
 if ([Glyphs]::Add("$R\Windows.UI.SettingsAppThreshold\SystemSettings\Assets\Fonts\SetMDL2.ttf")) { [Glyphs]::Save('Settings MDL2 Assets', 0xEA6B, 'help', $sizes, "$Out\glyphs") }
 else { [Glyphs]::Save('Segoe MDL2 Assets', 0xE897, 'help', $sizes, "$Out\glyphs") }
-"symbols              $($glyphs.Count + 2)"
+# the smiling clipboard of Win+V. Older builds of Windows do not have it.
+if ([Glyphs]::Add("$env:windir\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\Assets\Fonts\AXPMDL2.ttf")) { [Glyphs]::Save('AXP MDL2 Assets', 0xF6DE, 'clipboard-smile', (80, 100, 125, 150, 200), "$Out\glyphs") }
+"symbols              $($glyphs.Count + 3)"
 
 # The "Windows Default" pointers, or with -MyPointers the ones this PC uses.
 $names = [ordered]@{

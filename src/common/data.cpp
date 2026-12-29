@@ -189,6 +189,8 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("pen"), QStringLiteral("draw-freehand")}, {QStringLiteral("highlighter"), QStringLiteral("draw-highlight")},
         {QStringLiteral("eraser"), QStringLiteral("draw-eraser")}, {QStringLiteral("crop"), QStringLiteral("transform-crop")},
         {QStringLiteral("copy"), QStringLiteral("edit-copy-symbolic")}, {QStringLiteral("save"), QStringLiteral("document-save-symbolic")},
+        {QStringLiteral("clipboard"), QStringLiteral("edit-paste-symbolic")}, {QStringLiteral("clipboard-smile"), QStringLiteral("labw10-clipboard")},
+        {QStringLiteral("pinned"), QStringLiteral("window-pin")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7, battery-charging-7 and battery-saver-7 to battery-070, battery-070-charging and battery-070-profile-powersave
