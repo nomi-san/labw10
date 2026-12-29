@@ -181,14 +181,14 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
         {QStringLiteral("clock"), QStringLiteral("clock")}, {QStringLiteral("globe"), QStringLiteral("globe")}, {QStringLiteral("notes"), QStringLiteral("dialog-messages")},
         {QStringLiteral("snip-rectangle"), QStringLiteral("select-rectangular")}, {QStringLiteral("snip-freeform"), QStringLiteral("edit-select-lasso")},
-        {QStringLiteral("snip-window"), QStringLiteral("window")}, {QStringLiteral("snip-close"), QStringLiteral("window-close-symbolic")},
+        {QStringLiteral("snip-window"), QStringLiteral("window-symbolic")}, {QStringLiteral("snip-close"), QStringLiteral("window-close-symbolic")},
         {QStringLiteral("fit"), QStringLiteral("zoom-fit-best")}, {QStringLiteral("minus"), QStringLiteral("list-remove")},
         {QStringLiteral("fullscreen"), QStringLiteral("view-fullscreen")}, {QStringLiteral("fullscreen-end"), QStringLiteral("view-restore")},
-        {QStringLiteral("rotate"), QStringLiteral("object-rotate-right")}, {QStringLiteral("edit"), QStringLiteral("document-edit")},
-        {QStringLiteral("undo"), QStringLiteral("edit-undo")}, {QStringLiteral("redo"), QStringLiteral("edit-redo")},
+        {QStringLiteral("rotate"), QStringLiteral("object-rotate-right")}, {QStringLiteral("edit"), QStringLiteral("document-edit-symbolic")},
+        {QStringLiteral("undo"), QStringLiteral("edit-undo-symbolic")}, {QStringLiteral("redo"), QStringLiteral("edit-redo-symbolic")},
         {QStringLiteral("pen"), QStringLiteral("draw-freehand")}, {QStringLiteral("highlighter"), QStringLiteral("draw-highlight")},
         {QStringLiteral("eraser"), QStringLiteral("draw-eraser")}, {QStringLiteral("crop"), QStringLiteral("transform-crop")},
-        {QStringLiteral("copy"), QStringLiteral("edit-copy")}, {QStringLiteral("save"), QStringLiteral("document-save")},
+        {QStringLiteral("copy"), QStringLiteral("edit-copy-symbolic")}, {QStringLiteral("save"), QStringLiteral("document-save-symbolic")},
     };
     QString icon = names.value(name);
     if (name.startsWith(u"battery-")) // battery-7, battery-charging-7 and battery-saver-7 to battery-070, battery-070-charging and battery-070-profile-powersave
