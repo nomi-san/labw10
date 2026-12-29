@@ -21,3 +21,9 @@ private:
     void read(const QByteArray &edid); // the description of itself that a monitor sends
     void ask(const QString &card, quint32 connector);
 };
+
+namespace Labw10 {
+// Whether the display hardware can change the colours of this screen, or of any one that is connected. The answer of labwc
+// is no help, because the driver of VMware accepts other colours and never shows them.
+bool canTint(const QString &screen = {});
+}

@@ -45,6 +45,10 @@ add_library(screens STATIC common/outputs.cpp common/outputs.h common/screenfact
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
+# The night light. For the shell, the login screen and the Settings app.
+add_library(nightlight STATIC common/nightlight.cpp common/nightlight.h common/sun.cpp common/sun.h)
+target_link_libraries(nightlight PUBLIC screens)
+
 # How long nobody has used the computer, and dark screens. For the shell and the lock screen.
 find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
 add_library(idle STATIC common/idle.cpp common/idle.h)
@@ -94,6 +98,8 @@ if(LABW10_TESTS)
 	add_executable(test-undo ../tests/undo.cpp)
 	add_executable(test-webdrop ../tests/webdrop.cpp)
 	add_executable(test-filejob ../tests/filejob.cpp files/filejob.cpp files/filejob.h)
+	add_executable(test-nightlight ../tests/nightlight.cpp)
+	target_link_libraries(test-nightlight PRIVATE nightlight)
 	add_executable(test-screenfacts ../tests/screenfacts.cpp)
 	target_link_libraries(test-screenfacts PRIVATE screens)
 	foreach(name accent apps arrange backdrop bins desktop fileclip filejob files runnable shortcut undo webdrop)

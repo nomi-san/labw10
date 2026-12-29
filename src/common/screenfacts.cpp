@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 
 #include <cerrno>
 #include <drm/drm.h>
@@ -13,6 +14,8 @@
 #include <unistd.h>
 
 static QString tr(const char *text) { return QCoreApplication::translate("display", text); }
+
+static const QString root = QStringLiteral("/sys/class/drm/");
 
 static QByteArray contents(const QString &file)
 {
@@ -31,7 +34,6 @@ static QString plugOf(const QString &screen)
 
 ScreenFacts::ScreenFacts(const ScreenInfo &s)
 {
-    static const QString root = QStringLiteral("/sys/class/drm/");
     const QString own = QDir(root).entryList({QStringLiteral("card*-") + s.name}).value(0);
     if (!own.isEmpty()) {
         plug = plugOf(s.name);
@@ -101,12 +103,12 @@ public:
         return answer == 0;
     }
 
-    QHash<QByteArray, quint64> properties(quint32 connector) const
+    QHash<QByteArray, quint64> properties(quint32 of, quint32 kind) const
     {
         QHash<QByteArray, quint64> found;
         drm_mode_obj_get_properties all{};
-        all.obj_id = connector;
-        all.obj_type = DRM_MODE_OBJECT_CONNECTOR;
+        all.obj_id = of;
+        all.obj_type = kind;
         if (!ask(DRM_IOCTL_MODE_OBJ_GETPROPERTIES, all)) // only counts them
             return found;
         QList<quint32> ids(all.count_props);
@@ -146,7 +148,7 @@ void ScreenFacts::ask(const QString &card, quint32 connector)
 {
     const int panel = std::exchange(depth, 0); // what the monitor can show at best
     const Driver driver(card);
-    const auto known = driver.properties(connector);
+    const auto known = driver.properties(connector, DRM_MODE_OBJECT_CONNECTOR);
     hdr = known.value("HDR_OUTPUT_METADATA");
     if (const auto v = known.constFind("vrr_capable"); v != known.cend())
         varies = *v != 0;
@@ -173,4 +175,37 @@ void ScreenFacts::ask(const QString &card, quint32 connector)
     for (int limit : {panel, int(known.value("max bpc"))}) // of the monitor and of the cable
         if (depth && limit)
             depth = qMin(depth, limit);
+}
+
+static bool cardCanTint(const QString &card)
+{
+    const Driver driver(card);
+    drm_mode_card_res all{};
+    if (!driver.ask(DRM_IOCTL_MODE_GETRESOURCES, all) || !all.count_crtcs) // only counts them
+        return false;
+    QList<quint32> parts(all.count_crtcs); // that send pictures to screens
+    all = {};
+    all.count_crtcs = quint32(parts.size());
+    all.crtc_id_ptr = quintptr(parts.data());
+    if (!driver.ask(DRM_IOCTL_MODE_GETRESOURCES, all))
+        return false;
+    if (driver.properties(parts.first(), DRM_MODE_OBJECT_CRTC).contains("GAMMA_LUT"))
+        return true;
+    const QString name = QFileInfo(root + card + QStringLiteral("/device/driver")).symLinkTarget();
+    return name.endsWith(u"/radeon") || name.endsWith(u"/amdgpu"); // old cards can do it without saying so
+}
+
+bool Labw10::canTint(const QString &screen)
+{
+    static QHash<QString, bool> known; // of each card
+    for (const QString &c : QDir(root).entryList({screen.isEmpty() ? QStringLiteral("card*-*") : QStringLiteral("card*-") + screen})) {
+        if (contents(root + c + QStringLiteral("/status")).trimmed() != "connected")
+            continue;
+        const QString card = c.section(u'-', 0, 0);
+        if (!known.contains(card))
+            known.insert(card, cardCanTint(card));
+        if (known.value(card))
+            return true;
+    }
+    return false;
 }
