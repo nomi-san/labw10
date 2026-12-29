@@ -23,6 +23,7 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
 - **Snips** of the screen with Win+Shift+S. They are ready to paste at once, and a click on the notification opens them for
   marking and cropping.
 - **Photo Viewer** for pictures of all usual kinds, from JPEG to WebP and AVIF, with pens and cropping.
+- **Clipboard history** with Win+V, for the texts and pictures that you copied lately. It is off until you turn it on.
 - **Several screens** that you arrange with the mouse, a projector with Win+P, and virtual displays that other devices can
   show over the network.
 - **Night light** with warm colors, at set hours or from sunset to sunrise.
@@ -30,7 +31,8 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
   saver.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
 - **Animations and shadows** as in Windows 10, for windows, menus, the taskbar and its popups. You can turn off each kind.
-- **Settings app** for displays, power, background, colors, fonts, the lock screen, Start, the taskbar and visual effects.
+- **Settings app** for displays, power, the clipboard, background, colors, fonts, the lock screen, Start, the taskbar and
+  visual effects.
 - **Task Manager** with processes, performance graphs, startup programs, details and services.
 - **Login and lock screen** with a picture of their own, the large clock, and a sign-in page with a power menu. The login
   screen can start other desktops too.
@@ -193,6 +195,29 @@ Photo Viewer opens when you double-click a picture:
   `libheif-freeworld` from RPM Fusion or `libheif-HEIF` from Packman brings it.
 - To use another program for pictures, right-click one and choose **Open with**.
 
+## Clipboard
+
+Win+V shows the last 25 texts and pictures that you copied. This is off at first, and the window offers to turn it on. A click
+on one of them pastes it into the program you are using.
+
+| Keys | Action |
+| --- | --- |
+| Up, Down, Home, End | choose one |
+| Enter | paste it |
+| T | paste only its text, without colors and sizes |
+| P, U | pin it, unpin it |
+| Delete | remove it |
+| Esc, Win+V | close the window |
+
+- The list is only in memory, and it is gone when you sign out. What you pin is saved as a file, which only you can read. It is
+  not encrypted.
+- Programs can mark what you copy as secret, and then it is not in the list. Password managers do that, and Firefox in private
+  windows. Chromium does not.
+- Copied files are not in the list, and nothing that is larger than 50 MB.
+- The window opens at the text cursor. Older programs that use X11 do not tell where that is. For them, it opens at the lower
+  right of the screen.
+- What you copied last stays there when you close its program, also while the list is off.
+
 ## Task Manager
 
 Ctrl+Shift+Esc opens it, or a right-click on the taskbar. It starts as a small list of the open programs. **More details**
@@ -242,6 +267,7 @@ Win+I opens the Settings app. Changes apply at once.
 | Display | brightness, night light, scale, resolution, orientation, refresh rate, how several screens are arranged, virtual displays, the details of each screen, and the graphics settings |
 | Power & sleep | when the screen goes off and the computer sleeps, and the power mode |
 | Battery | battery saver. This page is only there on computers with a battery |
+| Clipboard | whether Win+V shows what you copied, and a button that clears the clipboard |
 | Background | a picture, a color, a slideshow, or a new picture every day |
 | Colors | the accent color, and whether the taskbar, Start and title bars show it |
 | Lock screen | the picture of the lock screen and the login screen |
@@ -378,6 +404,7 @@ again.
 | Win+E | file manager |
 | Win+I | Settings |
 | Win+P | projector or second screen |
+| Win+V | what you [copied](#clipboard) lately |
 | Win+D | show the desktop |
 | Win+L | lock |
 | Win+Left, Win+Right | snap the window to that half |
