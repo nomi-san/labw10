@@ -551,20 +551,22 @@ Slider::Slider(const QString &title, int width, QWidget *parent) : QSlider(Qt::H
     connect(&m_rest, &QTimer::timeout, this, [this] { tell(true); });
     setAccessibleName(title);
     setFocusPolicy(Qt::StrongFocus);
-    setMinimumHeight(51); // the style knows other sizes
+    setMinimumHeight(sizeHint().height()); // the style knows other sizes
     setRange(0, 100);
     setPageStep(10);
 }
 
 QRect Slider::thumb() const
 {
-    return {qRound(qreal(width() - thumbWidth) * (value() - minimum()) / qMax(1, maximum() - minimum())), lineHeight + 4, thumbWidth, 24};
+    return {qRound(qreal(width() - thumbWidth) * (value() - minimum()) / qMax(1, maximum() - minimum())), top(), thumbWidth, 24};
 }
+
+int Slider::top() const { return m_title.isEmpty() ? 2 : lineHeight + 4; }
 
 void Slider::tell(bool on)
 {
     m_rest.stop();
-    if (!on)
+    if (!on || m_quiet)
         return delete m_tip;
     auto *tip = static_cast<ValueTip *>(m_tip.data());
     if (!tip)
@@ -593,7 +595,7 @@ void Slider::paintEvent(QPaintEvent *)
     Ui::line(p, QPointF(), m_title);
     const QRect t = thumb();
     const int y = t.y() + 11, x = t.x();
-    const bool hot = underMouse() && !isSliderDown() && mapFromGlobal(QCursor::pos()).y() > lineHeight;
+    const bool hot = underMouse() && !isSliderDown() && mapFromGlobal(QCursor::pos()).y() > top() - 4;
     p.fillRect(0, y, width(), 2, ink(hot ? 60 : 40));
     p.fillRect(0, y, x, 2, isEnabled() ? Ui::accent() : ink(40));
     p.setRenderHint(QPainter::Antialiasing);
@@ -606,7 +608,7 @@ void Slider::follow(int x) { setValue(minimum() + qRound(qreal(x - thumbWidth / 
 
 void Slider::mousePressEvent(QMouseEvent *e)
 {
-    if (e->button() != Qt::LeftButton || e->position().y() < lineHeight)
+    if (e->button() != Qt::LeftButton || e->position().y() < top() - 4)
         return;
     setSliderDown(true);
     follow(int(e->position().x()));
@@ -719,7 +721,7 @@ void FocusRing::follow()
     else if (auto *t = qobject_cast<Toggle *>(w))
         r = QRect(r.topLeft() + t->place() - QPoint(4, 4), QSize(90, 27));
     else if (qobject_cast<Slider *>(w))
-        r.adjust(-4, lineHeight + 3, 4, -3); // below its title, 7 px wider on both sides
+        r.adjust(-4, r.height() - 29, 4, -3); // below its title, 7 px wider on both sides
     else
         r.setTop(r.top() + w->property("ringFrom").toInt()); // other controls with a title
     QWidget *on = w->parentWidget();

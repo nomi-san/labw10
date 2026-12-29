@@ -202,7 +202,8 @@ class Slider : public QSlider
 public:
     explicit Slider(const QString &title, int width = 280, QWidget *parent = nullptr); // as wide as a list
     ~Slider() override { delete m_tip; }
-    QSize sizeHint() const override { return {m_width, 51}; }
+    QSize sizeHint() const override { return {m_width, m_title.isEmpty() ? 30 : 51}; }
+    void setQuiet() { m_quiet = true; } // without that box
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -216,10 +217,12 @@ protected:
 
 private:
     QRect thumb() const;
+    int top() const; // of the thumb
     void follow(int x);
     void tell(bool on);
     QString m_title;
     int m_width;
+    bool m_quiet = false;
     QPointer<QWidget> m_tip;
     QTimer m_rest;
 };
