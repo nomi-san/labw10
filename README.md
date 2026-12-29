@@ -18,7 +18,11 @@ with the [labwc](https://labwc.github.io) window manager. The shell is written f
   edge of the screen, with small buttons, and hide itself. On several screens, every screen has one.
 - **Start menu** with an app list, tiles you can move and resize, and app search as you type. Its button shows the logo of
   your distribution.
-- **Popups** for volume, network, Bluetooth, battery, calendar and notifications.
+- **Popups** for volume, network, Bluetooth, battery, calendar and notifications, with switches for Bluetooth, night light and
+  battery saver.
+- **Several screens** that you arrange with the mouse, a projector with Win+P, and virtual displays that other devices can
+  show over the network.
+- **Night light** with warm colors, at set hours or from sunset to sunrise.
 - **Power settings** as on a Windows laptop: when the screen goes off and the computer sleeps, the power mode, and battery
   saver.
 - **Windows** with the familiar frame, system menu and snapping at the screen edges.
@@ -198,7 +202,7 @@ Win+I opens the Settings app. Changes apply at once.
 
 | Page | What you can change |
 | --- | --- |
-| Display | brightness, scale, resolution, orientation, refresh rate, how several screens are arranged, and the graphics settings |
+| Display | brightness, night light, scale, resolution, orientation, refresh rate, how several screens are arranged, virtual displays, the details of each screen, and the graphics settings |
 | Power & sleep | when the screen goes off and the computer sleeps, and the power mode |
 | Battery | battery saver. This page is only there on computers with a battery |
 | Background | a picture, a color, a slideshow, or a new picture every day |
@@ -221,6 +225,32 @@ settings are only there:
 | `[start]` | `height` | `605` |
 | `[taskbar]` | `searchPicture` | another SVG picture for the search box, or `off` |
 | `[power]` | `lockOnSleep` | `false` does not lock the screen before sleep |
+
+### Night light
+
+The switch is on the Display page and in the notifications popup. The link below it leads to the strength and the schedule.
+
+- **Set hours** or **Sunset to sunrise**. labw10 works out the sunset itself, from the city of your time zone and without the
+  internet. If you live far away from that city, this can be wrong by an hour or more. Then use set hours.
+- If you switch it by hand, that lasts until the next change in the schedule. The login screen follows it too.
+- The graphics card makes the colors warmer on its way to the screen, so games and videos stay as fast as before. Where its
+  driver cannot do that, as in VMware, the switch is not there.
+
+### Several screens and virtual displays
+
+- **Win+P** opens a panel for a projector or another screen: PC screen only, Duplicate, Extend, or Second screen only. The last
+  one asks whether you can see the picture. Without an answer, everything goes back after 15 seconds.
+- **A virtual display** exists only in memory. Another device can show it with a program such as Sunshine, but that has not
+  been tested yet. You can add two of them on the Display page, with up to 2560 × 1600 and 30, 60 or 120 Hz. They come back
+  when you sign in, and one real screen is always on then.
+- Win+Shift+Left and Win+Shift+Right move a window to another display, and back from one that you cannot see.
+
+Scripts can add and remove virtual displays too. A size or rate that is not possible becomes the closest one that is:
+
+```sh
+labw10-shell add-display 1920x1080@60
+labw10-shell remove-display
+```
 
 ### Graphics settings
 
@@ -310,16 +340,18 @@ again.
 | Win+A | notifications |
 | Win+E | file manager |
 | Win+I | Settings |
+| Win+P | projector or second screen |
 | Win+D | show the desktop |
 | Win+L | lock |
 | Win+Left, Win+Right | snap the window to that half |
 | Win+Up, Win+Down | maximize or restore, minimize |
+| Win+Shift+Left, Win+Shift+Right | move the window to another display |
 | Alt+Tab, Alt+F4, Alt+Space | switch, close, system menu |
 | Print | screenshot to `Pictures/Screenshots` |
 
 ## Not there yet
 
-- dark mode for programs, and a night light
+- dark mode for programs
 - names next to the icons on the taskbar
 - searching for files
 - a file manager of its own: folders open in PCManFM-Qt, or in the one you have chosen for the system
