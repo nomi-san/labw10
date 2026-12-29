@@ -43,6 +43,7 @@ add_executable(labw10-shell
 	renamefield.cpp renamefield.h
 	search.cpp search.h searchbox.cpp searchbox.h
 	shell.cpp shell.h
+	snips.cpp snips.h
 	standby.cpp standby.h
 	start.cpp start.h
 	startup.cpp startup.h
