@@ -102,6 +102,14 @@ protected:
     bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
 };
 
+// Makes a button a little smaller while it is held down
+class PressMotion : public QVariantAnimation
+{
+public:
+    explicit PressMotion(QAbstractButton *button);
+    void apply(QPainter &p) const; // before the button paints anything
+};
+
 class Button : public QPushButton
 {
     Q_OBJECT
@@ -114,7 +122,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    QVariantAnimation m_press;
+    PressMotion m_press{this};
     bool m_strong = false;
 };
 

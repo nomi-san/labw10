@@ -216,29 +216,36 @@ void Radio::paintEvent(QPaintEvent *)
 
 // -------------------------------------------------------------------------------------------------
 
-Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent)
+PressMotion::PressMotion(QAbstractButton *button)
 {
-    prepare(this);
-    // It becomes a little smaller while it is held down.
-    m_press.setStartValue(1.0);
-    m_press.setEndValue(0.97);
-    m_press.setEasingCurve(QEasingCurve::OutQuint);
-    const auto go = [this](QAbstractAnimation::Direction d) { m_press.setDuration(Effects::time(Effects::Controls, 167)); m_press.setDirection(d); m_press.start(); };
-    connect(&m_press, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
-    connect(this, &QPushButton::pressed, this, [go] { go(QAbstractAnimation::Forward); });
-    connect(this, &QPushButton::released, this, [go] { go(QAbstractAnimation::Backward); });
+    setStartValue(1.0);
+    setEndValue(0.97);
+    setEasingCurve(QEasingCurve::OutQuint);
+    const auto go = [this](Direction d) { setDuration(Effects::time(Effects::Controls, 167)); setDirection(d); start(); };
+    connect(this, &QVariantAnimation::valueChanged, button, qOverload<>(&QWidget::update));
+    connect(button, &QAbstractButton::pressed, this, [go] { go(Forward); });
+    connect(button, &QAbstractButton::released, this, [go] { go(Backward); });
 }
+
+void PressMotion::apply(QPainter &p) const
+{
+    const qreal size = currentValue().toReal();
+    if (size >= 1)
+        return;
+    const QPointF middle(p.device()->width() / 2.0, p.device()->height() / 2.0);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    p.translate(middle);
+    p.scale(size, size);
+    p.translate(-middle);
+}
+
+Button::Button(const QString &text, QWidget *parent) : QPushButton(text, parent) { prepare(this); }
 QSize Button::sizeHint() const { return {qMax(90, Ui::widthOf(Ui::font(Ui::body), text()) + 28), 31}; }
 
 void Button::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    if (const qreal size = m_press.currentValue().toReal(); size < 1) {
-        p.setRenderHint(QPainter::Antialiasing);
-        p.translate(rect().width() / 2.0, rect().height() / 2.0);
-        p.scale(size, size);
-        p.translate(rect().width() / -2.0, rect().height() / -2.0);
-    }
+    m_press.apply(p);
     p.fillRect(rect(), ink(isDown() ? 40 : 20));
     if (underMouse() && isEnabled() && !isDown()) {
         p.setPen(QPen(ink(40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
