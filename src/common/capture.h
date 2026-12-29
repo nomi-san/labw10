@@ -27,8 +27,8 @@ struct Screen {
 };
 void screens(std::function<void(const QList<Screen> &)> done);
 
-// Cuts a piece out of them. If it reaches over screens with different scales, the result has the higher one. Where no screen is, it is
-// black. Outside of a shape it is transparent.
+// Cuts a piece out of them. If it reaches over screens with different scales, the result has the higher one, which is also its device
+// pixel ratio. Where no screen is, it is black. Outside of a shape it is transparent.
 QImage cut(const QList<Screen> &screens, const QRectF &area);
 QImage cut(const QList<Screen> &screens, const QPainterPath &shape);
 QRect around(const QList<Screen> &screens); // all of them

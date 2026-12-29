@@ -226,9 +226,7 @@ static Piece pieceOf(const QList<Capture::Screen> &screens, QRectF area)
     if (on.size() == 1) { // exactly the pixels of the screen
         const Capture::Screen &s = *on.constFirst();
         const QRect r = pixels(area.translated(-s.place.topLeft()), scale) & s.picture.rect();
-        QImage picture = s.picture.copy(r);
-        picture.setDevicePixelRatio(1);
-        return {picture, scale, s.place.topLeft() + QPointF(r.topLeft()) / scale};
+        return {s.picture.copy(r), scale, s.place.topLeft() + QPointF(r.topLeft()) / scale};
     }
     const QRect whole = pixels(area, scale);
     const QPointF from = QPointF(whole.topLeft()) / scale;
@@ -241,6 +239,8 @@ static Piece pieceOf(const QList<Capture::Screen> &screens, QRectF area)
         p.setRenderHint(QPainter::SmoothPixmapTransform, own != scale);
         p.drawImage(QRectF((part.topLeft() - from) * scale, part.size() * scale), s->picture, QRectF((part.topLeft() - s->place.topLeft()) * own, part.size() * own));
     }
+    p.end();
+    picture.setDevicePixelRatio(scale);
     return {picture, scale, from};
 }
 
@@ -253,10 +253,10 @@ QImage Capture::cut(const QList<Screen> &screens, const QPainterPath &shape)
         return {};
     piece.picture = piece.picture.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QImage inside(piece.picture.size(), QImage::Format_ARGB32_Premultiplied);
+    inside.setDevicePixelRatio(piece.scale);
     inside.fill(Qt::transparent);
     QPainter p(&inside);
     p.setRenderHint(QPainter::Antialiasing);
-    p.scale(piece.scale, piece.scale);
     p.translate(-piece.from);
     p.fillPath(shape, Qt::black);
     p.end();
