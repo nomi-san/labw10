@@ -281,8 +281,8 @@ void SymbolEntry::paintEvent(QPaintEvent *)
     if (m_button && underMouse())
         p.fillRect(rect(), ink(isDown() ? 20 : 10));
     p.fillRect(0, 0, 40, 40, m_button ? ink(20) : Ui::accent());
-    p.drawPixmap(12, 12, Labw10::symbol(m_symbol, 16, m_button ? ink(100) : QColor(Qt::white), devicePixelRatioF()));
-    p.setPen(ink(100));
+    p.drawPixmap(12, 12, Labw10::symbol(m_symbol, 16, m_button ? ink(isEnabled() ? 100 : 40) : QColor(Qt::white), devicePixelRatioF()));
+    p.setPen(ink(isEnabled() ? 100 : 40));
     p.setFont(Ui::font(Ui::body));
     Ui::line(p, QPointF(50, m_button ? 1 : 10), fontMetrics().elidedText(text(), Qt::ElideMiddle, width() - 60));
 }

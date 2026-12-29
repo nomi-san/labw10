@@ -35,7 +35,6 @@ QString Arrangement::numbers(const QList<ScreenInfo> &screens, const QString &na
 
 void Arrangement::show(const QList<ScreenInfo> &screens, const QString &chosen)
 {
-    m_chosen = chosen;
     m_tiles.clear();
     m_drag = -1;
     int right = 0;
@@ -44,12 +43,11 @@ void Arrangement::show(const QList<ScreenInfo> &screens, const QString &chosen)
             continue;
         const QRect r(s.now.at, s.now.room());
         right = qMax(right, r.right() + 1);
-        if (std::none_of(m_tiles.cbegin(), m_tiles.cend(), [&](const Tile &t) { return t.real.topLeft() == r.topLeft(); }))
+        const auto same = std::find_if(m_tiles.begin(), m_tiles.end(), [&](const Tile &t) { return t.real.topLeft() == r.topLeft(); });
+        if (same != m_tiles.end())
+            same->copies << s.name;
+        else
             m_tiles << Tile{s.name, numbers(screens, s.name), r, r, true};
-        else if (s.name == chosen) // the tile stands for all screens with this picture
-            for (Tile &t : m_tiles)
-                if (t.real.topLeft() == r.topLeft())
-                    m_chosen = t.name;
     }
     for (const ScreenInfo &s : screens) // screens that are off stand at the right
         if (!s.now.on) {
@@ -58,6 +56,15 @@ void Arrangement::show(const QList<ScreenInfo> &screens, const QString &chosen)
             right = r.right() + 1;
             m_tiles << Tile{s.name, numbers(screens, s.name), r, r, false};
         }
+    choose(chosen);
+}
+
+void Arrangement::choose(const QString &name)
+{
+    m_chosen = name;
+    for (const Tile &t : std::as_const(m_tiles))
+        if (t.copies.contains(name)) // the tile stands for all screens with this picture
+            m_chosen = t.name;
     update();
 }
 

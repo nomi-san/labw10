@@ -59,8 +59,10 @@ int Page::stack(const QList<Entry> &all, QPoint corner, int room, bool apply)
         const int w = wraps ? qMin(room, e.widest) : std::min({room, e.widest, hint.width()});
         const int h = qMax(wraps ? 0 : hint.height(), e.widget->heightForWidth(w));
         y += e.above;
-        if (apply)
-            e.widget->setGeometry(corner.x(), y, w, h);
+        if (apply) {
+            const int out = e.widget->property("outdent").toInt(); // how far it reaches over the edge
+            e.widget->setGeometry(corner.x() - out, y, w + out, h);
+        }
         y += h;
     }
     return y;

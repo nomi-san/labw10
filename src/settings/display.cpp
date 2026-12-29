@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "common/arrange.h"
 #include "arrangement.h"
 #include "common/backlight.h"
+#include "common/displays.h"
 #include "common/screenfacts.h"
 #include "common/screens.h"
 #include "dialog.h"
@@ -10,7 +10,11 @@
 #include "page.h"
 #include "pages.h"
 #include "store.h"
+#include "virtualentry.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QScreen>
@@ -18,36 +22,31 @@
 
 namespace {
 
-using States = QHash<QString, ScreenState>;
+using Displays::States;
 
-States now()
-{
-    States all;
-    for (const ScreenInfo &s : Outputs::instance()->screens())
-        all.insert(s.name, s.now);
-    return all;
-}
-
-QString saved(const QString &screen) { return Store::get(QStringLiteral("screens/") + screen).toString().trimmed(); }
-
-// Remembers how the screens are now, for the next time and for the login screen. A screen that is off keeps the rest of its entry.
 void save()
 {
-    for (const ScreenInfo &s : Outputs::instance()->screens()) {
-        QString text = Labw10::screenText(s.now);
-        if (!s.now.on)
-            text = saved(s.name).remove(QStringLiteral("off")).simplified() + QStringLiteral(" off");
-        Store::set(QStringLiteral("screens/") + s.name, text.trimmed());
+    Displays::save();
+    Q_EMIT Store::instance()->changed();
+}
+
+// Where a question stands: on the screen that has changed, but not where nobody sees it
+QScreen *placeFor(const QString &changed)
+{
+    QScreen *best = QGuiApplication::primaryScreen();
+    int most = -1;
+    for (QScreen *s : QGuiApplication::screens()) {
+        const ScreenInfo *i = Outputs::instance()->find(s->name());
+        const int points = 2 * (i && !i->isVirtual()) + (s->name() == changed);
+        if (points > most)
+            best = s, most = points;
     }
+    return best;
 }
 
 // Asks after a change that could leave the screen black. Without an answer the old settings come back.
 void keepOrRevert(QWidget *window, const States &before, const QString &screen)
 {
-    QScreen *on = QGuiApplication::primaryScreen();
-    for (QScreen *s : QGuiApplication::screens())
-        if (s->name() == screen)
-            on = s;
     auto *text = new Text(QStringLiteral(" "), Text::Body);
     auto *left = new QTimer;
     auto *d = new Dialog(window, QCoreApplication::translate("display", "Keep these display settings?"), text,
@@ -56,7 +55,7 @@ void keepOrRevert(QWidget *window, const States &before, const QString &screen)
                                  save();
                              else
                                  Outputs::instance()->apply(before);
-                         }, on);
+                         }, placeFor(screen));
     left->setParent(d);
     const auto seconds = std::make_shared<int>(15);
     const auto count = [text, d, seconds] {
@@ -73,7 +72,7 @@ void keepOrRevert(QWidget *window, const States &before, const QString &screen)
 // Changes screens. ask: whether to ask afterwards, on this screen
 void change(QWidget *page, const States &to, const QString &screen, bool ask, std::function<void()> refresh)
 {
-    const States before = now();
+    const States before = Displays::now();
     if (before == to)
         return;
     Outputs::instance()->apply(to, [window = QPointer(page->window()), before, screen, ask, refresh](bool ok) {
@@ -86,107 +85,6 @@ void change(QWidget *page, const States &to, const QString &screen, bool ask, st
         else
             QTimer::singleShot(200, window, save); // labwc first reports the new state
     });
-}
-
-// The other screens make room when one of them changes its size. Screens with the same picture change together.
-States with(const QString &name, const ScreenState &to)
-{
-    States all = now();
-    const ScreenState old = all.value(name);
-    QStringList first; // of each picture
-    QList<QRect> places;
-    int own = 0;
-    for (const ScreenInfo &s : Outputs::instance()->screens()) {
-        if (!s.now.on)
-            continue;
-        const QRect r(s.now.at, s.now.room());
-        if (s.now.at == old.at)
-            own = int(places.contains(r) ? places.indexOf(r) : places.size());
-        if (!std::any_of(places.cbegin(), places.cend(), [&r](const QRect &p) { return p.topLeft() == r.topLeft(); })) {
-            places << r;
-            first << s.name;
-        }
-    }
-    const QList<QRect> after = Arrange::resized(places, own, to.room());
-    for (const ScreenInfo &s : Outputs::instance()->screens()) {
-        if (!s.now.on)
-            continue;
-        ScreenState &x = all[s.name];
-        if (s.now.at == old.at) {
-            const int refresh = x.refresh;
-            x = to;
-            if (s.name != name) // another monitor has other refresh rates
-                if (const ScreenMode *m = s.mode(to.size, refresh))
-                    x.refresh = m->refresh;
-        }
-        for (int i = 0; i < places.size(); ++i)
-            if (places[i].topLeft() == s.now.at)
-                x.at = after[i].topLeft();
-    }
-    return all;
-}
-
-// Sizes that all screens can show, the largest first
-QList<QSize> common()
-{
-    QList<QSize> sizes;
-    const auto &all = Outputs::instance()->screens();
-    for (const ScreenMode &m : all.isEmpty() ? QList<ScreenMode>() : all.first().modes)
-        if (!sizes.contains(m.size) && std::all_of(all.cbegin(), all.cend(), [&m](const ScreenInfo &s) { return s.mode(m.size); }))
-            sizes << m.size;
-    std::sort(sizes.begin(), sizes.end(), [](const QSize &a, const QSize &b) { return a.width() * a.height() > b.width() * b.height(); });
-    return sizes;
-}
-
-States duplicated()
-{
-    States all;
-    for (const ScreenInfo &s : Outputs::instance()->screens()) {
-        ScreenState x;
-        x.size = common().first();
-        x.refresh = s.mode(x.size, 60000)->refresh;
-        all.insert(s.name, x);
-    }
-    return all;
-}
-
-States extended()
-{
-    States all;
-    QList<QRect> places;
-    const auto &screens = Outputs::instance()->screens();
-    const States is = now();
-    bool copies = false;
-    for (const ScreenInfo &s : screens)
-        for (const ScreenInfo &t : screens)
-            copies |= &s != &t && s.now.on && t.now.on && s.now.at == t.now.at;
-    for (const ScreenInfo &s : screens) {
-        ScreenState x = Labw10::screenState(saved(s.name).remove(QStringLiteral("off")), s);
-        if (const ScreenMode *m = s.preferred(); m && (copies || !x.size.isValid()))
-            x.size = m->size, x.refresh = m->refresh;
-        x.on = true;
-        all.insert(s.name, x);
-        places << QRect(x.at, x.room());
-    }
-    bool overlap = false;
-    for (int i = 0; i < places.size(); ++i)
-        for (int k = 0; k < i; ++k)
-            overlap |= places[i].intersects(places[k]);
-    for (int i = 0, x = 0; overlap && i < places.size(); x += places[i++].width())
-        places[i].moveTopLeft({x, 0});
-    places = Arrange::join(places, -1);
-    for (int i = 0; i < screens.size(); ++i)
-        all[screens[i].name].at = places[i].topLeft();
-    return all;
-}
-
-States only(const QString &name)
-{
-    States all = extended();
-    for (auto it = all.begin(); it != all.end(); ++it)
-        it->on = it.key() == name;
-    all[name].at = {0, 0};
-    return all;
 }
 
 // Buttons at the right end of a line
@@ -244,7 +142,7 @@ public:
         connect(m_cancel, &QPushButton::clicked, this, [this, offer] { m_layout->reset(); offer(); });
         connect(m_apply, &QPushButton::clicked, this, [this] {
             Store::set(QStringLiteral("taskbar/screen"), mainScreen()); // it stays the main one wherever it goes
-            States all = now();
+            States all = Displays::now();
             const auto places = m_layout->places();
             for (const ScreenInfo &s : Outputs::instance()->screens())
                 for (auto it = places.cbegin(); it != places.cend(); ++it)
@@ -294,6 +192,23 @@ public:
         m_use = add(new Combo(tr("Multiple displays")), 20);
         m_main = add(new Check(tr("Make this my main display")), 12);
         m_several << m_use << m_main;
+
+        heading(tr("Virtual displays"), 31);
+        add(new Text(tr("These displays exist only in memory. Other devices can show them over the network."), Text::Grey), 8);
+        m_add = add(new SymbolEntry(QStringLiteral("add"), tr("Add a virtual display"), true), 20);
+        connect(m_add, &QPushButton::clicked, this, [this] { tellShell(QStringLiteral("add-display")); });
+        for (VirtualEntry *&e : m_virtual) {
+            e = add(new VirtualEntry, &e == m_virtual ? 12 : 0);
+            connect(e, &QAbstractButton::clicked, this, [this, e](bool on) {
+                for (VirtualEntry *other : m_virtual)
+                    if (other != e)
+                        other->setChecked(false);
+                if (on)
+                    m_screen = e->objectName(); // its settings are to be seen as well
+                refresh(false);
+            });
+            connect(e, &VirtualEntry::removed, this, [this, e] { tellShell(QStringLiteral("remove-display ") + e->objectName()); });
+        }
         link(tr("Advanced display settings"), QStringLiteral("display-advanced"), 28);
         link(tr("Graphics settings"), QStringLiteral("display-graphics"), 20);
 
@@ -305,20 +220,17 @@ public:
         connect(m_scale, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
             s.scale = m_scales.value(i) / 100.0;
-            change(this, with(m_screen, s), m_screen, false, [this] { refresh(); });
+            change(this, Displays::with(m_screen, s), m_screen, false, [this] { refresh(); });
         });
         connect(m_size, &Combo::chosen, this, [this](int i) {
-            ScreenState s = state();
-            s.size = m_sizes.value(i);
-            if (const ScreenMode *m = screen()->mode(s.size, s.refresh ? s.refresh : 60000))
-                s.refresh = m->refresh;
-            s.scale = qMin(s.scale, qMax(1.0, most(s.size) / 100.0));
-            change(this, with(m_screen, s), m_screen, true, [this] { refresh(); });
+            if (i < m_sizes.size())
+                return setScreenSize(m_sizes[i]);
+            askForSize(window(), state().size, [this](const QSize &size) { size.isValid() ? setScreenSize(size) : refresh(false); });
         });
         connect(m_turn, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
             s.turn = ScreenState::Turn(i);
-            change(this, with(m_screen, s), m_screen, true, [this] { refresh(); });
+            change(this, Displays::with(m_screen, s), m_screen, !isFree(), [this] { refresh(); });
         });
         connect(Outputs::instance(), &Outputs::changed, this, [this] { refresh(); });
         refresh();
@@ -327,6 +239,62 @@ public:
 private:
     const ScreenInfo *screen() const { return Outputs::instance()->find(m_screen); }
     ScreenState state() const { const ScreenInfo *s = screen(); return s ? s->now : ScreenState(); }
+    // Whether the chosen one is a virtual display with a picture of its own. It can have any size, and no change makes it black.
+    bool isFree() const { return screen() && Displays::original(*screen()).isVirtual(); }
+
+    void setScreenSize(const QSize &size)
+    {
+        ScreenState s = state();
+        s.size = size;
+        if (const ScreenMode *m = isFree() ? nullptr : Displays::original(*screen()).mode(s.size, s.refresh ? s.refresh : 60000); m && !screen()->isVirtual())
+            s.refresh = m->refresh;
+        s.scale = qMin(s.scale, qMax(1.0, most(s.size) / 100.0));
+        change(this, Displays::with(m_screen, s), m_screen, !isFree(), [this] { refresh(); });
+    }
+
+    // The shell adds and removes virtual displays.
+    void tellShell(const QString &command)
+    {
+        const QString shell = QStringLiteral("org.labw10.Shell");
+        QDBusMessage m = QDBusMessage::createMethodCall(shell, QStringLiteral("/Shell"), shell, QStringLiteral("Run"));
+        m << command;
+        m_add->setEnabled(false);
+        for (VirtualEntry *e : m_virtual)
+            e->setEnabled(false);
+        auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 5000), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+            w->deleteLater();
+            refresh();
+            // The map appears or disappears above, but the list stays in sight.
+            QTimer::singleShot(50, this, [this] {
+                const auto last = std::find_if(std::rbegin(m_virtual), std::rend(m_virtual), [](const VirtualEntry *e) { return !e->isHidden(); });
+                reveal(last == std::rend(m_virtual) ? m_add->text() : (*last)->text());
+            });
+        });
+    }
+
+    void showVirtual()
+    {
+        const auto &all = Outputs::instance()->screens();
+        int n = 0;
+        for (int i = 0; i < all.size() && n < std::size(m_virtual); ++i) {
+            const ScreenInfo &s = all[i];
+            if (!s.isVirtual())
+                continue;
+            VirtualEntry *e = m_virtual[n++];
+            if (e->objectName() != s.name) {
+                e->setObjectName(s.name);
+                e->setChecked(false);
+            }
+            e->setEnabled(true);
+            e->show(tr("Display %1").arg(i + 1), s.now.on ? tr("%1, %2").arg(DisplayFacts::sizeText(s.now.size), DisplayFacts::rateText(s.now.refresh, 0)) : tr("Off"));
+        }
+        m_add->setEnabled(n < std::size(m_virtual));
+        for (; n < std::size(m_virtual); ++n) {
+            m_virtual[n]->setObjectName({});
+            m_virtual[n]->hide();
+        }
+    }
 
     // The largest scale that leaves enough room for windows
     static int most(const QSize &s)
@@ -363,6 +331,7 @@ private:
         for (QWidget *w : std::as_const(m_several))
             w->setVisible(all.size() > 1);
         setAbove(m_lightHead ? m_lightHead : m_scaleHead, all.size() > 1 ? 48 : 1);
+        showVirtual();
         if (!s)
             return;
         if (all.size() > 1)
@@ -370,7 +339,9 @@ private:
         if (!s->now.on)
             return;
 
-        const int percent = qRound(s->now.scale * 100), right = Labw10::recommendedScale(*s);
+        const ScreenInfo &shape = Displays::original(*s);
+        const bool free = shape.isVirtual();
+        const int percent = qRound(s->now.scale * 100), right = Labw10::recommendedScale(shape);
         m_scales.clear();
         for (int p : steps)
             if (p <= most(s->now.size) || p == percent)
@@ -384,15 +355,20 @@ private:
             texts << (p == right ? tr("%1% (Recommended)") : QStringLiteral("%1%")).arg(p);
         m_scale->setItems(texts, int(m_scales.indexOf(percent)));
 
-        const ScreenMode *best = s->preferred();
+        const ScreenMode *best = free ? nullptr : shape.preferred();
         m_sizes = {s->now.size};
-        for (const ScreenMode &m : s->modes)
+        for (const ScreenMode &m : free ? QList<ScreenMode>() : shape.modes)
             if (!m_sizes.contains(m.size) && m.size.width() >= 800 && m.size.height() >= 600)
                 m_sizes << m.size;
+        for (const QSize &z : free ? Displays::virtualSizes() : QList<QSize>())
+            if (!m_sizes.contains(z))
+                m_sizes << z;
         std::sort(m_sizes.begin(), m_sizes.end(), [](const QSize &a, const QSize &b) { return a.width() != b.width() ? a.width() > b.width() : a.height() > b.height(); });
         texts.clear();
         for (const QSize &z : std::as_const(m_sizes))
             texts << (best && z == best->size ? tr("%1 (Recommended)") : QStringLiteral("%1")).arg(DisplayFacts::sizeText(z));
+        if (free)
+            texts << tr("Custom size…");
         m_size->setItems(texts, int(m_sizes.indexOf(s->now.size)));
         m_turn->setItems({tr("Landscape"), tr("Portrait"), tr("Landscape (flipped)"), tr("Portrait (flipped)")}, s->now.turn);
     }
@@ -404,6 +380,8 @@ private:
             m_layout->show(all, m_screen);
             m_apply->hide();
             m_cancel->hide();
+        } else {
+            m_layout->choose(m_screen);
         }
         QStringList texts;
         m_uses.clear();
@@ -416,19 +394,19 @@ private:
                 at = s.now.at;
                 ++on;
             }
-        if (!common().isEmpty()) {
+        if (Displays::canDuplicate()) {
             texts << tr("Duplicate these displays");
-            m_uses << &duplicated;
+            m_uses << &Displays::duplicated;
         }
         if (on == all.size() && copies)
             use = 0;
         texts << tr("Extend these displays");
-        m_uses << &extended;
+        m_uses << &Displays::extended;
         if (on == all.size() && !copies)
             use = int(texts.size()) - 1;
         for (int i = 0; i < all.size(); ++i) {
             texts << tr("Show only on %1").arg(i + 1);
-            m_uses << [name = all[i].name] { return only(name); };
+            m_uses << [name = all[i].name] { return Displays::only(name); };
             if (on == 1 && all[i].now.on)
                 use = int(texts.size()) - 1;
         }
@@ -445,6 +423,8 @@ private:
     Slider *m_light = nullptr;
     Text *m_lightHead = nullptr, *m_scaleHead;
     Combo *m_scale, *m_size, *m_turn, *m_use;
+    SymbolEntry *m_add;
+    VirtualEntry *m_virtual[2]; // as many as there are names in displays.h
     // for two or more screens
     QList<QWidget *> m_several;
     Arrangement *m_layout;
@@ -474,7 +454,7 @@ public:
             if (const ScreenInfo *s = Outputs::instance()->find(m_screen)) {
                 ScreenState to = s->now;
                 to.refresh = m_rates.value(i);
-                change(this, with(m_screen, to), m_screen, true, [this] { refresh(); });
+                change(this, Displays::with(m_screen, to), m_screen, !s->isVirtual(), [this] { refresh(); });
             }
         });
         connect(Outputs::instance(), &Outputs::changed, this, &AdvancedDisplayPage::refresh);
@@ -501,9 +481,11 @@ private:
         m_facts->show(*s, own + 1);
 
         m_rates.clear();
-        for (const ScreenMode &m : s->modes)
+        for (const ScreenMode &m : s->isVirtual() ? QList<ScreenMode>() : s->modes)
             if (m.size == s->now.size && !m_rates.contains(m.refresh))
                 m_rates << m.refresh;
+        for (int hertz : s->isVirtual() ? Displays::virtualRates() : QList<int>())
+            m_rates << hertz * 1000;
         if (!m_rates.contains(s->now.refresh))
             m_rates << s->now.refresh;
         std::sort(m_rates.begin(), m_rates.end());

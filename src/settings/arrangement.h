@@ -11,6 +11,7 @@ class Arrangement : public QWidget
 public:
     Arrangement();
     void show(const QList<ScreenInfo> &screens, const QString &chosen);
+    void choose(const QString &name);
     void reset(); // back to where the screens really are
     bool isMoved() const;
     QHash<QString, QPoint> places() const;
@@ -32,7 +33,7 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
 
 private:
-    struct Tile { QString name, label; QRect at, real; bool on; };
+    struct Tile { QString name, label; QRect at, real; bool on; QStringList copies = {}; };
     double scale() const;
     QRectF rectOf(const Tile &t) const;
     int tileAt(const QPointF &p) const;

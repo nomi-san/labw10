@@ -36,6 +36,7 @@ add_executable(labw10-settings
 	taskbar.cpp
 	tiles.cpp tiles.h
 	timebox.cpp timebox.h
+	virtualentry.cpp virtualentry.h
 	window.cpp window.h)
 if(LABW10_TESTS)
 	target_sources(labw10-settings PRIVATE ../../tests/settingspage.cpp)
