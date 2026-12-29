@@ -27,6 +27,42 @@ static std::unique_ptr<QFile> opened(const QByteArray &file)
     return f;
 }
 
+// The name that Qt has for the format of a file, from its first bytes. Nothing for rare ones.
+static QByteArray formatOf(const QByteArray &begin)
+{
+    if (begin.mid(4, 4) == "ftyp") {
+        QByteArray format;
+        for (qsizetype i = 8; i + 4 <= begin.size() && format != "avif"; i += 4) // the main brand, a number, and other brands
+            if (const QByteArray brand = begin.mid(i, 4); brand.startsWith("avi"))
+                format = "avif";
+            else if (brand.startsWith("he") || brand == "mif1" || brand == "msf1")
+                format = "heic";
+        return format;
+    }
+    if (begin.startsWith("RIFF") && begin.mid(8, 4) == "WEBP")
+        return "webp";
+    if (begin.startsWith("\xff\x0a") || begin.mid(4, 4) == "JXL ")
+        return "jxl";
+    static constexpr std::pair<QByteArrayView, const char *> starts[] = {
+        {"\xff\xd8\xff", "jpeg"}, {"\x89PNG", "png"}, {"GIF8", "gif"}, {"BM", "bmp"}, {QByteArrayView("II*\0", 4), "tiff"}, {QByteArrayView("MM\0*", 4), "tiff"},
+    };
+    for (const auto &[start, format] : starts)
+        if (begin.startsWith(start))
+            return format;
+    return {};
+}
+
+// Many files have the ending of another format, so only the content counts. If Qt has to find out the format alone, it loads the code for
+// all of them. It has to for TIFF, because raw photos of cameras begin in the same way.
+static std::unique_ptr<QImageReader> readerFor(QFile *file)
+{
+    const QByteArray format = formatOf(file->peek(64));
+    const bool sure = !format.isEmpty() && format != "tiff";
+    auto r = std::make_unique<QImageReader>(file, sure ? format : QByteArray());
+    r->setDecideFormatFromContent(!sure);
+    return r;
+}
+
 QImage Reader::forScreen(QImage i)
 {
     const QImage::Format wanted = i.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32;
@@ -48,8 +84,7 @@ bool Film::moves()
         m_file = opened(m_name);
         if (!m_file)
             return false;
-        m_reader = std::make_unique<QImageReader>(m_file.get());
-        m_reader->setDecideFormatFromContent(true);
+        m_reader = readerFor(m_file.get());
         m_reader->setAutoTransform(true);
         m_again = m_reader->loopCount();
     }
@@ -100,22 +135,11 @@ static QString troubleOf(int error)
     return tr("Photo Viewer can't open this picture.") + QStringLiteral("\n\n") + QString::fromLocal8Bit(std::strerror(error));
 }
 
-// The package that is missing for this kind of file, from its first bytes. Nothing if it is another problem.
-static QString missingFor(const QByteArray &begin, bool known)
+// The package that is missing for this format. Nothing if it is another problem.
+static QString missingFor(const QByteArray &format, bool known)
 {
-    enum { None, WebpTiff, Avif, Jxl, Heic } kind = None;
-    if (begin.mid(4, 4) == "ftyp") {
-        for (qsizetype i = 8; i + 4 <= begin.size() && kind != Avif; i += 4) // the main brand, a number, and other brands
-            if (const QByteArray brand = begin.mid(i, 4); brand.startsWith("avi"))
-                kind = Avif;
-            else if (brand.startsWith("he") || brand == "mif1" || brand == "msf1")
-                kind = Heic;
-    } else if ((begin.startsWith("RIFF") && begin.mid(8, 4) == "WEBP") || begin.startsWith(QByteArrayView("II*\0", 4)) || begin.startsWith(QByteArrayView("MM\0*", 4))) {
-        kind = WebpTiff;
-    } else if (begin.startsWith("\xff\x0a") || begin.mid(4, 4) == "JXL ") {
-        kind = Jxl;
-    }
-    if (kind == None || (known && kind != Heic))
+    const bool old = format == "webp" || format == "tiff", heic = format == "heic";
+    if (known ? !heic : !old && !heic && format != "avif" && format != "jxl")
         return {};
     QFile release(QStringLiteral("/etc/os-release"));
     QByteArray system; // such as "cachyos arch"
@@ -124,15 +148,15 @@ static QString missingFor(const QByteArray &begin, bool known)
             if (line.startsWith("ID=") || line.startsWith("ID_LIKE="))
                 system += line.mid(line.indexOf('=') + 1).replace('"', "") + ' ';
     if (system.contains("debian"))
-        return kind == WebpTiff ? QStringLiteral("qt6-image-formats-plugins") : known ? QString() : QStringLiteral("kimageformat6-plugins");
+        return old ? QStringLiteral("qt6-image-formats-plugins") : known ? QString() : QStringLiteral("kimageformat6-plugins");
     if (system.contains("arch"))
-        return kind == WebpTiff ? QStringLiteral("qt6-imageformats") : kind == Avif ? QStringLiteral("libavif") : kind == Jxl ? QStringLiteral("libjxl") : QStringLiteral("libheif");
+        return old ? QStringLiteral("qt6-imageformats") : format == "avif" ? QStringLiteral("libavif") : format == "jxl" ? QStringLiteral("libjxl") : QStringLiteral("libheif");
     const bool fedora = system.contains("fedora");
     if (!fedora && !system.contains("suse"))
         return {};
-    if (kind == WebpTiff)
+    if (old)
         return fedora ? QStringLiteral("qt6-qtimageformats") : QStringLiteral("qt6-imageformats");
-    if (kind != Heic)
+    if (!heic)
         return QStringLiteral("kf6-kimageformats");
     // These systems do not have the decoder for iPhone photos, but others offer it for them.
     if (known && (QFile::exists(QStringLiteral("/usr/lib64/libheif/libheif-libde265.so")) || QFile::exists(QStringLiteral("/usr/libexec/libheif/libheif-libde265.so"))))
@@ -154,10 +178,10 @@ Picture Reader::read(const QByteArray &file, const QSize &room)
         p.trouble = tr("Photo Viewer can't open this picture because the file is empty.");
         return p;
     }
-    const QByteArray begin = f->peek(64);
-    QImageReader r(f.get());
-    r.setDecideFormatFromContent(true); // Many files have the ending of another format.
-    const bool jpeg = begin.startsWith("\xff\xd8\xff");
+    const QByteArray format = formatOf(f->peek(64));
+    const bool jpeg = format == "jpeg";
+    const auto reader = readerFor(f.get());
+    QImageReader &r = *reader;
     const int direction = jpeg ? Turn::direction(f->peek(1 << 18)) : 1;
     r.setAutoTransform(!jpeg);
     if (const QSize size = r.size(); size.isValid() && qint64(size.width()) * size.height() * 4 > most) {
@@ -169,7 +193,7 @@ Picture Reader::read(const QByteArray &file, const QSize &room)
     const bool moving = r.supportsAnimation();
     QImage i = r.read();
     if (i.isNull()) {
-        if (const QString package = missingFor(begin, known); !package.isEmpty())
+        if (const QString package = missingFor(format, known); !package.isEmpty())
             p.trouble = tr("Photo Viewer can't open this picture because the code for its format is not installed. This package brings it: %1").arg(package);
         else
             p.trouble = known ? tr("Photo Viewer can't open this picture because the file appears to be damaged, corrupted, or is too large.")
