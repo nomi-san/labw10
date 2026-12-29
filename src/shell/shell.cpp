@@ -6,6 +6,7 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "calendar.h"
+#include "clipboard.h"
 #include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
@@ -79,6 +80,7 @@ void Shell::start()
     m_vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool();
     m_effects = effectsElsewhere();
     Toplevels::instance();
+    Clipboard::instance();
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
     connect(&m_screensLater, &QTimer::timeout, this, &Shell::updateScreens);
