@@ -411,7 +411,7 @@ Toasts::Hit Toasts::at(const QPoint &pos) const
     return {};
 }
 
-void Toasts::mousePressEvent(QMouseEvent *e) { m_pressed = at(e->position().toPoint()); }
+void Toasts::mousePressEvent(QMouseEvent *e) { m_pressed = e->button() == Qt::LeftButton ? at(e->position().toPoint()) : Hit(); }
 
 // Not before the button is released: if the window goes away while it is down, labwc gives the next click to nobody.
 void Toasts::mouseReleaseEvent(QMouseEvent *e)
