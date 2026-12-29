@@ -15,4 +15,8 @@ int turn(const QByteArray &file, int steps);
 int direction(const QByteArray &jpeg);
 QImage upright(const QImage &picture, int direction);
 
+// The changed version of a photo gets the notes of the photo, such as when it was taken. The new one is upright. The small picture in the
+// notes would show the old state, so it is left out.
+QByteArray withNotes(const QByteArray &jpeg, const QByteArray &photo);
+
 } // namespace Turn

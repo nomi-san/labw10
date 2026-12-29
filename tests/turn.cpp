@@ -113,6 +113,7 @@ int main(int argc, char **argv)
 
     const QByteArray plain = packed(noise(61, 37, QImage::Format_RGB32), "jpeg");
     check("the plain file has a JFIF block", plain.mid(2, 2) == "\xff\xe0");
+    const QByteArray png0 = packed(noise(5, 5, QImage::Format_RGB32), "png");
     const qsizetype after = 4 + (uchar(plain[4]) << 8 | uchar(plain[5]));
     int cases = 0;
     for (int direction = 0; direction <= 9; ++direction)
@@ -152,6 +153,18 @@ int main(int argc, char **argv)
         write(file, plain.left(2) + block(words(1, false)) + plain.mid(2));
         check("only words", !Turn::turn(file, steps) && load(file) == turned && content(file).contains(steps == 1 ? "tiff:Orientation=\"6\"" : steps == 2 ? "tiff:Orientation=\"3\"" : "tiff:Orientation=\"8\""));
     }
+
+    // A changed version of a photo gets its notes, but it is upright.
+    const QByteArray other = packed(noise(33, 21, QImage::Format_RGB32), "jpeg");
+    for (int direction = 0; direction <= 8; ++direction)
+        for (const bool big : {false, true})
+            for (const int with : {0, 1, 2}) {
+                const QByteArray name = "notes for another picture, direction " + QByteArray::number(direction) + (big ? " MM" : " II") + " words " + QByteArray::number(with), w = with ? block(words(qMax(1, direction), with == 2)) : QByteArray();
+                const QByteArray now = Turn::withNotes(other, plain.left(after) + block(QByteArray("Exif\0\0", 6) + notes(direction, big, false)) + w + plain.mid(after));
+                check(name, Turn::direction(now) == 1 && now.contains(QByteArray("Maker\0", 6)) && inner(now) == inner(other) && QImage::fromData(now) == QImage::fromData(other));
+                check(name + ": words", !with || now.contains(with == 1 ? "tiff:Orientation=\"1\"" : "<tiff:Orientation>1<"));
+            }
+    check("no notes to give", Turn::withNotes(other, plain) == other && Turn::withNotes(other, png0) == other);
 
     // TIFF: a small one written by hand, with and without the note
     for (const bool big : {false, true})
@@ -266,6 +279,7 @@ int main(int argc, char **argv)
         write(folder + "bad", bad);
         Turn::turn(folder + "bad", 1 + i % 3);
         Turn::direction(bad);
+        Turn::withNotes(plain, bad);
     }
     std::printf("%d cases with notes, %d wrong\n", cases, wrong);
     return qMin(wrong, 100);

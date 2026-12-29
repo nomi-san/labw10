@@ -253,6 +253,43 @@ QImage Turn::upright(const QImage &picture, int direction)
     return steps[direction - 1] ? i.transformed(QTransform().rotate(90 * steps[direction - 1])) : i;
 }
 
+QByteArray Turn::withNotes(const QByteArray &jpeg, const QByteArray &photo)
+{
+    const Blocks from = blocksOf(photo), to = blocksOf(jpeg);
+    if (!to.whole || to.block || (!from.block && !from.words))
+        return jpeg;
+    QByteArray all;
+    if (from.block) {
+        QByteArray inside = photo.mid(from.block + 10, from.wide);
+        int now = 1;
+        const auto *d = reinterpret_cast<const uchar *>(inside.constData());
+        for (const Change &c : notes(d, inside.size(), 0, &now)) {
+            if (c.at >= inside.size() || c.at == 4)
+                continue; // It has no direction, so it is upright.
+            inside.replace(c.at, c.bytes.size(), about(1, inside.startsWith('M')));
+        }
+        d = reinterpret_cast<const uchar *>(inside.constData());
+        if (inside.size() > 8) {
+            const bool big = inside.startsWith('M');
+            const qint64 first = number(d + 4, 4, big);
+            if (const qint64 end = first + 2 <= inside.size() ? first + 2 + number(d + first, 2, big) * 12LL : inside.size(); end + 4 <= inside.size())
+                inside.replace(end, 4, QByteArray(4, 0)); // the place of the second list, which has the small picture
+        }
+        all += "\xff\xe1" + bytes(quint32(inside.size() + 8), 2, true) + exif.toByteArray() + inside;
+    }
+    if (from.words) {
+        QByteArray inside = photo.mid(from.words, from.wordsEnd - from.words);
+        if (qsizetype at = inside.indexOf("tiff:Orientation"); at > 0) {
+            for (at += 16; at < inside.size() - 1 && inside[at] && std::strchr("=\"'> \n\r\t", inside[at]);)
+                ++at;
+            if (inside[at] >= '1' && inside[at] <= '8')
+                inside[at] = '1';
+        }
+        all += "\xff\xe1" + bytes(quint32(inside.size() + 2), 2, true) + inside;
+    }
+    return jpeg.left(to.place) + all + jpeg.mid(to.place);
+}
+
 int Turn::turn(const QByteArray &file, int steps)
 {
     steps &= 3;
