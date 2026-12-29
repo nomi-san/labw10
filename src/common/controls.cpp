@@ -525,7 +525,7 @@ private:
     int m_value = 0;
 };
 
-Slider::Slider(const QString &title, QWidget *parent) : QSlider(Qt::Horizontal, parent), m_title(title)
+Slider::Slider(const QString &title, int width, QWidget *parent) : QSlider(Qt::Horizontal, parent), m_title(title), m_width(width)
 {
     prepare(this);
     setMouseTracking(true);
@@ -700,6 +700,8 @@ void FocusRing::follow()
         r = QRect(r.topLeft() + t->place() - QPoint(4, 4), QSize(90, 27));
     else if (qobject_cast<Slider *>(w))
         r.adjust(-4, lineHeight + 3, 4, -3); // below its title, 7 px wider on both sides
+    else
+        r.setTop(r.top() + w->property("ringFrom").toInt()); // other controls with a title
     QWidget *on = w->parentWidget();
     if (on->property("row").toBool()) { // no room for the frame in there
         r.translate(on->pos());

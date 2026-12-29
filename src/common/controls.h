@@ -190,9 +190,9 @@ class Slider : public QSlider
 {
     Q_OBJECT
 public:
-    explicit Slider(const QString &title, QWidget *parent = nullptr);
+    explicit Slider(const QString &title, int width = 280, QWidget *parent = nullptr); // as wide as a list
     ~Slider() override { delete m_tip; }
-    QSize sizeHint() const override { return {280, 51}; } // as wide as a list
+    QSize sizeHint() const override { return {m_width, 51}; }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -209,6 +209,7 @@ private:
     void follow(int x);
     void tell(bool on);
     QString m_title;
+    int m_width;
     QPointer<QWidget> m_tip;
     QTimer m_rest;
 };
