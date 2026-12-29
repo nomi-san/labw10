@@ -8,6 +8,7 @@
 #include "calendar.h"
 #include "clipboard.h"
 #include "cliphistory.h"
+#include "clippanel.h"
 #include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
@@ -285,6 +286,31 @@ void Shell::applyHistory()
     }
 }
 
+// Below the text cursor of the program in use, or else at the lower right of the screen in use
+void Shell::showClipboard()
+{
+    Flyout *f = m_popups[ClipboardList];
+    if (f->isOpen())
+        return f->dismiss();
+    Pasting::instance()->findCursor([this, f](const QRect &cursor) {
+        QScreen *screen = cursor.isNull() ? nullptr : QGuiApplication::screenAt(cursor.center());
+        const Toplevel *window = Toplevels::instance()->active();
+        for (QScreen *s : QGuiApplication::screens())
+            if (!screen && window && window->isOn(s, false))
+                screen = s;
+        if (const QWindow *own = QGuiApplication::focusWindow(); own && !screen) // such as the desktop
+            screen = own->screen();
+        if (!screen)
+            screen = m_main;
+        Preview::instance()->hideNow();
+        const QWidget *field = QApplication::focusWidget(); // such as the search box. A new name on the desktop is in a popup, and Qt closes that.
+        f->setGuest(QGuiApplication::focusWindow() && field && field->testAttribute(Qt::WA_InputMethodEnabled) && !QApplication::activePopupWidget());
+        static_cast<ClipPanel *>(f->content())->reset();
+        f->setPoint(ClipPanel::placeFor(cursor, Look::dock.beside(screen->geometry())));
+        f->open(screen);
+    });
+}
+
 // Every screen gets a taskbar and a wallpaper. Screens that show the same picture share them.
 void Shell::updateScreens()
 {
@@ -371,6 +397,7 @@ void Shell::createPopups()
     connect(m_popups[BluetoothList], &Flyout::openChanged, Bluetooth::instance(), &Bluetooth::search);
     add(Overflow, new TrayOverflow, Flyout::AtAnchor, "labw10-overflow");
     add(Project, new ProjectPanel, Flyout::AtSide, "labw10-project");
+    add(ClipboardList, new ClipPanel, Flyout::AtPoint, "labw10-clipboard");
     connect(m_popups[Search], &Flyout::openChanged, this, [this](bool open) { if (!open) searchInput()->setText({}); });
     connect(searchInput(), &QLineEdit::textEdited, this, [this] { // typed or pasted into the start menu, and so it takes its place
         if (isOpen(Start) && !isOpen(Search)) {
@@ -480,6 +507,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"network") toggle(NetworkList, m_main);
     else if (c == u"bluetooth") toggle(BluetoothList, m_main);
     else if (c == u"project") isOpen(Project) ? static_cast<ProjectPanel *>(m_popups[Project]->content())->next() : toggle(Project, m_main);
+    else if (c == u"clipboard") showClipboard();
     else if (c == u"volume-up") Audio::instance()->setPercent(Audio::instance()->percent() + 2);
     else if (c == u"volume-down") Audio::instance()->setPercent(Audio::instance()->percent() - 2);
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());

@@ -18,7 +18,7 @@ static QString firstLines(const QByteArray &text)
     for (qsizetype from = 0; from < start.size() && lines.size() < 3;) {
         const qsizetype end = start.indexOf(u'\n', from);
         if (const QString line = start.mid(from, end < 0 ? -1 : end - from).simplified(); !line.isEmpty())
-            lines << line;
+            lines << line.left(300);
         from = end < 0 ? start.size() : end + 1;
     }
     return lines.join(u'\n');
@@ -51,14 +51,6 @@ static Entry entryOf(const Copy &copy, double scale)
     if (copy.get(Copy::text).isEmpty() && e.picture.isNull())
         e.copy = {};
     return e;
-}
-
-static bool isSame(const Copy &a, const Copy &b)
-{
-    return a.kinds.size() == b.kinds.size() && std::all_of(a.kinds.begin(), a.kinds.end(), [&b](const Copy::Kind &k) {
-        const Copy::Kind *other = b.find(k.type);
-        return other && other->data.get() == k.data.get();
-    });
 }
 
 // --- the files of the pinned ones, such as 1798570800123.txt and 1798570800123.html ---
@@ -153,7 +145,7 @@ void ClipHistory::add(const Copy &copy)
 
 void ClipHistory::insert(Entry entry)
 {
-    if (entry.copy.kinds.isEmpty() || (!m_entries.isEmpty() && isSame(m_entries.constFirst().copy, entry.copy)))
+    if (entry.copy.kinds.isEmpty() || (!m_entries.isEmpty() && entry.copy.isSame(m_entries.constFirst().copy)))
         return;
     // A snip that was marked or cropped comes on top with its new state.
     if (const uint snip = entry.copy.snip)

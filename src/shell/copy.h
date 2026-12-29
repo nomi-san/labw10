@@ -3,6 +3,7 @@
 #pragma once
 #include <QByteArray>
 #include <QList>
+#include <algorithm>
 #include <future>
 
 struct Copy {
@@ -38,6 +39,19 @@ struct Copy {
         return nullptr;
     }
     bool isCut() const { return files && (get("x-special/gnome-copied-files").startsWith("cut") || get("application/x-kde-cutselection").startsWith('1')); }
+    bool isSame(const Copy &other) const // Something that is still on its way is not the same as anything.
+    {
+        const auto isThere = [](const Kind *k) { return k && k->data.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+        return !kinds.isEmpty() && kinds.size() == other.kinds.size() && std::all_of(kinds.begin(), kinds.end(), [&](const Kind &k) {
+            const Kind *o = other.find(k.type);
+            return isThere(o) && isThere(&k) && o->data.get() == k.data.get();
+        });
+    }
+    Copy plain() const // only its text
+    {
+        const Kind *k = find(text);
+        return k ? Copy{{*k}} : Copy();
+    }
     const Kind *picture() const
     {
         for (const Kind &k : kinds)

@@ -19,7 +19,7 @@ add_executable(labw10-shell
 	calendar.cpp calendar.h
 	clipboard.cpp clipboard.h copy.h
 	cliphistory.cpp cliphistory.h
-	pasting.cpp pasting.h
+	clippanel.cpp clippanel.h pasting.cpp pasting.h
 	beside.h canvas.cpp canvas.h
 	daily.cpp daily.h
 	deskactions.cpp deskactions.h

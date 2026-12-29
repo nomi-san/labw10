@@ -25,7 +25,7 @@ public:
     static Shell *instance();
     void start();
 
-    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, Project, PopupCount };
+    enum Popup { Start, Search, CalendarInfo, NotificationList, Volume, NetworkList, BatteryInfo, BluetoothList, Overflow, Project, ClipboardList, PopupCount };
     // "along" matters only for Overflow. It is the place of its arrow on the taskbar.
     void toggle(Popup popup, QScreen *screen, int along = 0);
     bool isOpen(Popup popup, const QScreen *screen = nullptr) const; // on that screen, or on any
@@ -40,6 +40,7 @@ public:
     // The right-click menu of the search box, while the search or the start menu is open
     void searchBoxMenu(const QPoint &pointer);
     void openSettings(const QString &page = {}); // the Settings app
+    void applyHistory(); // turns the history of the clipboard on or off, as it is set
 
     QString searchText() const { return m_searchText; }
     void setSearchText(const QString &text); // called by the search panel
@@ -71,7 +72,7 @@ private:
     void removeScreen(QScreen *s);
     void pickMain();
     void applyLook();
-    void applyHistory();
+    void showClipboard();
     void createPopups();
     void prepareSearch(QScreen *screen);
 

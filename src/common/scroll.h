@@ -74,6 +74,7 @@ public:
     int value() const { return m_value; }
     void setValue(int value);
     void setNotch(int pixels) { m_notch = pixels; } // how far one notch of the wheel goes
+    void uncover(); // shows the thin line for a while
     void wheel(QWheelEvent *e);
 
 signals:
@@ -99,7 +100,6 @@ private:
     void step();
     int most() const { return qMax(0, m_total - m_area.height()); }
     void take(int value);
-    void uncover();
     void run(QVariantAnimation &a, qreal &value, qreal to);
 
     const Style m_style;

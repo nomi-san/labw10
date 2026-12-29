@@ -98,7 +98,7 @@ int main(int argc, char **argv)
         put(h, text("\r\n \n\t  first\tline \r\n\n\n  second\n third\nfourth\n"));
         check(h.entries().constFirst().text == u"first line\nsecond\nthird", "the first lines");
         put(h, text(QByteArray(10000, 'x') + "\nmore"));
-        check(h.entries().constFirst().text.size() == 4000 && h.entries().constFirst().size == 10005, "a long line");
+        check(h.entries().constFirst().text.size() == 300 && h.entries().constFirst().size == 10005, "a long line");
         put(h, text(QByteArray("ends with nothing\0", 18)));
         check(h.entries().constFirst().text == u"ends with nothing", "a zero at the end");
 
