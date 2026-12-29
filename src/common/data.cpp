@@ -174,6 +174,8 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("activation"), QStringLiteral("dialog-ok")}, {QStringLiteral("help"), QStringLiteral("help-contents")}, {QStringLiteral("document"), QStringLiteral("text-x-generic")},
         {QStringLiteral("laptop-battery"), QStringLiteral("battery-070-symbolic")}, {QStringLiteral("leaf"), QStringLiteral("battery-profile-powersave-symbolic")}, {QStringLiteral("lightning"), QStringLiteral("battery-profile-performance-symbolic")},
         {QStringLiteral("night-light"), QStringLiteral("night-light-symbolic")}, {QStringLiteral("saver"), QStringLiteral("battery-profile-powersave-symbolic")}, {QStringLiteral("project"), QStringLiteral("video-display")},
+        {QStringLiteral("laptop-on"), QStringLiteral("computer-laptop-symbolic")}, {QStringLiteral("monitor-on"), QStringLiteral("computer-symbolic")},
+        {QStringLiteral("monitor-more"), QStringLiteral("computer-symbolic")}, {QStringLiteral("monitor-off"), QStringLiteral("computer-symbolic")},
         {QStringLiteral("music"), QStringLiteral("folder-music-symbolic")}, {QStringLiteral("picture"), QStringLiteral("folder-pictures-symbolic")},
         {QStringLiteral("video"), QStringLiteral("folder-videos-symbolic")}, {QStringLiteral("personal-folder"), QStringLiteral("user-home-symbolic")},
         {QStringLiteral("all-apps"), QStringLiteral("view-list-details")}, {QStringLiteral("folder"), QStringLiteral("folder-symbolic")},
