@@ -4,6 +4,7 @@
 #include "common/toplevels.h"
 
 #include <QGuiApplication>
+#include <QSet>
 #include <QThread>
 #include <QThreadPool>
 #include <QTimer>
@@ -210,6 +211,10 @@ void Clipboard::read(ext_data_control_offer_v1 *offer)
     m_last = {};
     m_gone = false;
     if (m_kinds.contains("x-kde-passwordManagerHint"))
+        return;
+    // VMware starts to copy files from the other computer as soon as anybody asks for their names, and only the first one gets them
+    // in the right format. It offers exactly these kinds. File managers offer more, except for some that use X11.
+    if (QSet(m_kinds.begin(), m_kinds.end()) == QSet<QByteArray>{"x-special/gnome-copied-files", "text/uri-list", Copy::text})
         return;
 
     struct Part { QByteArray type; int fd; };
