@@ -7,6 +7,7 @@
 #include "bluetooth.h"
 #include "calendar.h"
 #include "clipboard.h"
+#include "cliphistory.h"
 #include "common/apps.h"
 #include "daily.h"
 #include "common/data.h"
@@ -83,7 +84,7 @@ void Shell::start()
     m_vary = Labw10::settings().value(QStringLiteral("graphics/variableRefresh")).toBool();
     m_effects = effectsElsewhere();
     Toplevels::instance();
-    Clipboard::instance();
+    connect(Clipboard::instance(), &Clipboard::copied, ClipHistory::instance(), &ClipHistory::add);
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
     connect(&m_screensLater, &QTimer::timeout, this, &Shell::updateScreens);
@@ -126,6 +127,7 @@ void Shell::start()
         pickMain();
         DesktopIcons::instance()->applySettings();
         applyLook();
+        applyHistory();
         Labw10::setUpScreens();
         WarmScreens::instance()->refresh();
         Graphics::share();
@@ -149,6 +151,7 @@ void Shell::start()
         {"background/shuffle", false},
         {"background/onBattery", false},
         {"background/source", Spotlight::source(Spotlight::Desktop)}, // of a new picture every day: bing, wikimedia
+        {"clipboard/history", false}, // Win+V shows what was copied
         {"displays/virtual", QString()}, // the names of displays that exist only in memory: labw10-1, labw10-2
         {"desktop/icons", true},
         {"desktop/iconSize", 48}, // 16 to 256
@@ -226,6 +229,7 @@ void Shell::start()
     for (const char *former : {"spotlight/source", "lock/blur"})
         cfg.remove(QLatin1StringView(former));
     cfg.sync();
+    applyHistory();
     m_standby = new Standby(this);
     new PowerCare(this);
     Graphics::share();
@@ -268,6 +272,15 @@ void Shell::applyLook()
         QProcess::startDetached(QStringLiteral("labw10-session"), {QStringLiteral("--update")});
     if (varyNew && !vary)
         Outputs::instance()->stopVarying(); // labwc leaves it on if a window is in full screen just now
+}
+
+void Shell::applyHistory()
+{
+    ClipHistory *h = ClipHistory::instance();
+    if (const bool on = Labw10::settings().value(QStringLiteral("clipboard/history")).toBool(); on != h->isOn()) {
+        h->setOn(on);
+        h->add(Clipboard::instance()->last()); // so that there is something to see at once
+    }
 }
 
 // Every screen gets a taskbar and a wallpaper. Screens that show the same picture share them.

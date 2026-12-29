@@ -18,6 +18,7 @@ add_executable(labw10-shell
 	../common/backlight.cpp ../common/backlight.h battery.cpp battery.h bluetooth.cpp bluetooth.h
 	calendar.cpp calendar.h
 	clipboard.cpp clipboard.h copy.h
+	cliphistory.cpp cliphistory.h
 	beside.h canvas.cpp canvas.h
 	daily.cpp daily.h
 	deskactions.cpp deskactions.h

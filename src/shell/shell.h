@@ -71,6 +71,7 @@ private:
     void removeScreen(QScreen *s);
     void pickMain();
     void applyLook();
+    void applyHistory();
     void createPopups();
     void prepareSearch(QScreen *screen);
 
