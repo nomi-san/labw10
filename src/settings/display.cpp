@@ -261,10 +261,13 @@ private:
         const ScreenInfo *s = Outputs::instance()->find(set);
         if (s && s->now.on)
             return set;
+        QString any;
         for (const ScreenInfo &x : Outputs::instance()->screens())
             if (x.now.on && x.now.at.isNull())
                 return x.name;
-        return {};
+            else if (x.now.on && any.isEmpty())
+                any = x.name;
+        return any;
     }
 
     void refresh(bool places = true)
@@ -332,29 +335,22 @@ private:
         }
         QStringList texts;
         m_uses.clear();
-        int on = 0, use = -1;
-        bool copies = true;
-        QPoint at;
-        for (const ScreenInfo &s : all)
-            if (s.now.on) {
-                copies &= !on || s.now.at == at;
-                at = s.now.at;
-                ++on;
-            }
+        const Displays::Use now = Displays::use();
+        int use = -1;
         if (Displays::canDuplicate()) {
             texts << tr("Duplicate these displays");
-            m_uses << &Displays::duplicated;
+            m_uses << [] { return Displays::duplicated(); };
         }
-        if (on == all.size() && copies)
+        if (now == Displays::Duplicated)
             use = 0;
         texts << tr("Extend these displays");
-        m_uses << &Displays::extended;
-        if (on == all.size() && !copies)
+        m_uses << [] { return Displays::extended(); };
+        if (now == Displays::Extended)
             use = int(texts.size()) - 1;
         for (int i = 0; i < all.size(); ++i) {
             texts << tr("Show only on %1").arg(i + 1);
             m_uses << [name = all[i].name] { return Displays::only(name); };
-            if (on == 1 && all[i].now.on)
+            if (now == Displays::Single && all[i].now.on)
                 use = int(texts.size()) - 1;
         }
         m_use->setItems(texts, use);

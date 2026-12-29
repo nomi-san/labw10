@@ -8,10 +8,15 @@ namespace Displays {
 
 using States = QHash<QString, ScreenState>;
 States now();
-States extended();
+
+// Win+P is only for real ones, such as a projector. Then the virtual ones stay as they are.
+enum Which { All, Real };
+enum Use { Mixed, Duplicated, Extended, Single };
+Use use(Which which = All);
+States extended(Which which = All); // as they stood the last time
 bool canDuplicate();
-States duplicated();
-States only(const QString &name);
+States duplicated(Which which = All);
+States only(const QString &name, Which which = All);
 // The others make room when one of them changes its size. Those with the same picture change together.
 States with(const QString &name, const ScreenState &to);
 

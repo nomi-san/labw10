@@ -10,8 +10,47 @@
 using Displays::States;
 
 static const QList<ScreenInfo> &all() { return Outputs::instance()->screens(); }
-static QString saved(const QString &screen) { return Labw10::settings().value(QStringLiteral("screens/") + screen).toString().trimmed(); }
+static QString line(const char *group, const QString &screen) { return Labw10::settings().value(QLatin1StringView(group) + screen).toString().trimmed(); }
+static QString saved(const QString &screen) { return line("screens/", screen); }
 static bool showSame(const ScreenInfo &a, const ScreenInfo &b) { return a.name != b.name && a.now.on && b.now.on && a.now.at == b.now.at; }
+static bool isCopy(const ScreenInfo &s) { return std::any_of(all().cbegin(), all().cend(), [&s](const ScreenInfo &t) { return showSame(s, t); }); }
+
+static QList<ScreenInfo> some(Displays::Which which)
+{
+    QList<ScreenInfo> list = all();
+    if (which == Displays::Real)
+        list.removeIf([](const ScreenInfo &s) { return s.isVirtual(); });
+    return list;
+}
+
+// Puts all of them next to each other. Those with the same picture stay together. Screens without an entry stay as they are, but where
+// they stood the last time.
+static States joined(States states)
+{
+    QList<QRect> places;
+    QHash<QString, qsizetype> own;
+    for (const ScreenInfo &s : all()) { // the real ones first
+        const bool given = states.contains(s.name);
+        ScreenState &x = states[s.name];
+        if (!given) {
+            x = s.now;
+            if (const QString last = line("displays/", s.name); !last.isEmpty() && !isCopy(s))
+                x.at = Labw10::screenState(last, s).at;
+        }
+        if (!x.on)
+            continue;
+        QRect r(x.at, x.room());
+        if (!given && !places.contains(r) && std::any_of(places.cbegin(), places.cend(), [&r](const QRect &p) { return p.intersects(r); }))
+            r.moveTopLeft({std::max_element(places.cbegin(), places.cend(), [](const QRect &p, const QRect &q) { return p.right() < q.right(); })->right() + 1, 0});
+        if (!places.contains(r))
+            places << r;
+        own[s.name] = places.indexOf(r);
+    }
+    places = Arrange::join(places, -1);
+    for (auto it = own.cbegin(); it != own.cend(); ++it)
+        states[it.key()].at = places[it.value()].topLeft();
+    return states;
+}
 
 States Displays::now()
 {
@@ -21,50 +60,68 @@ States Displays::now()
     return states;
 }
 
-States Displays::extended()
+Displays::Use Displays::use(Which which)
+{
+    int on = 0;
+    bool same = true;
+    QPoint at;
+    const QList<ScreenInfo> list = some(which);
+    for (const ScreenInfo &s : list)
+        if (s.now.on) {
+            same &= !on || s.now.at == at;
+            at = s.now.at;
+            ++on;
+        }
+    return on == 1 ? Single : !on || on < list.size() ? Mixed : same ? Duplicated : Extended;
+}
+
+// How a screen was when it last had a picture of its own, and where it stood then
+static ScreenState own(const ScreenInfo &s)
+{
+    if (s.isVirtual())
+        return Displays::lastState(s.name);
+    const QString last = line("displays/", s.name);
+    ScreenState x = Labw10::screenState(isCopy(s) ? last : saved(s.name).remove(QStringLiteral("off")), s);
+    if (const ScreenMode *m = s.preferred(); m && (!s.mode(x.size) || (isCopy(s) && last.isEmpty()))) // perhaps another monitor is there now
+        x.size = m->size, x.refresh = m->refresh;
+    if (!last.isEmpty())
+        x.at = Labw10::screenState(last, s).at;
+    x.on = true;
+    return x;
+}
+
+States Displays::extended(Which which)
 {
     States states;
     QList<QRect> places;
-    for (const ScreenInfo &s : all()) {
-        ScreenState x = s.isVirtual() ? lastState(s.name) : Labw10::screenState(saved(s.name).remove(QStringLiteral("off")), s);
-        const bool copy = !s.isVirtual() && std::any_of(all().cbegin(), all().cend(), [&s](const ScreenInfo &t) { return !t.isVirtual() && showSame(s, t); });
-        if (const ScreenMode *m = s.preferred(); m && !s.isVirtual() && (copy || !x.size.isValid()))
-            x.size = m->size, x.refresh = m->refresh;
-        x.on = true;
-        states.insert(s.name, x);
-        places << QRect(x.at, x.room());
+    const QList<ScreenInfo> list = some(which);
+    for (const ScreenInfo &s : list) {
+        states.insert(s.name, own(s));
+        places << QRect(states[s.name].at, states[s.name].room());
     }
     bool overlap = false;
     for (int i = 0; i < places.size(); ++i)
         for (int k = 0; k < i; ++k)
             overlap |= places[i].intersects(places[k]);
     for (int i = 0, x = 0; overlap && i < places.size(); x += places[i++].width())
-        places[i].moveTopLeft({x, 0});
-    places = Arrange::join(places, -1);
-    for (int i = 0; i < all().size(); ++i)
-        states[all()[i].name].at = places[i].topLeft();
-    return states;
+        states[list[i].name].at = {x, 0};
+    return joined(states);
 }
 
 // What all of them get. Next to virtual displays, which can have any size, the only real screen keeps its own. Several real ones get
 // the largest size that each of them can show.
 static ScreenState samePicture()
 {
-    QList<ScreenInfo> real;
-    std::copy_if(all().cbegin(), all().cend(), std::back_inserter(real), [](const ScreenInfo &s) { return !s.isVirtual(); });
+    const QList<ScreenInfo> real = some(Displays::Real);
     if (real.isEmpty())
         return all().value(0).now;
+    if (real.size() == 1)
+        return real[0].now.on ? real[0].now : own(real[0]);
     ScreenState x;
-    if (real.size() == 1) {
-        x = real[0].now.on ? real[0].now : Labw10::screenState(saved(real[0].name).remove(QStringLiteral("off")), real[0]);
-        x.on = true;
-        x.at = {};
-        return x;
-    }
-    for (const ScreenMode &m : std::as_const(real[0].modes))
+    for (const ScreenMode &m : real[0].modes)
         if (m.size.width() * m.size.height() > x.size.width() * x.size.height() && std::all_of(real.cbegin(), real.cend(), [&m](const ScreenInfo &s) { return s.mode(m.size); }))
             x.size = m.size;
-    for (const ScreenInfo &s : std::as_const(real))
+    for (const ScreenInfo &s : real)
         if (s.now.on && s.now.size == x.size)
             x.scale = s.now.scale; // it looks as before there
     return x;
@@ -72,11 +129,11 @@ static ScreenState samePicture()
 
 bool Displays::canDuplicate() { return samePicture().size.isValid(); }
 
-States Displays::duplicated()
+States Displays::duplicated(Which which)
 {
     const ScreenState same = samePicture();
     States states;
-    for (const ScreenInfo &s : all()) {
+    for (const ScreenInfo &s : some(which)) {
         ScreenState x = same;
         if (s.isVirtual())
             x.refresh = lastState(s.name).refresh;
@@ -84,16 +141,17 @@ States Displays::duplicated()
             x.refresh = m->refresh;
         states.insert(s.name, x);
     }
-    return states;
+    return joined(states);
 }
 
-States Displays::only(const QString &name)
+// It stays where it is next to the others, so that everything is as before when they come back.
+States Displays::only(const QString &name, Which which)
 {
-    States states = extended();
-    for (auto it = states.begin(); it != states.end(); ++it)
-        it->on = it.key() == name;
-    states[name].at = {0, 0};
-    return states;
+    States states = extended(which);
+    for (const ScreenInfo &s : some(which))
+        states[s.name].on = s.name == name;
+    const auto on = std::count_if(states.cbegin(), states.cend(), [](const ScreenState &s) { return s.on; });
+    return on > 1 ? joined(states) : states;
 }
 
 States Displays::with(const QString &name, const ScreenState &to)
@@ -141,13 +199,19 @@ void Displays::save()
     if (std::all_of(all().cbegin(), all().cend(), dark))
         return;
     QSettings &settings = Labw10::settings();
+    const bool whole = use() == Extended;
     for (const ScreenInfo &s : all()) {
         QString text = Labw10::screenText(s.now);
         if (!s.now.on) // it keeps the rest of its entry
             text = saved(s.name).remove(QStringLiteral("off")).simplified() + QStringLiteral(" off");
         settings.setValue(QStringLiteral("screens/") + s.name, text.trimmed());
-        if (s.isVirtual() && s.now.on && std::none_of(all().cbegin(), all().cend(), [&s](const ScreenInfo &t) { return showSame(s, t); }))
-            settings.setValue(QStringLiteral("displays/") + s.name, text);
+        // how they stand next to each other, and the size of a virtual one
+        if (!s.now.on || isCopy(s) || !(whole || s.isVirtual()))
+            continue;
+        ScreenState x = s.now;
+        if (const QString last = line("displays/", s.name); !whole && !last.isEmpty())
+            x.at = Labw10::screenState(last, s).at;
+        settings.setValue(QStringLiteral("displays/") + s.name, Labw10::screenText(x));
     }
     settings.sync();
 }
@@ -193,7 +257,7 @@ ScreenState Displays::lastState(const QString &name)
             s.now.at.setX(qMax(s.now.at.x(), x.now.at.x() + x.now.room().width()));
     s.now.size = {1920, 1080};
     s.now.refresh = 60000;
-    ScreenState state = Labw10::screenState(Labw10::settings().value(QStringLiteral("displays/") + name).toString(), s);
+    ScreenState state = Labw10::screenState(line("displays/", name), s);
     state.on = true;
     state.size = allowedSize(state.size);
     state.refresh = 1000 * allowedRate(state.refresh / 1000.0);

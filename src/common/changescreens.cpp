@@ -54,6 +54,8 @@ void changeScreens(QWidget *window, const States &to, const QString &screen, boo
     const States before = Displays::now();
     if (before == to)
         return;
+    if (Displays::use() == Displays::Extended)
+        Displays::save(); // so that they come back like this, also if nobody has ever arranged them
     QObject *owner = window ? static_cast<QObject *>(window) : qApp;
     Outputs::instance()->apply(to, [owner = QPointer(owner), window, before, screen, ask, done](bool ok) {
         if (!owner)
