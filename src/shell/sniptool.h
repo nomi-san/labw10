@@ -44,7 +44,7 @@ private:
 
     QList<Capture::Screen> m_screens; // frozen
     QList<Toplevels::Place> m_windows;
-    QList<SnipView *> m_views; // one for each screen, the main one first
+    QList<SnipView *> m_views; // one for each screen, the main one first. Duplicated screens share one.
     QTimer m_later;
     QElapsedTimer m_key;
     uint m_turn = 0; // An answer that comes after cancel() belongs to an older one.

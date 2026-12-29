@@ -351,8 +351,14 @@ void SnipTool::show(const QList<Capture::Screen> &screens)
     QScreen *main = Shell::instance()->mainScreen();
     if (std::none_of(screens.cbegin(), screens.cend(), [main](const Capture::Screen &s) { return s.screen == main; }))
         main = screens.constFirst().screen;
-    for (const Capture::Screen &s : screens)
-        m_views.insert(s.screen == main ? 0 : m_views.size(), new SnipView(this, s, s.screen == main));
+    QList<Capture::Screen> order = screens;
+    std::stable_partition(order.begin(), order.end(), [main](const Capture::Screen &s) { return s.screen == main; });
+    QList<QRect> covered; // Duplicated screens lie at the same place. A second window there would only hide the bar.
+    for (const Capture::Screen &s : std::as_const(order))
+        if (std::none_of(covered.cbegin(), covered.cend(), [&s](const QRect &c) { return c.contains(s.place); })) {
+            covered << s.place;
+            m_views << new SnipView(this, s, s.screen == main);
+        }
     const int time = Effects::time(Effects::Popups, coming);
     if (time) {
         Frames::after(m_views.constFirst()->windowHandle());
