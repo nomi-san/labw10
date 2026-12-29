@@ -41,7 +41,7 @@ add_library(controls STATIC common/controls.cpp common/controls.h)
 target_link_libraries(controls PUBLIC common)
 
 # Changing the resolution and so on. A part of its own, because the style for other programs has no use for it.
-add_library(screens STATIC common/outputs.cpp common/outputs.h common/screenfacts.cpp common/screenfacts.h common/screens.cpp common/screens.h)
+add_library(screens STATIC common/arrange.cpp common/arrange.h common/outputs.cpp common/outputs.h common/screenfacts.cpp common/screenfacts.h common/screens.cpp common/screens.h)
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
@@ -88,7 +88,7 @@ if(LABW10_TESTS)
 	endforeach()
 	add_executable(test-accent ../tests/accent.cpp)
 	add_executable(test-apps ../tests/apps.cpp)
-	add_executable(test-arrange ../tests/arrange.cpp settings/arrange.cpp)
+	add_executable(test-arrange ../tests/arrange.cpp common/arrange.cpp)
 	add_executable(test-backdrop ../tests/backdrop.cpp)
 	add_executable(test-bins ../tests/bins.cpp)
 	add_executable(test-desktop ../tests/desktop.cpp shell/deskgrid.cpp shell/deskplaces.cpp)

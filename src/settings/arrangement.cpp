@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "arrangement.h"
-#include "arrange.h"
+#include "common/arrange.h"
 #include "common/ui.h"
 
 #include <LayerShellQt/window.h>

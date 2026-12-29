@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "arrange.h"
+#include "common/arrange.h"
 #include "arrangement.h"
 #include "common/backlight.h"
 #include "common/screenfacts.h"

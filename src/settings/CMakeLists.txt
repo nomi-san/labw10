@@ -24,7 +24,6 @@ add_executable(labw10-settings
 	power.cpp
 	preview.cpp preview.h
 	activation.cpp
-	arrange.cpp arrange.h
 	arrangement.cpp arrangement.h
 	fonts.cpp
 	graphics.cpp

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Checks how the Settings app places screens. Prints what is wrong and returns how many checks failed.
-#include "../src/settings/arrange.h"
+#include "../src/common/arrange.h"
 #include <QRandomGenerator>
 #include <cstdio>
 
