@@ -88,7 +88,8 @@ Window::Window()
             m_reader->prepare(m_album->at(m_step));
     });
     connect(m_album, &Album::gone, this, [this] {
-        if (!isEditing()) // Then it can still be saved.
+        // While it is edited, it can still be saved. For one that has never been there, a text says so.
+        if (!isEditing() && isFile())
             go(m_album->at(1));
     });
     connect(m_album, &Album::written, this, &Window::written);
@@ -362,7 +363,7 @@ void Window::play()
 void Window::tellFacts()
 {
     const QSize s = m_view->picture().size();
-    const bool there = !s.isEmpty(), changed = m_sheet && (m_snip || m_sheet->isChanged()), photo = !m_picture.file.isEmpty();
+    const bool there = !s.isEmpty(), changed = m_sheet && (m_snip || m_sheet->isChanged()), photo = isFile();
     QStringList facts;
     if (there)
         facts << QStringLiteral("%1 × %2").arg(s.width()).arg(s.height());
@@ -779,7 +780,7 @@ void Window::contextMenuEvent(QContextMenuEvent *e)
         if (over)
             m.addAction(m_save);
         m.addAction(as);
-    } else if (!m_picture.file.isEmpty()) {
+    } else if (isFile()) {
         m.addAction(m_edit);
         m.addSeparator();
         addPrograms(m.addMenu(tr("Open wit&h")));

@@ -39,6 +39,7 @@ protected:
 private:
     // The picture in the window is from a file or a snip. A photo can be looked at or edited, and a snip is always edited.
     bool isEditing() const { return m_sheet != nullptr; }
+    bool isFile() const { return !m_picture.file.isEmpty() && m_picture.bytes >= 0; } // not a snip, and not the name of a file that is not there
     void layOut();
     void raise();
     void offerOthers();
