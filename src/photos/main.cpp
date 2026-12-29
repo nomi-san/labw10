@@ -15,7 +15,9 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QImageReader>
+#include <QThread>
 #include <cstdio>
 #include <malloc.h>
 
@@ -38,15 +40,23 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    // There is only one window, so a second start hands its pictures over. The first one can be about to begin or to end, so one try is
+    // not always enough.
     const QString service = QStringLiteral("org.labw10.Photos"), path = QStringLiteral("/Photos");
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && !bus.registerService(service)) {
+    QElapsedTimer since;
+    since.start();
+    while (bus.isConnected() && !bus.registerService(service)) {
         QStringList addresses;
         for (const QByteArray &f : std::as_const(files))
             addresses << QString::fromLatin1(FileClip::addressOf(f));
         QDBusMessage m = QDBusMessage::createMethodCall(service, path, service, snip ? QStringLiteral("OpenSnip") : QStringLiteral("Open"));
         m << (snip ? QVariant(snip) : QVariant(addresses));
-        return bus.call(m, QDBus::Block, 5000).type() == QDBusMessage::ErrorMessage;
+        if (bus.call(m, QDBus::Block, 5000).type() != QDBusMessage::ErrorMessage)
+            return 0;
+        if (since.hasExpired(8000)) // It does not answer. Better a second window than none.
+            break;
+        QThread::msleep(50);
     }
 
     QApplication::setQuitOnLastWindowClosed(false); // see Window::closeEvent()
@@ -60,6 +70,9 @@ int main(int argc, char **argv)
     snip ? w.openSnip(snip) : w.open(files);
     w.show();
     const int result = QApplication::exec();
+    // The end takes a while if a large picture is still being read or packed. The next start must not wait for that.
+    bus.unregisterObject(path);
+    bus.unregisterService(service);
     Snips::finish();
     return result;
 }
