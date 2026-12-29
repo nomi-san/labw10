@@ -32,6 +32,8 @@ struct ScreenInfo {
     QList<ScreenMode> modes;
     ScreenState now;
 
+    bool isBuiltIn() const { return name.startsWith(u"eDP") || name.startsWith(u"LVDS") || name.startsWith(u"DSI"); }
+    bool isVirtual() const { return description.startsWith(u"Headless"); } // it exists only in memory
     const ScreenMode *preferred() const;
     // The mode of this size with the refresh rate that is closest, or the highest one for 0
     const ScreenMode *mode(const QSize &size, int refresh = 0) const;
