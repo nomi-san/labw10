@@ -75,7 +75,7 @@ $glyphs = [ordered]@{
 	check = 0xE73E; accept = 0xE8FB; more = 0xE712; add = 0xE710; delete = 0xE74D; pin = 0xE718; unpin = 0xE77A; lock = 0xE72E; reveal = 0xE052; sleep = 0xE708; restart = 0xE777; signout = 0xF3B1; info = 0xE946; warning = 0xE7BA; error = 0xEA39; run = 0xE8A7; admin = 0xE7EF
 	'wifi-0' = 0xE871; 'wifi-1' = 0xE872; 'wifi-2' = 0xE873; 'wifi-3' = 0xE874; 'wifi-4' = 0xE701; ethernet = 0xE839; bluetooth = 0xE702; brightness = 0xE706; 'brightness-low' = 0xEC8A; mouse = 0xE962; keyboard = 0xE765; phone = 0xE8EA; gamepad = 0xE7FC; computer = 0xE7F8; airplane = 0xE709; globe = 0xE774; 'no-network' = 0xEB55
 	'volume-mute' = 0xE74F; 'volume-0' = 0xE992; 'volume-1' = 0xE993; 'volume-2' = 0xE994; 'volume-3' = 0xE995; speaker = 0xE7F5; headphones = 0xE7F6; microphone = 0xE720
-	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996; 'laptop-battery' = 0xEE63; leaf = 0xEC0A; lightning = 0xE945
+	'action-center' = 0xE91C; 'action-center-new' = 0xE7E7; message = 0xE8BD; calendar = 0xE787; 'battery-unknown' = 0xE996; 'laptop-battery' = 0xEE63; leaf = 0xEC0A; lightning = 0xE945; 'night-light' = 0xF08C; saver = 0xEBC0; project = 0xEBC6
 	# of the Settings app
 	home = 0xE80F; system = 0xE770; personalization = 0xE771; update = 0xE895; display = 0xE7F4; background = 0xEB9F; colors = 0xE790; lockscreen = 0xEE3F; fonts = 0xE8D2; start = 0xECA5; taskbar = 0xE90E; activation = 0xE930; ease = 0xE776; effects = 0xE81E
 	# of the sidebar in Start
