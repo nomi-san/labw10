@@ -220,11 +220,13 @@ QPixmap symbol(const QString &name, int size, const QColor &color, qreal dpr)
     const auto file = [&name](int s) { return dataPath(QStringLiteral("glyphs/%1-%2.png").arg(name).arg(s)); };
     const int want = qRound(size * dpr);
     QImage mask;
+    // For a file that is not there, Qt would load the code for all formats, which takes 30 ms and some MB.
+    const auto load = [&](int s) { return QFile::exists(file(s)) && mask.load(file(s)); };
     for (int s : sizes)
-        if (s >= want && mask.load(file(s)))
+        if (s >= want && load(s))
             break;
     for (auto s = std::rbegin(sizes); mask.isNull() && s != std::rend(sizes); ++s)
-        mask.load(file(*s));
+        load(*s);
     if (mask.isNull())
         mask = standIn(name, want);
     if (mask.isNull())
