@@ -1,5 +1,5 @@
 #%PAM-1.0
-# The login screen of labw10: like greetd itself, but it tells at once that a password was wrong.
+# The login screen of labw10: like greetd itself, but it tells at once that a password was wrong, and starts the services of the user early.
 auth      optional  @prefix@/lib/security/pam_labw10.so
 auth      include   greetd
 account   include   greetd

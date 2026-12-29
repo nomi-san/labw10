@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts the services of a user (user@1000.service):   labw10-start-services <user>
+# pam_labw10.so runs this as root, after the right password and while the login screen still shows "Welcome". Every desktop has to wait for
+# these services. If they do not run yet, as after a boot, they need 0.1 to 0.3 s, and without this the login screen has ended by then and
+# the screen is black.
+PATH=/usr/bin:/bin
+id=$(id -u -- "$1") || exit 0
+# Some computers open an encrypted home folder only when the session begins, and these services must not start before that. So the
+# settings of labw10 have to be there already. In all other cases the session starts the services, as usual.
+[ -r "$(getent passwd "$id" | cut -d: -f6)/.config/labw10/labw10.conf" ] || exit 0
+timeout 5 systemctl --no-block start "user@$id.service"
+# The login screen stays only for a moment longer. It takes more than a tenth of a second to end, and the services go on meanwhile.
+timeout .15 systemctl start "user@$id.service"
+exit 0

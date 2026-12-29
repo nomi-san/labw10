@@ -35,5 +35,5 @@ if [ $result -ne 0 ]; then
 fi
 echo "$now" >"$version"
 rm -f "$cache/log" "$cache/failed"
-restorecon -R "$prefix" 2>/dev/null
+restorecon -R "$prefix" 2>/dev/null && chcon -t xdm_unconfined_exec_t "$prefix/libexec/labw10-start-services" 2>/dev/null # see labels in install.sh
 ! missing && echo "labw10 fits again."

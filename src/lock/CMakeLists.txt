@@ -22,6 +22,7 @@ target_link_libraries(labw10-lock PRIVATE idle screens Qt6::DBus Qt6::GuiPrivate
 install(TARGETS labw10-lock DESTINATION bin)
 add_library(pam_labw10 MODULE pam_labw10.c)
 set_target_properties(pam_labw10 PROPERTIES PREFIX "" AUTOMOC OFF)
+target_compile_definitions(pam_labw10 PRIVATE LABW10_START_SERVICES="${CMAKE_INSTALL_PREFIX}/libexec/labw10-start-services")
 target_link_libraries(pam_labw10 PRIVATE pam)
 install(TARGETS pam_labw10 DESTINATION lib/security)
-install(PROGRAMS labw10-start-desktop DESTINATION libexec)
+install(PROGRAMS labw10-start-desktop labw10-start-services DESTINATION libexec)

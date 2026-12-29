@@ -63,7 +63,12 @@ packages() {
 	esac
 }
 # Fedora and openSUSE have rules about what each file may be used for. New files get the ones that their place asks for.
-labels() { ! command -v restorecon >/dev/null || sudo restorecon -R "$@"; }
+labels() {
+	command -v restorecon >/dev/null || return 0
+	sudo restorecon -R "$@"
+	# A login screen may start services only through a program that is marked like this.
+	[ ! -e "$PREFIX/libexec/labw10-start-services" ] || sudo chcon -t xdm_unconfined_exec_t "$PREFIX/libexec/labw10-start-services" 2>/dev/null || true
+}
 bluetooth() { compgen -G "/sys/class/bluetooth/hci*" >/dev/null; }
 # Only one program can look after the power modes, so a computer that has one keeps it.
 has_modes() {
