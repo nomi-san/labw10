@@ -2,8 +2,10 @@
 #include "arrange.h"
 #include "arrangement.h"
 #include "common/backlight.h"
+#include "common/screenfacts.h"
 #include "common/screens.h"
 #include "dialog.h"
+#include "displayfacts.h"
 #include "page.h"
 #include "pages.h"
 #include "store.h"
@@ -185,8 +187,6 @@ States only(const QString &name)
     all[name].at = {0, 0};
     return all;
 }
-
-QString sizeText(const QSize &s) { return QStringLiteral("%1 × %2").arg(s.width()).arg(s.height()); }
 
 // Buttons at the right end of a line
 class ButtonRow : public QWidget
@@ -376,7 +376,7 @@ private:
         std::sort(m_sizes.begin(), m_sizes.end(), [](const QSize &a, const QSize &b) { return a.width() != b.width() ? a.width() > b.width() : a.height() > b.height(); });
         texts.clear();
         for (const QSize &z : std::as_const(m_sizes))
-            texts << (best && z == best->size ? tr("%1 (Recommended)").arg(sizeText(z)) : sizeText(z));
+            texts << (best && z == best->size ? tr("%1 (Recommended)") : QStringLiteral("%1")).arg(DisplayFacts::sizeText(z));
         m_size->setItems(texts, int(m_sizes.indexOf(s->now.size)));
         m_turn->setItems({tr("Landscape"), tr("Portrait"), tr("Landscape (flipped)"), tr("Portrait (flipped)")}, s->now.turn);
     }
@@ -446,9 +446,9 @@ public:
         m_choose = heading(tr("Choose display"), 16);
         m_which = add(new Combo(tr("Select a display to view or change the settings for it.")), 20);
         m_about = heading(tr("Display information"), 16);
-        m_facts = add(new Text({}, Text::Body), 20);
-        m_rateHead = heading(tr("Refresh Rate"), 43);
-        m_rateText = add(new Text(tr("Choose a refresh rate for your display. A higher rate gives smoother motion, but also uses more power.")), 20);
+        m_facts = add(new DisplayFacts, 32);
+        m_rateHead = heading(tr("Refresh Rate"), 19);
+        m_rateText = add(new Text(tr("Choose the refresh rate for your display. A higher rate provides smoother motion, but also uses more power.")), 8);
         m_rate = add(new Combo(tr("Refresh rate")), 20);
         connect(m_which, &Combo::chosen, this, [this](int i) {
             m_screen = Outputs::instance()->screens().value(i).name;
@@ -466,8 +466,6 @@ public:
     }
 
 private:
-    static QString rateText(int mhz) { return tr("%1 Hz").arg(mhz / 1000.0, 0, 'f', mhz % 1000 ? 3 : 0); }
-
     void refresh()
     {
         const auto &all = Outputs::instance()->screens();
@@ -481,13 +479,10 @@ private:
             return;
         QStringList names;
         for (int i = 0; i < all.size(); ++i)
-            names << tr("Display %1: %2").arg(i + 1).arg(title(all[i]));
-        m_which->setItems(names, int(s - all.constData()));
-
-        QStringList facts{title(*s), tr("Connected to: %1").arg(s->name), tr("Desktop mode: %1").arg(sizeText(s->now.size)) + (s->now.refresh ? QStringLiteral(", ") + rateText(s->now.refresh) : QString())};
-        if (s->millimeters.width() > 0)
-            facts << tr("Size: %1 inches").arg(std::hypot(s->millimeters.width(), s->millimeters.height()) / 25.4, 0, 'f', 1);
-        m_facts->setText(facts.join(u'\n'));
+            names << tr("Display %1: %2").arg(i + 1).arg(ScreenFacts(all[i]).name);
+        const int own = int(s - all.constData());
+        m_which->setItems(names, own);
+        m_facts->show(*s, own + 1);
 
         m_rates.clear();
         for (const ScreenMode &m : s->modes)
@@ -498,18 +493,17 @@ private:
         std::sort(m_rates.begin(), m_rates.end());
         QStringList texts;
         for (int r : std::as_const(m_rates))
-            texts << rateText(r);
+            texts << DisplayFacts::rateText(r, r % 1000 ? 3 : 0);
         m_rate->setItems(texts, int(m_rates.indexOf(s->now.refresh)));
         for (QWidget *w : std::initializer_list<QWidget *>{m_rateHead, m_rateText, m_rate})
             w->setVisible(s->now.refresh > 0);
     }
 
-    static QString title(const ScreenInfo &s) { return s.model.isEmpty() || s.model == u"(null)" || s.model == u"Unknown" ? tr("Generic monitor") : s.model; }
-
     QString m_screen;
     QList<int> m_rates;
-    Text *m_choose, *m_about, *m_facts, *m_rateHead, *m_rateText;
+    Text *m_choose, *m_about, *m_rateHead, *m_rateText;
     Combo *m_which, *m_rate;
+    DisplayFacts *m_facts;
 };
 } // namespace
 
