@@ -187,8 +187,8 @@ Photo Viewer opens when you double-click a picture:
 | Ctrl+, Ctrl+. | rotate left, rotate right |
 | Delete, Ctrl+Z | to the Recycle Bin, and back |
 
-- Rotating is saved in the file if no quality gets lost, which is so for JPEG, PNG, TIFF and BMP. Other pictures only turn in
-  the window, and **Save as** keeps the result. Marks and cropping are only saved when you say so.
+- Rotating only turns the picture in the window. To keep it, press Ctrl+E and **Save**, or Ctrl+S for a new file. JPEG, PNG,
+  TIFF and BMP files that are only rotated lose no quality. Marks and cropping are only saved when you say so, too.
 - HEIC, the format of iPhone photos, works on Debian and Arch. Fedora and openSUSE leave its decoder out. The package
   `libheif-freeworld` from RPM Fusion or `libheif-HEIF` from Packman brings it.
 - To use another program for pictures, right-click one and choose **Open with**.

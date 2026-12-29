@@ -8,7 +8,6 @@
 #include <QObject>
 #include <QThreadPool>
 #include <atomic>
-#include <future>
 #include <memory>
 
 // The pictures of a file that moves, one after another. Only one thread at a time may use it.
@@ -55,9 +54,6 @@ public:
     void want(const QByteArray &file); // "ready" follows, at once if it was read ahead
     void prepare(const QByteArray &file); // will be needed next. All others but this one and the last wanted ones are forgotten.
     void forget(const QByteArray &file);  // The file has changed.
-    void keep(const Picture &picture);    // It has changed in the window.
-    // While this work goes on, nobody reads the file.
-    void wait(const QByteArray &file, const std::shared_future<void> &work) { m_work.insert(file, work); }
 
     static Picture read(const QByteArray &file, const QSize &room); // Can take a while.
     static QImage forScreen(QImage picture); // with 8 bits for each colour, in those that screens have
@@ -73,7 +69,6 @@ private:
     void start(const QByteArray &file, int priority);
     void tidy();
     QHash<QByteArray, Entry> m_all;
-    QHash<QByteArray, std::shared_future<void>> m_work;
     QByteArray m_wanted, m_before, m_next;
     QSize m_room;
     QThreadPool m_pool;

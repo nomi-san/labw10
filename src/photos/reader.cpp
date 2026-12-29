@@ -226,11 +226,9 @@ void Reader::start(const QByteArray &file, int priority)
 {
     const auto wanted = std::make_shared<std::atomic<bool>>(true);
     m_all.insert(file, {wanted, {}});
-    m_pool.start([this, file, wanted, room = m_room, work = m_work.value(file)] {
+    m_pool.start([this, file, wanted, room = m_room] {
         if (!*wanted)
             return;
-        if (work.valid())
-            work.wait();
         const Picture p = read(file, room);
         QMetaObject::invokeMethod(this, [this, p, wanted] {
             const auto e = m_all.find(p.file);
@@ -286,10 +284,4 @@ void Reader::forget(const QByteArray &file)
     if (const auto e = m_all.constFind(file); e != m_all.constEnd())
         *e->wanted = false;
     m_all.remove(file);
-}
-
-void Reader::keep(const Picture &picture)
-{
-    if (const auto e = m_all.find(picture.file); e != m_all.end() && !e->picture.file.isEmpty())
-        e->picture = picture;
 }

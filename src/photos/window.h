@@ -63,6 +63,7 @@ private:
     void saveAs(const std::function<void()> &then = {});
     void write(const QByteArray &file, const QByteArray &format, const std::function<void(bool)> &done);
     bool canSave() const; // over the file
+    int difference() const;
     void tell(const QString &title, const QString &text);
 
     void turn(int steps);
@@ -92,8 +93,8 @@ private:
     int m_step = 1;      // which way the user goes through the pictures
     int m_film = 0;      // counts the moving pictures, so that an old one stops
     bool m_closed = false; // It still holds what was copied.
-    bool m_turned = false; // only here, not in the file
-    QString m_note;      // why
+    int m_turns = 0;     // by so many quarters, only here and not in the file
+    QString m_note;      // about a snip
     QByteArray m_awaited; // It comes back from the Recycle Bin.
     QByteArrayList m_deleted;
     QTimer m_slow, m_still;

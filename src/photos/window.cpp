@@ -40,6 +40,7 @@
 #include <QWindow>
 
 #include <chrono>
+#include <future>
 #include <unistd.h>
 
 static const QColor ground(0xee, 0xf3, 0xfa); // of the old viewer
@@ -304,9 +305,11 @@ void Window::go(const QByteArray &file)
 {
     ++m_film;
     m_album->setCurrent(file);
+    if (m_picture.film)
+        m_picture.film->turns = 0; // It can be read ahead already.
     m_picture = {};
     m_note.clear();
-    m_turned = false;
+    m_turns = 0;
     setWindowTitle(file.isEmpty() ? tr("Photo Viewer") : tr("%1 - Photo Viewer").arg(FileType::nameOf(file)));
     if (file.isEmpty()) {
         m_slow.stop();
@@ -363,7 +366,7 @@ void Window::play()
 void Window::tellFacts()
 {
     const QSize s = m_view->picture().size();
-    const bool there = !s.isEmpty(), changed = m_sheet && (m_snip || m_sheet->isChanged()), photo = isFile();
+    const bool there = !s.isEmpty(), changed = m_sheet && (m_snip || m_turns || m_sheet->isChanged()), photo = isFile();
     QStringList facts;
     if (there)
         facts << QStringLiteral("%1 × %2").arg(s.width()).arg(s.height());
@@ -373,8 +376,6 @@ void Window::tellFacts()
         facts << tr("Saving...");
     else if (changed)
         facts << (m_snip && !m_sheet->isChanged() && !m_note.isEmpty() ? m_note : tr("Not saved"));
-    else if (m_turned)
-        facts << (m_note.isEmpty() ? tr("Not saved") : m_note);
     m_bar->setFacts(facts.join(QStringLiteral("     ")));
     m_bar->remove->setEnabled(photo);
     m_bar->edit->setEnabled(there && !isEditing());
@@ -402,7 +403,7 @@ void Window::showSnip(uint number)
     putAway();
     m_snip = number;
     m_note.clear();
-    m_turned = false;
+    m_turns = 0;
     setWindowTitle(tr("%1 - Photo Viewer").arg(tr("Snip")));
     m_slow.start();
     QThreadPool::globalInstance()->start([this, number, known = m_kept.value(number).png] {
@@ -489,7 +490,8 @@ void Window::endEditing()
 bool Window::canSave() const
 {
     const QByteArray &f = m_picture.file;
-    return !f.isEmpty() && !m_picture.film && Save::canWrite(m_picture.format) && !access(f.constData(), W_OK) && !access(f.left(f.lastIndexOf('/') + 1).constData(), W_OK);
+    const bool possible = Save::canWrite(m_picture.format) || (m_picture.format == "tiff" && difference() >= 0);
+    return !f.isEmpty() && !m_picture.film && possible && !access(f.constData(), W_OK) && !access(f.left(f.lastIndexOf('/') + 1).constData(), W_OK);
 }
 
 void Window::tell(const QString &title, const QString &text)
@@ -516,16 +518,23 @@ void Window::safely(const std::function<void()> &then)
     });
 }
 
+// By how many quarters the picture in the window is turned against its file, or -1 if there are other changes too
+int Window::difference() const
+{
+    const int turns = m_sheet ? m_sheet->onlyTurned() : 0;
+    return m_sheet && !m_sheet->isOriginal() && !turns ? -1 : (m_turns + turns) & 3;
+}
+
 // In the background. done gets whether it worked.
 void Window::write(const QByteArray &file, const QByteArray &format, const std::function<void(bool)> &done)
 {
     m_saving = true;
     tellFacts();
-    const int turns = m_sheet && file == m_picture.file ? m_sheet->onlyTurned() : 0;
+    const int turns = file == m_picture.file && format == m_picture.format ? difference() : -1;
     m_writer.start([this, file, format, done, turns, picture = m_view->picture(), from = m_picture.file] {
         // A photo that was only turned keeps its quality.
-        int error = turns ? Turn::turn(file, turns) : Turn::Cannot;
-        if (error == Turn::Cannot)
+        int error = turns > 0 ? Turn::turn(file, turns) : turns ? Turn::Cannot : 0;
+        if (error == Turn::Cannot && Save::canWrite(format))
             error = Save::write(picture, file, format, from);
         QMetaObject::invokeMethod(this, [this, done, error] {
             m_saving = false;
@@ -548,7 +557,7 @@ void Window::save(const std::function<void()> &then)
     if (!isEditing() || !canSave())
         return saveAs(then);
     m_editor->escape(); // A part that is only chosen so far does not count.
-    if (!m_sheet->isChanged())
+    if (!m_sheet->isChanged() && !m_turns)
         return then ? then() : endEditing();
     const QByteArray file = m_picture.file;
     write(file, m_picture.format, [this, file, then](bool ok) {
@@ -609,7 +618,7 @@ void Window::saveAs(const std::function<void()> &then)
             if (!then)
                 open({file});
         } else {
-            m_turned = m_turned && file != m_picture.file;
+            written(); // It can be the same file.
         }
         tellFacts();
         if (then)
@@ -619,42 +628,24 @@ void Window::saveAs(const std::function<void()> &then)
 
 // --- what can be done with it ---
 
-// It turns in the window at once, and in the file in the background, if nothing gets lost there.
+// Only in the window, until another picture comes. Editing is there for changing the file.
 void Window::turn(int steps)
 {
     if (isEditing())
         return m_editor->turn(steps);
     if (m_picture.image.isNull())
         return;
-    const QByteArray file = m_picture.file;
-    const auto turned = [steps](const QImage &i) { return i.isNull() ? i : i.transformed(QTransform().rotate(90 * steps)); };
+    const auto turned = [steps](const QImage &i) { return i.transformed(QTransform().rotate(90 * steps)); };
+    m_turns = (m_turns + steps) & 3;
     m_picture.image = turned(m_picture.image);
     m_picture.copy = {};
     if (m_picture.film) {
-        m_picture.film->turns += steps;
+        m_picture.film->turns = m_turns;
         m_view->change(turned(m_view->picture()));
-        m_turned = m_picture.film->turns & 3;
-        return tellFacts();
+    } else {
+        m_view->setPicture(m_picture.image);
     }
-    m_view->setPicture(m_picture.image);
-    m_reader->keep(m_picture);
-
-    const auto done = std::make_shared<std::promise<void>>();
-    m_reader->wait(file, done->get_future().share());
-    m_writer.start([this, file, steps, done] {
-        const int error = Turn::turn(file, steps);
-        const auto state = Picture::stateOf(file);
-        done->set_value();
-        QMetaObject::invokeMethod(this, [this, file, error, state] {
-            if (m_picture.file != file)
-                return;
-            std::tie(m_picture.bytes, m_picture.changed) = state;
-            m_turned = error || m_turned;
-            m_note = error == EACCES || error == EPERM || error == EROFS ? tr("Not saved, because the file is read-only") : QString();
-            m_reader->keep(m_picture);
-            tellFacts();
-        });
-    });
+    tellFacts();
 }
 
 void Window::remove(bool forGood)
@@ -713,7 +704,8 @@ void Window::copy()
         return;
     if (m_snip) // It is there already, unless something else was copied meanwhile.
         return Snips::change(m_snip, [picture = m_sheet->picture()] { return Pipes::png(picture); });
-    QGuiApplication::clipboard()->setMimeData(new PictureData(m_sheet && m_sheet->isChanged() ? QByteArray() : m_picture.file, m_view->picture()));
+    const bool same = !m_turns && !(m_sheet && m_sheet->isChanged()); // as in the file
+    QGuiApplication::clipboard()->setMimeData(new PictureData(same ? m_picture.file : QByteArray(), m_view->picture()));
 }
 
 void Window::setAs(bool lockScreen)
