@@ -1,0 +1,197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 18:50:20 +0700
+Subject: [PATCH] window-places: tell clients where the windows are
+
+---
+ include/window-places.h               |  7 +++
+ protocols/labw10-window-places-v1.xml | 40 +++++++++++++++
+ protocols/meson.build                 |  1 +
+ src/meson.build                       |  1 +
+ src/server.c                          |  2 +
+ src/window-places.c                   | 71 +++++++++++++++++++++++++++
+ 6 files changed, 122 insertions(+)
+ create mode 100644 include/window-places.h
+ create mode 100644 protocols/labw10-window-places-v1.xml
+ create mode 100644 src/window-places.c
+
+diff --git a/include/window-places.h b/include/window-places.h
+new file mode 100644
+index 0000000..e02898b
+--- /dev/null
++++ b/include/window-places.h
+@@ -0,0 +1,7 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_WINDOW_PLACES_H
++#define LABWC_WINDOW_PLACES_H
++
++void window_places_init(void);
++
++#endif /* LABWC_WINDOW_PLACES_H */
+diff --git a/protocols/labw10-window-places-v1.xml b/protocols/labw10-window-places-v1.xml
+new file mode 100644
+index 0000000..9821f82
+--- /dev/null
++++ b/protocols/labw10-window-places-v1.xml
+@@ -0,0 +1,40 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="labw10_window_places_v1">
++  <copyright>
++    SPDX-License-Identifier: MIT
++  </copyright>
++
++  <description summary="where the windows are">
++    The protocols that list the open windows do not tell where they are. A
++    program that cuts one window out of a picture of the screen needs that.
++  </description>
++
++  <interface name="labw10_window_places_v1" version="1">
++    <request name="destroy" type="destructor">
++      <description summary="the object is no longer needed"/>
++    </request>
++
++    <request name="get">
++      <description summary="ask for the places of the windows">
++        The answer is a window event for each window that is not minimized,
++        the topmost one first, and a done event after the last one.
++      </description>
++    </request>
++
++    <event name="window">
++      <description summary="the place of a window">
++        In the layout of all screens, with title bar and border, but without
++        shadow. Parts of it can be off the screen or behind other windows.
++      </description>
++      <arg name="x" type="int" summary="left edge"/>
++      <arg name="y" type="int" summary="top edge"/>
++      <arg name="width" type="int" summary="width"/>
++      <arg name="height" type="int" summary="height"/>
++      <arg name="active" type="uint" summary="1 for the window in use, otherwise 0"/>
++    </event>
++
++    <event name="done">
++      <description summary="there are no more windows"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/protocols/meson.build b/protocols/meson.build
+index 9c3d98f..f7e1160 100644
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -15,6 +15,7 @@ wayland_scanner_server = generator(
+ 
+ server_protocols = [
+ 	'labw10-show-desktop-v1.xml',
++	'labw10-window-places-v1.xml',
+ 	'labw10-window-process-v1.xml',
+ 	'wlr-layer-shell-unstable-v1.xml',
+ 	'wlr-output-power-management-unstable-v1.xml',
+diff --git a/src/meson.build b/src/meson.build
+index a8045c2..c595c06 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -33,6 +33,7 @@ labwc_sources = files(
+   'theme.c',
+   'view.c',
+   'view-impl-common.c',
++  'window-places.c',
+   'window-rules.c',
+   'workspaces.c',
+   'xdg.c',
+diff --git a/src/server.c b/src/server.c
+index 30e5012..cd8a87d 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -82,6 +82,7 @@
+ #include "ssd.h"
+ #include "theme.h"
+ #include "view.h"
++#include "window-places.h"
+ #include "workspaces.h"
+ #include "xwayland.h"
+ 
+@@ -813,6 +814,7 @@ server_init(void)
+ 		wlr_foreign_toplevel_manager_v1_create(server.wl_display);
+ 	window_process_init();
+ 	show_desktop_init();
++	window_places_init();
+ 
+ 	server.foreign_toplevel_list =
+ 		wlr_ext_foreign_toplevel_list_v1_create(
+diff --git a/src/window-places.c b/src/window-places.c
+new file mode 100644
+index 0000000..c182882
+--- /dev/null
++++ b/src/window-places.c
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Tells clients where the windows are, so that they can cut one of them out of
++ * a picture of the screen.
++ */
++#include "window-places.h"
++#include "common/border.h"
++#include "config/types.h"
++#include "labw10-window-places-v1-protocol.h"
++#include "labwc.h"
++#include "ssd.h"
++#include "view.h"
++
++static void
++send_places(struct wl_resource *resource, enum view_layer layer)
++{
++	struct view *view;
++	wl_list_for_each(view, &server.views, link) {
++		if (!view->mapped || view->minimized || view->layer != layer
++				|| view->workspace != server.workspaces.current) {
++			continue;
++		}
++		struct border margin = ssd_get_margin(view->ssd);
++		labw10_window_places_v1_send_window(resource,
++			view->current.x - margin.left,
++			view->current.y - margin.top,
++			view->current.width + margin.left + margin.right,
++			view_effective_height(view, /* use_pending */ false)
++				+ margin.top + margin.bottom,
++			view == server.active_view);
++	}
++}
++
++static void
++handle_get(struct wl_client *client, struct wl_resource *resource)
++{
++	send_places(resource, VIEW_LAYER_ALWAYS_ON_TOP);
++	send_places(resource, VIEW_LAYER_NORMAL);
++	send_places(resource, VIEW_LAYER_ALWAYS_ON_BOTTOM);
++	labw10_window_places_v1_send_done(resource);
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct labw10_window_places_v1_interface window_places_impl = {
++	.destroy = handle_destroy,
++	.get = handle_get,
++};
++
++static void
++handle_bind(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&labw10_window_places_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &window_places_impl, NULL, NULL);
++}
++
++void
++window_places_init(void)
++{
++	wl_global_create(server.wl_display, &labw10_window_places_v1_interface,
++		/* version */ 1, NULL, handle_bind);
++}
