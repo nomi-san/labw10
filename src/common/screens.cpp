@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "screens.h"
 #include "data.h"
+#include "displays.h"
 
 #include <QGuiApplication>
 #include <QRegularExpression>
@@ -71,17 +72,17 @@ void Labw10::setUpScreens()
     static const bool once = [] { QObject::connect(Outputs::instance(), &Outputs::changed, [] { setUpScreens(); }); return true; }();
     Q_UNUSED(once)
     const auto &screens = Outputs::instance()->screens();
-    QStringList names;
+    QStringList names; // of the real ones: a virtual one comes and goes without changing the others
     for (const ScreenInfo &s : screens)
-        names << s.name;
-    names.sort();
+        if (!s.isVirtual())
+            names << s.name;
     static QStringList before;
     const bool others = std::exchange(before, names) != names;
-    if (others)
-        done.clear(); // a screen came or went, so all of them get their places again
+    // When a screen came or went, all of them get their places again.
+    done.removeIf([others](const auto &entry) { return others || !Outputs::instance()->find(entry.key()); });
 
     QHash<QString, ScreenState> wanted;
-    bool light = false; // is any screen on afterwards?
+    bool light = false, seen = false; // is any screen on afterwards, and a real one?
     bool placed = false; // has the user ever arranged them?
     for (const ScreenInfo &s : screens) {
         const QString text = settings().value(QStringLiteral("screens/") + s.name).toString().trimmed();
@@ -90,6 +91,7 @@ void Labw10::setUpScreens()
         const bool fits = text.isEmpty() && (!s.now.on || s.now.scale != 1 || recommendedScale(s) == 100);
         if (fits || (done.contains(s.name) && done.value(s.name) == text)) {
             light |= s.now.on;
+            seen |= s.now.on && !s.isVirtual();
             continue;
         }
         done.insert(s.name, text);
@@ -97,6 +99,7 @@ void Labw10::setUpScreens()
         if (text.isEmpty())
             w.scale = recommendedScale(s) / 100.0;
         light |= w.on;
+        seen |= w.on && !s.isVirtual();
         if (w != s.now)
             wanted.insert(s.name, w);
     }
@@ -115,12 +118,9 @@ void Labw10::setUpScreens()
             wanted.insert(s.name, w);
         }
     }
-    if (!light) // the only screen that was on is gone, such as after a presentation
-        for (const ScreenInfo &s : screens) {
-            ScreenState w = wanted.value(s.name, screenState(settings().value(QStringLiteral("screens/") + s.name).toString(), s));
-            w.on = true;
-            wanted.insert(s.name, w);
-        }
+    // The only screen that was on is gone, such as after a presentation. A virtual one alone is enough only for somebody who asks for it.
+    if (!light || (others && !seen))
+        wanted = Displays::extended();
     if (!wanted.isEmpty())
         Outputs::instance()->apply(wanted);
 }

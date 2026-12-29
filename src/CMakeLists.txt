@@ -41,7 +41,7 @@ add_library(controls STATIC common/controls.cpp common/controls.h)
 target_link_libraries(controls PUBLIC common)
 
 # Changing the resolution and so on. A part of its own, because the style for other programs has no use for it.
-add_library(screens STATIC common/arrange.cpp common/arrange.h common/outputs.cpp common/outputs.h common/screenfacts.cpp common/screenfacts.h common/screens.cpp common/screens.h)
+add_library(screens STATIC common/arrange.cpp common/arrange.h common/displays.cpp common/displays.h common/outputs.cpp common/outputs.h common/screenfacts.cpp common/screenfacts.h common/screens.cpp common/screens.h)
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
@@ -105,6 +105,8 @@ if(LABW10_TESTS)
 	target_link_libraries(test-warmscreens PRIVATE nightlight)
 	add_executable(test-screenfacts ../tests/screenfacts.cpp)
 	target_link_libraries(test-screenfacts PRIVATE screens)
+	add_executable(test-displays ../tests/displays.cpp)
+	target_link_libraries(test-displays PRIVATE screens)
 	foreach(name accent apps arrange backdrop bins desktop fileclip filejob files runnable shortcut undo webdrop)
 		target_link_libraries(test-${name} PRIVATE common)
 	endforeach()
