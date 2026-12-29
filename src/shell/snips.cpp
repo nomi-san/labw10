@@ -46,11 +46,8 @@ void Snips::write(uint number, int pipe) const
 void Snips::copy(uint number, const Png &png)
 {
     m_copy = png;
-    const auto give = [png] { return png.get(); };
-    if (std::exchange(m_copied, number) == number)
-        Clipboard::instance()->change(give);
-    else
-        Clipboard::instance()->offer(give);
+    m_copied = number;
+    Clipboard::instance()->copy({.kinds = {{Copy::png, png}}, .snip = number});
 }
 
 // The upper part of a snip, as large as a notification shows it

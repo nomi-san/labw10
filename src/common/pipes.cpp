@@ -47,19 +47,20 @@ bool write(int fd, const QByteArray &data)
     return at == data.size();
 }
 
-QByteArray read(int fd)
+QByteArray read(int fd, qsizetype most, int seconds)
 {
-    static constexpr qsizetype most = 1 << 30;
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-    QByteArray all, part(1 << 18, Qt::Uninitialized);
-    while (all.size() < most && waitFor(fd, POLLIN, 30)) { // A large picture takes some seconds to pack on a slow computer.
+    QByteArray all(""), part(1 << 18, Qt::Uninitialized);
+    bool whole = false;
+    while (!whole && all.size() <= most && waitFor(fd, POLLIN, seconds)) {
         const ssize_t n = ::read(fd, part.data(), size_t(part.size()));
-        if (!n || (n < 0 && errno != EAGAIN && errno != EINTR))
+        if (n < 0 && errno != EAGAIN && errno != EINTR)
             break;
+        whole = !n;
         all.append(part.constData(), qMax<ssize_t>(n, 0));
     }
     close(fd);
-    return all;
+    return whole ? all : QByteArray();
 }
 
 bool isWhole(const QByteArray &png) { return png.startsWith("\x89PNG\r\n\x1a\n") && png.endsWith(QByteArrayView("IEND\xae\x42\x60\x82", 8)); }
