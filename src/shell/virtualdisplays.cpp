@@ -60,19 +60,20 @@ static void arrange(const QString &name, const QPoint &at, VirtualDisplays::Done
     const QStringList known = all.keys();
     if (known.contains(name) && std::none_of(known.cbegin(), known.cend(), taken)) // otherwise it stays at the right
         all[name].at = at;
-    QStringList names;
     QList<QRect> before;
+    QHash<QString, int> place;
     for (auto it = all.cbegin(); it != all.cend(); ++it)
-        if (it->on) {
-            names << it.key();
-            before << QRect(it->at, it->room());
+        if (const QRect r(it->at, it->room()); it->on) {
+            if (!before.contains(r)) // those with the same picture stay together
+                before << r;
+            place[it.key()] = int(before.indexOf(r));
         }
-    const QList<QRect> after = Arrange::join(before, int(names.indexOf(name)));
+    const QList<QRect> after = Arrange::join(before, place.value(name, -1));
     bool fits = true;
-    for (int i = 1; i < names.size(); ++i)
+    for (int i = 1; i < before.size(); ++i)
         fits &= after[i].topLeft() - after[0].topLeft() == before[i].topLeft() - before[0].topLeft();
-    for (int i = 0; !fits && i < names.size(); ++i)
-        all[names[i]].at = after[i].topLeft();
+    for (auto it = place.cbegin(); !fits && it != place.cend(); ++it)
+        all[it.key()].at = after[it.value()].topLeft();
     const auto then = [done](bool) {
         keep();
         done(true);
