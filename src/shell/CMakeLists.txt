@@ -59,3 +59,4 @@ target_link_libraries(labw10-shell PRIVATE idle nightlight question screens topl
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
 use_protocols(labw10-shell ${PROTOCOLS}/staging/ext-data-control/ext-data-control-v1.xml)
 install(TARGETS labw10-shell DESTINATION bin)
+install(FILES data/labw10-snip.desktop DESTINATION share/applications)

@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Screen snip
+Comment=Copy a part of the screen
+Exec=labw10-shell snip
+Icon=labw10-snip
+OnlyShowIn=labw10;
+Categories=Utility;
+Keywords=snipping tool;snip & sketch;screenshot;print screen;capture;
+Actions=delay-3;delay-5;delay-10;
+StartupNotify=false
+
+[Desktop Action delay-3]
+Name=Snip in 3 seconds
+Exec=labw10-shell snip 3
+
+[Desktop Action delay-5]
+Name=Snip in 5 seconds
+Exec=labw10-shell snip 5
+
+[Desktop Action delay-10]
+Name=Snip in 10 seconds
+Exec=labw10-shell snip 10
