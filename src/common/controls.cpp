@@ -246,12 +246,13 @@ void Button::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     m_press.apply(p);
-    p.fillRect(rect(), ink(isDown() ? 40 : 20));
+    const bool accent = m_accent && isEnabled();
+    p.fillRect(rect(), accent ? Ui::accent(isDown() ? -1 : 0) : ink(isDown() ? 40 : 20));
     if (underMouse() && isEnabled() && !isDown()) {
         p.setPen(QPen(ink(40), 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         p.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1));
     }
-    p.setPen(ink(isEnabled() ? 100 : 40));
+    p.setPen(accent && Labw10::wantsWhite(Ui::accent()) ? QColor(Qt::white) : ink(isEnabled() ? 100 : 40));
     p.setFont(m_strong ? Ui::font(15, QFont::DemiBold) : Ui::font(Ui::body));
     Ui::line(p, QPointF((width() - QFontMetricsF(p.font()).horizontalAdvance(text())) / 2, 6), text());
 }

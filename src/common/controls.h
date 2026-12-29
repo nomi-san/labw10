@@ -116,6 +116,7 @@ class Button : public QPushButton
 public:
     explicit Button(const QString &text, QWidget *parent = nullptr);
     void setStrong() { m_strong = true; } // larger and bolder, as in some windows of Windows
+    void setAccent() { m_accent = true; } // the one that people mostly want
     QSize sizeHint() const override;
 
 protected:
@@ -123,7 +124,7 @@ protected:
 
 private:
     PressMotion m_press{this};
-    bool m_strong = false;
+    bool m_strong = false, m_accent = false;
 };
 
 // Blue text that opens something, maybe with a symbol in front of it
