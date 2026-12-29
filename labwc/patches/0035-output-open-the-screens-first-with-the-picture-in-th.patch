@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Tue, 29 Dec 2026 08:09:29 +0700
+Subject: [PATCH] output: open the screens first, with the picture in the first
+ frame
+
+The backends start one after the other, and the input devices came first.
+Opening them can take more than half a second. The screens were black for
+that long. Then came a black frame with a small cursor at 100,100, because
+an output has its scale only after its first commit.
+
+Now the screens come first, and their very first frame shows
+LABWC_FIRST_PICTURE already. For that, the picture takes its size from the
+pending state. The cursor appears together with the input devices, in the
+middle of the output at 0,0.
+---
+ include/first-picture.h |  3 +++
+ src/first-picture.c     | 49 ++++++++++++++++++++++++++++++++++-------
+ src/output.c            |  3 ++-
+ src/server.c            | 44 ++++++++++++++++++++++++++++++++++++
+ 4 files changed, 90 insertions(+), 9 deletions(-)
+
+diff --git a/include/first-picture.h b/include/first-picture.h
+index d13ad68..03a680d 100644
+--- a/include/first-picture.h
++++ b/include/first-picture.h
+@@ -14,6 +14,9 @@ struct wlr_surface;
+  * /home/me/.cache/background-DP-1. The client that draws the background can
+  * leave them there. They have to have as many pixels as the output, with 32 bits
+  * each and the top line first, so that reading one takes only a few milliseconds.
++ *
++ * Call this before the first commit of the output, so that no black frame comes
++ * first.
+  */
+ void first_picture_show(struct output *output);
+ 
+diff --git a/src/first-picture.c b/src/first-picture.c
+index 823b0a0..f522adb 100644
+--- a/src/first-picture.c
++++ b/src/first-picture.c
+@@ -7,8 +7,10 @@
+ #include <stdlib.h>
+ #include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_output_layout.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
++#include <wlr/util/transform.h>
+ #include "buffer.h"
+ #include "common/scene-helpers.h"
+ #include "common/string-helpers.h"
+@@ -63,6 +65,28 @@ accepts_no_input(struct wlr_scene_buffer *buffer, double *sx, double *sy)
+ 	return false;
+ }
+ 
++/* What the output will have after its next commit */
++static void
++get_pending_size(struct output *output, int *width, int *height, float *scale)
++{
++	struct wlr_output *wlr_output = output->wlr_output;
++	const struct wlr_output_state *state = &output->pending;
++
++	*width = wlr_output->width;
++	*height = wlr_output->height;
++	if (state->committed & WLR_OUTPUT_STATE_MODE) {
++		bool fixed = state->mode_type == WLR_OUTPUT_STATE_MODE_FIXED;
++		*width = fixed ? state->mode->width : state->custom_mode.width;
++		*height = fixed ? state->mode->height : state->custom_mode.height;
++	}
++	bool turns = state->committed & WLR_OUTPUT_STATE_TRANSFORM;
++	wlr_output_transform_coords(
++		turns ? state->transform : wlr_output->transform, width, height);
++
++	bool scales = state->committed & WLR_OUTPUT_STATE_SCALE;
++	*scale = scales ? state->scale : wlr_output->scale;
++}
++
+ void
+ first_picture_show(struct output *output)
+ {
+@@ -74,18 +98,27 @@ first_picture_show(struct output *output)
+ 	FILE *file = fopen(path, "re");
+ 	if (file) {
+ 		int width, height;
+-		wlr_output_transformed_resolution(output->wlr_output,
+-			&width, &height);
++		float scale;
++		get_pending_size(output, &width, &height, &scale);
+ 		struct lab_data_buffer *buffer =
+ 			read_picture(file, width, height);
++		struct wlr_output_layout_output *place = wlr_output_layout_get(
++			server.output_layout, output->wlr_output);
+ 		if (buffer) {
+-			output->first_picture = lab_wlr_scene_buffer_create(
+-				&server.scene->tree, &buffer->base);
+-			output->first_picture->point_accepts_input =
+-				accepts_no_input;
+-			wlr_scene_node_lower_to_bottom(
+-				&output->first_picture->node);
++			struct wlr_scene_buffer *picture =
++				lab_wlr_scene_buffer_create(
++					&server.scene->tree, &buffer->base);
+ 			wlr_buffer_drop(&buffer->base);
++			picture->point_accepts_input = accepts_no_input;
++			/* later on, layers_arrange() does this */
++			wlr_scene_buffer_set_dest_size(picture,
++				width / scale, height / scale);
++			if (place) {
++				wlr_scene_node_set_position(&picture->node,
++					place->x, place->y);
++			}
++			wlr_scene_node_lower_to_bottom(&picture->node);
++			output->first_picture = picture;
+ 		} else {
+ 			wlr_log(WLR_INFO, "%s does not fit on the output", path);
+ 		}
+diff --git a/src/output.c b/src/output.c
+index 822449a..bf38898 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -705,6 +705,8 @@ configure_new_output(struct output *output)
+ 	}
+ 	server.pending_output_layout_change--;
+ 
++	first_picture_show(output);
++
+ 	/*
+ 	 * Force the initial modeset commit to actually happen.
+ 	 *
+@@ -735,7 +737,6 @@ configure_new_output(struct output *output)
+ 	 * layout above.
+ 	 */
+ 	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
+-	first_picture_show(output);
+ 
+ 	/*
+ 	 * Collect the effective resolution after the final commit.
+diff --git a/src/server.c b/src/server.c
+index b8441ff..30e5012 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -12,6 +12,7 @@
+ #include <wlr/types/wlr_alpha_modifier_v1.h>
+ #include <wlr/types/wlr_color_management_v1.h>
+ #include <wlr/types/wlr_color_representation_v1.h>
++#include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_data_control_v1.h>
+ #include <wlr/types/wlr_data_device.h>
+ #include <wlr/types/wlr_drm.h>
+@@ -25,6 +26,7 @@
+ #include <wlr/types/wlr_fractional_scale_v1.h>
+ #include <wlr/types/wlr_input_method_v2.h>
+ #include <wlr/types/wlr_linux_drm_syncobj_v1.h>
++#include <wlr/types/wlr_output_layout.h>
+ #include <wlr/types/wlr_output_power_management_v1.h>
+ #include <wlr/types/wlr_pointer_constraints_v1.h>
+ #include <wlr/types/wlr_presentation_time.h>
+@@ -48,6 +50,7 @@
+ #endif
+ 
+ #if WLR_HAS_DRM_BACKEND
++	#include <wlr/backend/drm.h>
+ 	#include <wlr/types/wlr_drm_lease_v1.h>
+ #endif
+ 
+@@ -859,6 +862,30 @@ server_init(void)
+ 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
+ }
+ 
++static void
++start_screens(struct wlr_backend *backend, void *data)
++{
++#if WLR_HAS_DRM_BACKEND
++	if (wlr_backend_is_drm(backend)) {
++		wlr_backend_start(backend);
++	}
++#endif
++}
++
++/* Without this, it starts at 100,100 or at the edge of the output that came first */
++static void
++center_cursor(void)
++{
++	struct output *output = output_nearest_to(0, 0);
++	if (output) {
++		struct wlr_box box;
++		wlr_output_layout_get_box(server.output_layout,
++			output->wlr_output, &box);
++		wlr_cursor_warp(server.seat.cursor, NULL,
++			box.x + box.width / 2, box.y + box.height / 2);
++	}
++}
++
+ void
+ server_start(void)
+ {
+@@ -869,6 +896,20 @@ server_start(void)
+ 		exit(EXIT_FAILURE);
+ 	}
+ 
++	/*
++	 * Opening all input devices can take half a second, above all when the
++	 * kernel still has to close them for the session before. The screens
++	 * should not be black for so long, so they come first. Later on, they are
++	 * only looked for once more.
++	 *
++	 * Until then, nobody could move the cursor, and its size and place would
++	 * be wrong, because an output has its scale only after the first frame.
++	 */
++	cursor_set_visible(&server.seat, false);
++	if (wlr_backend_is_multi(server.backend)) {
++		wlr_multi_for_each_backend(server.backend, start_screens, NULL);
++	}
++
+ 	/*
+ 	 * Start the backend. This will enumerate outputs and inputs, become
+ 	 * the DRM master, etc
+@@ -881,6 +922,9 @@ server_start(void)
+ 	/* Potentially set up the initial fallback output */
+ 	output_virtual_update_fallback();
+ 
++	center_cursor();
++	cursor_set_visible(&server.seat, true);
++
+ 	if (setenv("WAYLAND_DISPLAY", socket, true) < 0) {
+ 		wlr_log_errno(WLR_ERROR, "unable to set WAYLAND_DISPLAY");
+ 	} else {
