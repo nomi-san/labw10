@@ -10,7 +10,30 @@
 #include <QSettings>
 #include <QTimer>
 
+using VirtualDisplays::Done;
+
 static const ScreenInfo *find(const QString &name) { return Outputs::instance()->find(name); }
+
+// Every request looks at what is there, so each one waits until those before it are done.
+static void inTurn(const std::function<void(Done)> &job, const Done &done)
+{
+    static QList<std::function<void()>> waiting;
+    static bool busy = false;
+    static const auto next = [] {
+        if (!busy && !waiting.isEmpty()) {
+            busy = true;
+            waiting.takeFirst()();
+        }
+    };
+    waiting << [job, done] {
+        job([done](bool ok) {
+            busy = false;
+            done(ok);
+            next();
+        });
+    };
+    next();
+}
 
 // Those that the user has, in the order they came
 static QStringList list()
@@ -27,7 +50,7 @@ static void setList(const QStringList &names)
 }
 
 // Asks labwc for a display, or to take it away, and waits until that is done
-static void request(const QString &name, bool there, VirtualDisplays::Done done)
+static void request(const QString &name, bool there, const Done &done)
 {
     auto *limit = new QTimer(Outputs::instance());
     limit->setSingleShot(true);
@@ -37,8 +60,7 @@ static void request(const QString &name, bool there, VirtualDisplays::Done done)
             return;
         limit->deleteLater();
         QObject::disconnect(Outputs::instance(), nullptr, limit, nullptr);
-        if (done)
-            done(!late);
+        done(!late);
     };
     QObject::connect(limit, &QTimer::timeout, limit, [look] { look(true); });
     QObject::connect(Outputs::instance(), &Outputs::changed, limit, [look] { look(false); });
@@ -46,14 +68,19 @@ static void request(const QString &name, bool there, VirtualDisplays::Done done)
     runLabwcRule((there ? QStringLiteral("labw10-add-display-") : QStringLiteral("labw10-remove-display-")) + name.section(u'-', -1));
 }
 
-static void keep()
+// Changes the screens, and remembers how they are now
+static void change(const Displays::States &to, const Done &done)
 {
-    Displays::save();
-    Labw10::setUpScreens(); // so that it knows that these lines are in effect already
+    const auto keep = [done](bool ok) {
+        Displays::save();
+        Labw10::setUpScreens(); // so that it knows that these lines are in effect already
+        done(ok);
+    };
+    to == Displays::now() ? keep(true) : Outputs::instance()->apply(to, keep);
 }
 
 // Puts a new one where it was the last time, or closes the gap that one has left. As long as they fit, the others stay where they are.
-static void arrange(const QString &name, const QPoint &at, VirtualDisplays::Done done)
+static void arrange(const QString &name, const QPoint &at, const Done &done)
 {
     Displays::States all = Displays::now();
     const auto taken = [&all, &name, &at](const QString &other) { return other != name && all[other].on && QRect(all[other].at, all[other].room()).contains(at); };
@@ -74,16 +101,12 @@ static void arrange(const QString &name, const QPoint &at, VirtualDisplays::Done
         fits &= after[i].topLeft() - after[0].topLeft() == before[i].topLeft() - before[0].topLeft();
     for (auto it = place.cbegin(); !fits && it != place.cend(); ++it)
         all[it.key()].at = after[it.value()].topLeft();
-    const auto then = [done](bool) {
-        keep();
-        done(true);
-    };
-    all == Displays::now() ? then(true) : Outputs::instance()->apply(all, then);
+    change(all, [done](bool) { done(true); }); // it is there, or gone, in any case
 }
 
 // It starts to the right of all others, and then goes to its place. With a place from the start, labwc would push those aside that never
 // got one by name, and the mouse pointer would end up on a display that nobody sees.
-static void make(const QString &name, const ScreenState &state, VirtualDisplays::Done done)
+static void make(const QString &name, const ScreenState &state, const Done &done)
 {
     static const QRegularExpression place(QStringLiteral(" [+-]\\d+[+-]\\d+"));
     Labw10::settings().setValue(QStringLiteral("screens/") + name, Labw10::screenText(state).remove(place));
@@ -92,12 +115,12 @@ static void make(const QString &name, const ScreenState &state, VirtualDisplays:
 }
 
 // Those that are left, one after the other
-static void bring(QStringList names)
+static void bring(QStringList names, const Done &done)
 {
     if (names.isEmpty())
-        return;
+        return done(true);
     const QString name = names.takeFirst();
-    const auto next = [names](bool) { bring(names); };
+    const auto next = [names, done](bool) { bring(names, done); };
     if (find(name))
         return next(true);
     const auto text = [](const QString &screen) { return Labw10::settings().value(QStringLiteral("screens/") + screen).toString().trimmed(); };
@@ -109,40 +132,39 @@ static void bring(QStringList names)
     make(name, Displays::lastState(name), next);
 }
 
-void VirtualDisplays::start() { bring(list()); }
-
-void VirtualDisplays::add(const QString &wish, Done done)
+static void add(const QString &wish, const Done &done)
 {
-    QString name;
-    for (const QString &n : Displays::virtualNames())
-        if (name.isEmpty() && !find(n))
-            name = n;
-    const bool another = !name.isEmpty();
-    if (!another)
-        name = list().isEmpty() ? Displays::virtualNames().last() : list().last();
+    // A new one. If all of them are there: one that shows nothing of its own, such as after "Show only on 1", or the one that came last.
+    const QStringList names = Displays::virtualNames();
+    const auto first = [&names](const auto &fits) { const auto it = std::find_if(names.cbegin(), names.cend(), fits); return it == names.cend() ? QString() : *it; };
+    QString name = first([](const QString &n) { return !find(n); });
+    if (name.isEmpty())
+        name = first([](const QString &n) { const ScreenInfo *s = find(n); return !s->now.on || &Displays::original(*s) != s; });
+    const bool same = name.isEmpty();
+    if (same)
+        name = list().isEmpty() ? names.last() : list().last();
 
-    ScreenState state = another ? Displays::lastState(name) : find(name)->now;
+    ScreenState state = same ? find(name)->now : Displays::lastState(name);
     static const QRegularExpression size(QStringLiteral("(\\d{1,5})\\s*[x×]\\s*(\\d{1,5})")), rate(QStringLiteral("(?:@|\\s|^)([\\d.]{1,7})(?:\\s*hz)?\\s*$"), QRegularExpression::CaseInsensitiveOption);
     if (const auto m = size.match(wish); m.hasMatch())
         state.size = Displays::allowedSize({m.captured(1).toInt(), m.captured(2).toInt()});
     if (const auto m = rate.match(QString(wish).remove(size)); m.hasMatch())
         state.refresh = 1000 * Displays::allowedRate(m.captured(1).toDouble());
-    if (!another) {
-        const bool other = state != find(name)->now;
-        if (!other)
-            return done(true);
-        return Outputs::instance()->apply(Displays::with(name, state), [done](bool ok) {
-            if (ok)
-                QTimer::singleShot(200, Outputs::instance(), &keep); // labwc first reports the new state
+    if (same)
+        return change(Displays::with(name, state), done);
+
+    const auto anew = [name, state, done](bool) {
+        make(name, state, [name, done](bool ok) {
+            QStringList names = list();
+            names.removeAll(name);
+            setList(ok ? names << name : names);
             done(ok);
         });
-    }
-
-    setList(list() << name);
-    make(name, state, done);
+    };
+    find(name) ? request(name, false, anew) : anew(true);
 }
 
-void VirtualDisplays::remove(const QString &which, Done done)
+static void remove(const QString &which, const Done &done)
 {
     const QStringList known = list();
     QString name = which;
@@ -168,3 +190,7 @@ void VirtualDisplays::remove(const QString &which, Done done)
     const bool light = std::any_of(states.keyValueBegin(), states.keyValueEnd(), [&name](const auto &s) { return s.second.on && s.first != name; });
     light || states.size() < 2 ? away(true) : Outputs::instance()->apply(Displays::extended(), away);
 }
+
+void VirtualDisplays::start() { inTurn([](const Done &done) { bring(list(), done); }, [](bool) {}); }
+void VirtualDisplays::add(const QString &wish, const Done &done) { inTurn([wish](const Done &d) { ::add(wish, d); }, done); }
+void VirtualDisplays::remove(const QString &which, const Done &done) { inTurn([which](const Done &d) { ::remove(which, d); }, done); }
