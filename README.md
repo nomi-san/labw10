@@ -211,8 +211,8 @@ on one of them pastes it into the program you are using.
 
 - The list is only in memory, and it is gone when you sign out. What you pin is saved as a file, which only you can read. It is
   not encrypted.
-- Programs can mark what you copy as secret, and then it is not in the list. Password managers do that, and Firefox in private
-  windows. Chromium does not.
+- Programs can mark what you copy as secret, and then it is not in the list. Password managers such as KeePassXC do that, and
+  Firefox in private windows. Chromium does not.
 - Copied files are not in the list, and nothing that is larger than 50 MB.
 - The window opens at the text cursor. Older programs that use X11 do not tell where that is. For them, it opens at the lower
   right of the screen.
