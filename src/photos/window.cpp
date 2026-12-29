@@ -191,6 +191,8 @@ void Window::closeEvent(QCloseEvent *e)
 {
     if (m_asking || m_saving) {
         m_closing = m_saving;
+        if (m_saving)
+            m_next = {};
         return e->ignore();
     }
     if (!m_snip && m_sheet && m_sheet->isChanged()) {
@@ -229,16 +231,29 @@ void Window::Open(const QStringList &addresses)
     for (const QString &a : addresses)
         if (const QByteArray file = FileClip::fileOf(a.toLatin1()); !file.isEmpty())
             files << file;
-    m_closed = false;
-    safely([this, files] { open(files); });
-    raise();
+    come([this, files] { open(files); });
 }
 
 void Window::OpenSnip(uint number)
 {
-    m_closed = false;
-    safely([this, number] { openSnip(number); });
+    come([this, number] { openSnip(number); });
+}
+
+void Window::come(const std::function<void()> &then)
+{
+    if (std::exchange(m_closed, false))
+        m_view->setText({}); // It still has the one of an empty folder.
+    m_closing = false;
     raise();
+    m_next = then;
+    goOn();
+}
+
+// Called whenever a question is answered or a file is saved.
+void Window::goOn()
+{
+    if (m_next && !m_asking && !m_saving)
+        safely(std::exchange(m_next, {}));
 }
 
 void Window::raise()
@@ -497,7 +512,10 @@ bool Window::canSave() const
 void Window::tell(const QString &title, const QString &text)
 {
     m_asking = true;
-    new Dialog(this, title, new Text(text), {tr("OK")}, [this](int) { m_asking = false; });
+    new Dialog(this, title, new Text(text), {tr("OK")}, [this](int) {
+        m_asking = false;
+        goOn();
+    });
 }
 
 void Window::safely(const std::function<void()> &then)
@@ -509,11 +527,12 @@ void Window::safely(const std::function<void()> &then)
     m_asking = true;
     new Dialog(this, tr("Save changes?"), new Text(tr("Do you want to save your changes to %1?").arg(FileType::nameOf(m_picture.file))), {tr("Save"), tr("Don't save"), tr("Cancel")}, [this, then](int button) {
         m_asking = false;
+        const auto next = m_next ? std::exchange(m_next, {}) : then; // The newer wish counts.
         if (button == 0)
-            return save(then);
+            return save(next);
         if (button == 1) {
             endEditing();
-            then();
+            next();
         }
     });
 }
@@ -546,6 +565,7 @@ void Window::write(const QByteArray &file, const QByteArray &format, const std::
             done(!error);
             if (closing && !error)
                 close();
+            goOn();
         });
     });
 }
@@ -602,7 +622,7 @@ void Window::saveAs(const std::function<void()> &then)
     }
     m_asking = false;
     if (name.isEmpty())
-        return;
+        return goOn();
     const QByteArray file = QFile::encodeName(name);
     if (m_snip)
         state().setValue(QStringLiteral("folder"), QFileInfo(name).path());

@@ -59,6 +59,8 @@ private:
     void endEditing();
     // Asks what shall become of changes to a photo, and goes on unless the answer is to stay.
     void safely(const std::function<void()> &then);
+    void come(const std::function<void()> &then); // for a second start
+    void goOn();
     void save(const std::function<void()> &then = {});
     void saveAs(const std::function<void()> &then = {});
     void write(const QByteArray &file, const QByteArray &format, const std::function<void(bool)> &done);
@@ -90,6 +92,7 @@ private:
     };
     QHash<uint, Kept> m_kept; // The other snips that were changed in this window, so that the changes can still be taken back.
     bool m_saving = false, m_asking = false, m_closing = false; // The last one: as soon as it is saved
+    std::function<void()> m_next; // what a second start wants while a question is open or a file is being saved
     int m_step = 1;      // which way the user goes through the pictures
     int m_film = 0;      // counts the moving pictures, so that an old one stops
     bool m_closed = false; // It still holds what was copied.
