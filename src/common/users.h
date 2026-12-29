@@ -4,7 +4,7 @@
 #include <QString>
 
 // Reads a picture, but only from a normal file. On the login screen, these files belong to the users, and reading something else,
-// such as a pipe, could take forever.
+// such as a pipe, could take forever. For a file that is not there, Qt would load the code for all formats.
 QImage readPicture(const QString &file);
 
 struct User

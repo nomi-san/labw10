@@ -8,6 +8,7 @@
 #include "common/effects.h"
 #include "common/frames.h"
 #include "common/nightlight.h"
+#include "common/users.h"
 #include "common/warmscreens.h"
 #include "flyout.h"
 #include "look.h"
@@ -96,7 +97,7 @@ uint Notifications::Notify(const QString &app_name, uint replaces_id, const QStr
             n.image = imageFrom(hints.value(QLatin1StringView(key)));
     if (n.image.isNull())
         if (const QString path = hints.value(QStringLiteral("image-path")).toString(); !path.isEmpty())
-            path.contains(u'/') ? void(n.image = QImage(path.startsWith(u"file:") ? QUrl(path).toLocalFile() : path)) : void(n.icon = path);
+            path.contains(u'/') ? void(n.image = readPicture(path.startsWith(u"file:") ? QUrl(path).toLocalFile() : path)) : void(n.icon = path);
 
     return post(n, n.urgency >= 2 ? 0 : expire_timeout > 0 ? expire_timeout : 5000); // urgent messages stay until they are dismissed
 }

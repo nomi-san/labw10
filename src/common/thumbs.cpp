@@ -27,7 +27,7 @@ QString nameOf(const QByteArray &file, int stored)
 
 QImage read(const QString &name, qint64 changed)
 {
-    const QImage i(name, "PNG");
+    const QImage i = QFile::exists(name) ? QImage(name, "PNG") : QImage(); // for a missing file, Qt would load the code for all formats
     return i.text(timeKey).toLongLong() == changed ? i : QImage();
 }
 

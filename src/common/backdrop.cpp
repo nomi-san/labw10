@@ -80,7 +80,7 @@ static QImage paintBright(const Backdrop::Scene &scene, const QSize &desk, const
         out.fill(scene.color);
         return out;
     };
-    if (scene.file.isEmpty())
+    if (!QFileInfo(scene.file).isFile())
         return plain();
     QImageReader reader(scene.file);
     reader.setAutoTransform(true); // photos that were taken upright

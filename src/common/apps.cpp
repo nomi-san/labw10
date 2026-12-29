@@ -19,7 +19,7 @@ QIcon Apps::icon(const QString &name)
 {
     QIcon i;
     if (name.startsWith(u'/'))
-        i = QIcon(name);
+        i = QFile::exists(name) ? QIcon(name) : QIcon();
     else if (!name.isEmpty())
         i = QIcon::fromTheme(name);
     if (i.isNull())

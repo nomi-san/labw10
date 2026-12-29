@@ -97,8 +97,8 @@ void TrayItem::refresh()
                 if (QIcon::hasThemeIcon(n))
                     return QIcon::fromTheme(n);
                 for (const char *ext : {".png", ".svg", ".xpm"}) // some programs just give a folder of files
-                    if (!dir.isEmpty())
-                        if (const QIcon i(dir + u'/' + n + QLatin1StringView(ext)); !i.availableSizes().isEmpty())
+                    if (const QString file = dir + u'/' + n + QLatin1StringView(ext); !dir.isEmpty() && QFile::exists(file))
+                        if (const QIcon i(file); !i.availableSizes().isEmpty())
                             return i;
             }
             const QIcon own = iconFrom(v.value(QLatin1StringView(pixels)));

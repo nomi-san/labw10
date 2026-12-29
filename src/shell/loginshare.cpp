@@ -3,10 +3,10 @@
 #include "common/backdrop.h"
 #include "common/data.h"
 #include "common/login.h"
+#include "common/users.h"
 
 #include <QDir>
 #include <QFileInfo>
-#include <QImageReader>
 #include <QSaveFile>
 #include <QSettings>
 #include <clocale>
@@ -54,9 +54,7 @@ void shareWithLogin()
     to.sync();
     QFile::setPermissions(to.fileName(), everybodyReads);
     // Three times as large as it is shown is enough for every screen.
-    QImageReader reader(QDir::homePath() + QStringLiteral("/.face"));
-    reader.setAutoTransform(true);
-    const QImage face = reader.read();
+    const QImage face = readPicture(QDir::homePath() + QStringLiteral("/.face"));
     const QString there = folder + QStringLiteral("/face");
     if (face.isNull() || !face.scaled(576, 576, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation).save(there, "PNG"))
         QFile::remove(there);

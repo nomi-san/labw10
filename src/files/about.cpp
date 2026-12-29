@@ -35,7 +35,7 @@ QPixmap picture(const QByteArray &file, int size, qreal dpr)
     struct stat s{};
     const bool there = !lstat(file.constData(), &s);
     if (there && S_ISREG(s.st_mode))
-        if (QImage small; small.load(Thumbs::nameOf(file, Thumbs::stored(qCeil(size * dpr)))) && small.text(Thumbs::timeKey).toLongLong() == s.st_mtim.tv_sec) {
+        if (const QImage small = Thumbs::read(Thumbs::nameOf(file, Thumbs::stored(qCeil(size * dpr))), s.st_mtim.tv_sec); !small.isNull()) {
             QPixmap p = QPixmap::fromImage(small.scaled(QSize(size, size) * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
             p.setDevicePixelRatio(dpr);
             return p;
