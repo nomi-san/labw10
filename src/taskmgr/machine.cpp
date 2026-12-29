@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "machine.h"
+#include "common/hardware.h"
 #include "usagereader.h"
 #include "wifi.h"
 
@@ -48,22 +49,6 @@ Machine *Machine::instance()
     return m;
 }
 
-// The answer of a program that reads something for us, as KEY=value
-static void properties(QObject *parent, const QString &device, std::function<void(QHash<QString, QString>)> then)
-{
-    auto *p = new QProcess(parent);
-    QObject::connect(p, &QProcess::finished, p, [p, then] {
-        QHash<QString, QString> all;
-        for (const QByteArray &line : p->readAllStandardOutput().split('\n'))
-            if (const qsizetype eq = line.indexOf('='); eq > 0)
-                all.insert(QString::fromUtf8(line.left(eq)), QString::fromUtf8(line.mid(eq + 1)));
-        p->deleteLater();
-        then(all);
-    });
-    QObject::connect(p, &QProcess::errorOccurred, p, [p] { p->deleteLater(); });
-    p->start(QStringLiteral("udevadm"), {QStringLiteral("info"), QStringLiteral("-q"), QStringLiteral("property"), QStringLiteral("-p"), device});
-}
-
 Machine::Machine()
 {
     // What does not change while the computer runs
@@ -103,7 +88,7 @@ Machine::Machine()
 
 void Machine::askFirmware()
 {
-    properties(this, QStringLiteral("/sys/devices/virtual/dmi/id"), [this](const QHash<QString, QString> &p) {
+    Hardware::properties(this, QStringLiteral("/sys/devices/virtual/dmi/id"), [this](const Hardware::Properties &p) {
         m_memory.slots_ = p.value(QStringLiteral("MEMORY_ARRAY_NUM_DEVICES")).toInt();
         for (int i = 0; i < 64; ++i) {
             const QString k = QStringLiteral("MEMORY_DEVICE_%1_").arg(i);
@@ -165,7 +150,7 @@ void Machine::askDisks()
 void Machine::askAdapter(const QString &connection)
 {
     m_adapters.insert(connection, QString());
-    properties(this, QStringLiteral("/sys/class/net/") + connection, [this, connection](const QHash<QString, QString> &p) {
+    Hardware::properties(this, QStringLiteral("/sys/class/net/") + connection, [this, connection](const Hardware::Properties &p) {
         QString maker = p.value(QStringLiteral("ID_VENDOR_FROM_DATABASE"), p.value(QStringLiteral("ID_VENDOR"))), model = p.value(QStringLiteral("ID_MODEL_FROM_DATABASE"), p.value(QStringLiteral("ID_MODEL")));
         maker.remove(QRegularExpression(QStringLiteral(",? (Corporation|Inc\\.|Co\\., Ltd\\.|Ltd\\.)$")));
         m_adapters.insert(connection, model.startsWith(maker) ? model : (maker + u' ' + model).trimmed());
@@ -364,25 +349,6 @@ void Machine::readConnections(double seconds)
     }
 }
 
-// The name that AMD sells a card under, or the one in the list of PCI devices
-static QString nameOfCard(const QString &dir, const QHash<QString, QString> &known)
-{
-    const QByteArray device = textOf(dir + QStringLiteral("device")).mid(2).toUpper(), revision = textOf(dir + QStringLiteral("revision")).mid(2).toUpper();
-    if (textOf(dir + QStringLiteral("vendor")) == "0x1002") {
-        for (const QByteArray &line : textOf(QStringLiteral("/usr/share/libdrm/amdgpu.ids")).split('\n')) {
-            const auto f = line.split(',');
-            if (f.size() == 3 && f[0].trimmed() == device && f[1].trimmed() == revision)
-                return QString::fromUtf8(f[2].trimmed());
-        }
-    }
-    QString model = known.value(QStringLiteral("ID_MODEL_FROM_DATABASE"));
-    if (const auto inside = QRegularExpression(QStringLiteral("\\[(.+)\\]")).match(model); inside.hasMatch())
-        model = inside.captured(1).section(QStringLiteral(" / "), 0, 0);
-    const QString maker = known.value(QStringLiteral("ID_VENDOR_FROM_DATABASE"));
-    const QString brand = maker.contains(u"AMD") ? QStringLiteral("AMD") : maker.section(u' ', 0, 0);
-    return model.startsWith(brand) ? model : (brand + u' ' + model).trimmed();
-}
-
 void Machine::readCards()
 {
     const auto &engines = UsageReader::instance()->engines();
@@ -402,10 +368,10 @@ void Machine::readCards()
                 for (const char *e : {"gfx", "compute", "dma", "dec", "enc"})
                     c.engines.insert(QLatin1StringView(e), {});
             it = m_cards.insert(std::find_if(m_cards.begin(), m_cards.end(), [&](const Card &o) { return o.number > i; }), c);
-            properties(this, QFileInfo(root + cards[i] + QStringLiteral("/device")).canonicalFilePath(), [this, dir, address](const QHash<QString, QString> &p) {
+            Hardware::cardName(this, root + cards[i] + QStringLiteral("/device"), [this, address](const QString &name) {
                 for (Card &c : m_cards)
                     if (c.address == address)
-                        c.name = nameOfCard(dir, p);
+                        c.name = name;
             });
         }
         const auto now = engines.value(address);
