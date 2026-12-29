@@ -10,6 +10,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QGuiApplication>
 #include <QSettings>
 
 static const auto login = QStringLiteral("org.freedesktop.login1"), manager = QStringLiteral("org.freedesktop.login1.Manager"), path = QStringLiteral("/org/freedesktop/login1");
@@ -21,6 +22,7 @@ Standby::Standby(QObject *parent) : QObject(parent), m_awake(this)
     connect(&m_computer, &Idle::began, this, &Standby::sleep);
     connect(&m_awake, &Awake::changed, this, [this] { refresh(); });
     connect(&m_awake, &Awake::touched, this, [this] { refresh(true); });
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { if (m_dark) refresh(true); }); // a new one is lit from the start
     connect(Battery::instance(), &Battery::changed, this, [this] { refresh(); });
     QDBusConnection::systemBus().connect(login, path, manager, QStringLiteral("PrepareForSleep"), this, SLOT(sleeping(bool)));
     m_again.setSingleShot(true);

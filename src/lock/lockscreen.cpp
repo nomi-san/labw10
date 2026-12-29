@@ -128,6 +128,7 @@ bool LockScreen::start()
     m_clock.start();
     connect(&m_unused, &Idle::began, this, [] { if (!Idle::isVirtualComputer()) Idle::lightScreens(false); });
     connect(&m_unused, &Idle::ended, this, [] { Idle::lightScreens(true); });
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { if (m_unused.isIdle()) countAgain(); }); // a new one is lit from the start
     countAgain();
     QDBusConnection bus = QDBusConnection::systemBus();
     bus.connect(login, QStringLiteral("/org/freedesktop/login1"), manager, QStringLiteral("PrepareForSleep"), this, SLOT(prepareForSleep(bool)));
