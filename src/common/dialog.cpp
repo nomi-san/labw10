@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "dialog.h"
-#include "common/controls.h"
-#include "common/scroll.h"
-#include "common/ui.h"
+#include "controls.h"
+#include "scroll.h"
+#include "ui.h"
 
 #include <QApplication>
 #include <LayerShellQt/window.h>
@@ -59,7 +59,10 @@ Dialog::Dialog(QWidget *window, const QString &title, QWidget *content, const QS
         m_buttons << b;
     }
     if (screen) {
-        m_fade = new Fade(window);
+        if (window)
+            m_fade = new Fade(window);
+        else
+            FocusRing::install(this);
         setWindowTitle(title);
         setWindowFlag(Qt::FramelessWindowHint);
         setScreen(screen);
@@ -67,11 +70,12 @@ Dialog::Dialog(QWidget *window, const QString &title, QWidget *content, const QS
         winId(); // layer-shell needs the native window
         windowHandle()->setScreen(screen);
         auto *l = LayerShellQt::Window::get(windowHandle());
-        l->setScope(QStringLiteral("labw10-settings-question"));
+        l->setScope(QStringLiteral("labw10-question"));
         l->setLayer(LayerShellQt::Window::LayerOverlay);
         l->setAnchors({}); // the middle of the screen
         l->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
-        connect(window, &QObject::destroyed, this, [this] { choose(int(m_buttons.size()) - 1); });
+        if (window)
+            connect(window, &QObject::destroyed, this, [this] { choose(int(m_buttons.size()) - 1); });
     } else {
         window->installEventFilter(this);
         layOut();

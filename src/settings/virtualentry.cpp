@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "virtualentry.h"
+#include "common/dialog.h"
 #include "common/displays.h"
 #include "common/ui.h"
-#include "dialog.h"
 #include "displayfacts.h"
 
 #include <QIntValidator>

@@ -234,7 +234,7 @@ class FocusRing : public QWidget
 {
     Q_OBJECT
 public:
-    static void install();
+    static void install(QObject *until = nullptr); // for the whole program, or until this one is gone
 
 protected:
     void paintEvent(QPaintEvent *) override;

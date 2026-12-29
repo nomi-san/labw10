@@ -652,11 +652,14 @@ void Field::paintEvent(QPaintEvent *e)
 
 // -------------------------------------------------------------------------------------------------
 
-void FocusRing::install()
+void FocusRing::install(QObject *until)
 {
     static QPointer<FocusRing> ring;
-    if (!ring)
-        ring = new FocusRing;
+    if (ring)
+        return;
+    ring = new FocusRing;
+    if (until)
+        connect(until, &QObject::destroyed, ring, &QObject::deleteLater);
 }
 
 FocusRing::FocusRing()

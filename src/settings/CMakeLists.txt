@@ -13,7 +13,6 @@ add_executable(labw10-settings
 	colorpicker.cpp colorpicker.h
 	colors.cpp
 	deskicons.cpp deskicons.h
-	dialog.cpp dialog.h
 	display.cpp
 	displayfacts.cpp displayfacts.h
 	effects.cpp
@@ -43,6 +42,6 @@ if(LABW10_TESTS)
 	target_compile_definitions(labw10-settings PRIVATE LABW10_TESTS)
 endif()
 target_include_directories(labw10-settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-settings PRIVATE controls nightlight screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
+target_link_libraries(labw10-settings PRIVATE controls nightlight question screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
 install(TARGETS labw10-settings DESTINATION bin)
 install(FILES data/labw10-settings.desktop DESTINATION share/applications)

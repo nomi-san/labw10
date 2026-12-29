@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "arrangement.h"
 #include "common/backlight.h"
-#include "common/displays.h"
+#include "common/changescreens.h"
 #include "common/screenfacts.h"
 #include "common/screens.h"
-#include "dialog.h"
 #include "displayfacts.h"
 #include "nightlight.h"
 #include "page.h"
@@ -24,66 +23,14 @@ namespace {
 
 using Displays::States;
 
-void save()
-{
-    Displays::save();
-    Q_EMIT Store::instance()->changed();
-}
-
-// Where a question stands: on the screen that has changed, but not where nobody sees it
-QScreen *placeFor(const QString &changed)
-{
-    QScreen *best = QGuiApplication::primaryScreen();
-    int most = -1;
-    for (QScreen *s : QGuiApplication::screens()) {
-        const ScreenInfo *i = Outputs::instance()->find(s->name());
-        const int points = 2 * (i && !i->isVirtual()) + (s->name() == changed);
-        if (points > most)
-            best = s, most = points;
-    }
-    return best;
-}
-
-// Asks after a change that could leave the screen black. Without an answer the old settings come back.
-void keepOrRevert(QWidget *window, const States &before, const QString &screen)
-{
-    auto *text = new Text(QStringLiteral(" "), Text::Body);
-    auto *left = new QTimer;
-    auto *d = new Dialog(window, QCoreApplication::translate("display", "Keep these display settings?"), text,
-                         {QCoreApplication::translate("display", "Keep changes"), QCoreApplication::translate("display", "Revert")}, [before](int button) {
-                             if (button == 0)
-                                 save();
-                             else
-                                 Outputs::instance()->apply(before);
-                         }, placeFor(screen));
-    left->setParent(d);
-    const auto seconds = std::make_shared<int>(15);
-    const auto count = [text, d, seconds] {
-        if (*seconds < 1)
-            return d->choose(1);
-        text->setText(QCoreApplication::translate("display", "Reverting to previous display settings in %1 seconds.").arg((*seconds)--, 2));
-    };
-    QObject::connect(left, &QTimer::timeout, d, count);
-    count();
-    left->start(1000);
-    d->setFocusOn(1); // a second Enter too many does no harm
-}
-
-// Changes screens. ask: whether to ask afterwards, on this screen
+// ask: whether to ask afterwards, on this screen
 void change(QWidget *page, const States &to, const QString &screen, bool ask, std::function<void()> refresh)
 {
-    const States before = Displays::now();
-    if (before == to)
-        return;
-    Outputs::instance()->apply(to, [window = QPointer(page->window()), before, screen, ask, refresh](bool ok) {
-        if (!window)
-            return;
-        if (!ok)
-            refresh(); // shows again what is really set
-        else if (ask)
-            QTimer::singleShot(200, window, [window, before, screen] { keepOrRevert(window, before, screen); }); // on the changed screen
+    changeScreens(page->window(), to, screen, ask, [refresh](bool ok) {
+        if (ok)
+            Q_EMIT Store::instance()->changed();
         else
-            QTimer::singleShot(200, window, save); // labwc first reports the new state
+            refresh(); // shows again what is really set
     });
 }
 

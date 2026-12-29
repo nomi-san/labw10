@@ -45,6 +45,11 @@ add_library(screens STATIC common/arrange.cpp common/arrange.h common/displays.c
 use_protocols(screens ${PROJECT_SOURCE_DIR}/../protocols/wlr-output-management-unstable-v1.xml)
 target_link_libraries(screens PUBLIC common)
 
+# Questions in the middle of a screen. For the Settings app and the shell.
+find_package(LayerShellQt REQUIRED)
+add_library(question STATIC common/changescreens.cpp common/changescreens.h common/dialog.cpp common/dialog.h)
+target_link_libraries(question PUBLIC controls screens PRIVATE LayerShellQt::Interface)
+
 # The night light. For the shell, the login screen and the Settings app.
 add_library(nightlight STATIC common/nightlight.cpp common/nightlight.h common/sun.cpp common/sun.h common/warmscreens.cpp common/warmscreens.h)
 use_protocols(nightlight ${PROJECT_SOURCE_DIR}/../protocols/wlr-gamma-control-unstable-v1.xml)
