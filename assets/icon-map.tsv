@@ -157,6 +157,7 @@ apps/accessories-text-editor	notepad.exe	2
 apps/featherpad	notepad.exe	2
 apps/text-editor	notepad.exe	2
 apps/utilities-system-monitor	Taskmgr.exe	30651
+apps/labw10-photos	PhotoViewer.dll	3009
 apps/preferences-system	shell32.dll	16826
 categories/preferences-system	shell32.dll	16826
 categories/applications-system	shell32.dll	16826

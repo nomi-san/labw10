@@ -29,6 +29,7 @@ foreach ($n in 'imageres.dll', 'shell32.dll', 'pnidui.dll', 'SndVolSSO.dll', 'st
 }
 $files['explorer.exe'] = "$env:windir\explorer.exe"
 $files['wordpad.exe'] = "$env:ProgramFiles\Windows NT\Accessories\wordpad.exe"
+$files['PhotoViewer.dll'] = "$env:ProgramFiles\Windows Photo Viewer\PhotoViewer.dll"
 
 if ($Raw) {
 	foreach ($n in $files.Keys) { if (Test-Path $files[$n]) { '{0,-20} {1} icons' -f $n, [Res]::Icons($files[$n], "$Out\raw\icons\$n", $null) } }
@@ -49,6 +50,9 @@ if (Test-Path "$PSScriptRoot\icon-map.tsv") {
 			$done++
 		}
 	} finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
+	# the icon of the app Snip & Sketch, if this PC has it
+	$app = (Get-AppxPackage -Name Microsoft.ScreenSketch).InstallLocation
+	if ($app) { foreach ($d in Get-ChildItem "$Out\icons" -Directory) { $z = ($d.Name -split 'x')[0]; $png = "$app\Assets\SnipSketchAppList.targetsize-$z.png"; if (Test-Path $png) { [void](New-Item -ItemType Directory -Force "$($d.FullName)\apps"); Copy-Item $png "$($d.FullName)\apps\labw10-snip.png" -Force } } }
 	# the battery in the taskbar: nine levels, ten while it charges, and small signs that lie over them
 	$row = New-Object string[] 44; 0..8 | ForEach-Object { $row[$_] = "battery-$_" }; 0..9 | ForEach-Object { $row[33 + $_] = "battery-charging-$_" }; $row[18] = 'battery-low'; $row[19] = 'battery-critical'; $row[43] = 'battery-saver'
 	$rows = 353..356 | Where-Object { [Res]::Row($files['batmeter.dll'], $_, $row, "$Out\icons") }; "battery icons        $(@($rows).Count) sizes"
