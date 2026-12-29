@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "notifications.h"
+#include "bluetooth.h"
 #include "common/apps.h"
 #include "common/backlight.h"
+#include "common/battery.h"
 #include "common/data.h"
 #include "common/effects.h"
 #include "common/frames.h"
+#include "common/nightlight.h"
+#include "common/warmscreens.h"
 #include "flyout.h"
 #include "look.h"
 #include "shell.h"
@@ -383,6 +387,12 @@ ActionCenter::ActionCenter()
     connect(&m_rest, &QTimer::timeout, this, [this] { m_tell = true; update(); });
     connect(Notifications::instance(), &Notifications::changed, this, qOverload<>(&QWidget::update));
     connect(Backlight::instance(), &Backlight::changed, this, qOverload<>(&QWidget::update));
+    connect(Battery::instance(), &Battery::changed, this, &ActionCenter::fillTiles);
+    connect(Bluetooth::instance(), &Bluetooth::changed, this, &ActionCenter::fillTiles);
+    connect(WarmScreens::instance(), &WarmScreens::changed, this, &ActionCenter::fillTiles);
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, &ActionCenter::fillTiles); // perhaps the first one that can be warmer
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, &ActionCenter::fillTiles);
+    fillTiles();
     connect(m_bar, &OverlayBar::moved, this, qOverload<>(&QWidget::update));
     connect(m_bar, &OverlayBar::entered, this, [this] { m_mouse = {-1, -1}; update(); });
 }
@@ -394,8 +404,57 @@ static QString ago(const QDateTime &t)
 
 // Below the list there is room for one line with the link that clears it.
 static constexpr int cardMargin = 16, clearRoom = 46, groupRoom = 60, collapsed = 3, sliderRoom = 52;
+static constexpr QSize tileSize(88, 64);
 
-int ActionCenter::bottom() const { return height() - (Backlight::instance()->available() ? sliderRoom : 0); }
+void ActionCenter::fillTiles()
+{
+    const auto settings = [](const QString &page) {
+        return [page] {
+            Flyout::dismissAll();
+            Shell::instance()->openSettings(page);
+        };
+    };
+    const qsizetype before = m_tiles.size();
+    m_tiles.clear();
+    auto *blue = Bluetooth::instance();
+    if (blue->available()) {
+        QStringList names;
+        for (const BluetoothDevice &d : blue->devices())
+            if (d.connected)
+                names << d.name;
+        const QString name = !blue->enabled() ? tr("Bluetooth") : names.isEmpty() ? tr("Not connected") : names.size() == 1 ? names.first() : tr("%1 connected").arg(names.size());
+        m_tiles.append({QStringLiteral("bluetooth"), name, true, blue->enabled(), [blue] { blue->setEnabled(!blue->enabled()); }, [this] { Shell::instance()->toggle(Shell::BluetoothList, screen()); }});
+    }
+    if (NightLight::available())
+        m_tiles.append({QStringLiteral("night-light"), tr("Night light"), true, WarmScreens::instance()->isOn(), [] {
+                            NightLight::setOn(!WarmScreens::instance()->isOn());
+                            WarmScreens::instance()->refresh();
+                        }, settings(QStringLiteral("nightlight"))});
+    auto *battery = Battery::instance();
+    if (battery->present())
+        m_tiles.append({QStringLiteral("saver"), tr("Battery saver"), battery->onBattery(), battery->saving(), [battery] { battery->setSaving(!battery->saving()); }, settings(QStringLiteral("battery"))});
+    if (!m_tiles.isEmpty())
+        m_tiles.append({QStringLiteral("settings"), tr("All settings"), true, false, settings({}), {}});
+    if (m_tiles.size() != before)
+        m_height = -1; // the list has another height
+    update();
+}
+
+int ActionCenter::bottom() const
+{
+    const int slider = Backlight::instance()->available() ? sliderRoom : 0;
+    return height() - slider - (m_tiles.isEmpty() ? 0 : tileSize.height() + (slider ? 0 : cardMargin));
+}
+QRect ActionCenter::tileRect(qsizetype i) const { return {QPoint(cardMargin + int(i) * (tileSize.width() + 4), bottom()), tileSize}; }
+
+int ActionCenter::tileAt(const QPoint &pos) const
+{
+    for (int i = 0; i < m_tiles.size(); ++i)
+        if (tileRect(i).contains(pos))
+            return i;
+    return -1;
+}
+
 QRect ActionCenter::clearLink() const { return {width() - 17 - 130, bottom() - 34, 130, 18}; }
 static Look::Slider brightness(const QWidget *w) { return {52, w->width() - 56, w->height() - sliderRoom / 2}; }
 
@@ -413,6 +472,8 @@ void ActionCenter::paintEvent(QPaintEvent *)
         p.drawPixmap(width() - 40, s.y - 10, Labw10::symbol(QStringLiteral("brightness"), 20, Qt::white, dpr));
         s.paint(p, Backlight::instance()->percent(), s.state(m_drag, m_mouse));
     }
+    for (qsizetype i = 0; i < m_tiles.size(); ++i)
+        Look::switchTile(p, tileRect(i), m_tiles[i].symbol, m_tiles[i].name, m_tiles[i].enabled, m_tiles[i].on, m_mouse);
     const auto last = qScopeGuard([&] { // over everything else
         if (m_drag || m_tell)
             brightness(this).tell(p, Backlight::instance()->percent());
@@ -498,8 +559,11 @@ void ActionCenter::paintEvent(QPaintEvent *)
 void ActionCenter::mousePressEvent(QMouseEvent *e)
 {
     const QPoint pos = e->position().toPoint();
+    m_tile = tileAt(pos);
+    if (e->button() != Qt::LeftButton)
+        return;
     if (pos.y() >= bottom()) {
-        m_drag = brightness(this).area().contains(pos);
+        m_drag = Backlight::instance()->available() && m_tile < 0 && brightness(this).area().contains(pos);
         if (m_drag)
             Backlight::instance()->setPercent(brightness(this).percentAt(pos.x()));
         return;
@@ -524,6 +588,20 @@ void ActionCenter::mousePressEvent(QMouseEvent *e)
             return;
         }
     }
+}
+
+void ActionCenter::mouseReleaseEvent(QMouseEvent *e)
+{
+    m_drag = m_tell = false;
+    restOnThumb();
+    const int i = std::exchange(m_tile, -1);
+    if (i < 0 || i != tileAt(e->position().toPoint()))
+        return;
+    const Tile t = m_tiles[i]; // it can be another one afterwards
+    if (e->button() == Qt::RightButton && t.more)
+        t.more();
+    else if (e->button() == Qt::LeftButton && t.enabled)
+        t.click();
 }
 
 void ActionCenter::mouseMoveEvent(QMouseEvent *e)

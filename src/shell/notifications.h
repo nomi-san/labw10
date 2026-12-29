@@ -9,6 +9,7 @@
 #include <QVariantAnimation>
 #include <QVariantMap>
 #include <QWidget>
+#include <functional>
 #include <utility>
 
 struct Note {
@@ -102,19 +103,25 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
-    void mouseReleaseEvent(QMouseEvent *) override { m_drag = m_tell = false; restOnThumb(); }
+    void mouseReleaseEvent(QMouseEvent *) override;
     void wheelEvent(QWheelEvent *) override;
     void leaveEvent(QEvent *) override { m_mouse = {-1, -1}; restOnThumb(); }
     void resizeEvent(QResizeEvent *) override { m_height = -1; } // the list has another height
-    void hideEvent(QHideEvent *) override { m_drag = false; m_mouse = {-1, -1}; restOnThumb(); }
+    void hideEvent(QHideEvent *) override { m_drag = false; m_tile = -1; m_mouse = {-1, -1}; restOnThumb(); }
 
 private:
     struct Hit { QRect rect; uint id; QString action; bool close; QString group; };
+    struct Tile { QString symbol, name; bool enabled, on; std::function<void()> click, more; }; // more: with the right button
+    void fillTiles(); // with what this computer has
+    QRect tileRect(qsizetype i) const;
+    int tileAt(const QPoint &pos) const;
     QRect clearLink() const;
-    int bottom() const; // where the brightness slider begins, if there is one
+    int bottom() const; // where the tiles begin, or the brightness slider
     void restOnThumb(); // when the pointer does that for a while, the slider tells its value
     bool m_drag = false, m_tell = false;
     QTimer m_rest;
+    QList<Tile> m_tiles;
+    int m_tile = -1; // on which the button was pressed
     QStringList m_expanded; // programs that show all of their messages
     QList<Hit> m_hits;
     QPoint m_mouse{-1, -1};

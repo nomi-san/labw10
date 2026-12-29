@@ -75,9 +75,12 @@ void WarmScreens::refresh()
         return;
     const NightLight::Plan p = NightLight::plan();
     const QDateTime now = QDateTime::currentDateTime();
-    show(NightLight::isOn(p, now) ? p.strength : 0, !std::exchange(m_first, false));
+    const bool on = NightLight::isOn(p, now), news = std::exchange(m_on, on) != on;
+    show(on ? p.strength : 0, !std::exchange(m_first, false));
     if (const QDateTime next = NightLight::nextSwitch(p, now); next.isValid())
         m_wait.start(int(std::clamp<qint64>(now.msecsTo(next) + 20, 100, 3600000))); // the time zone could change meanwhile
+    if (news)
+        Q_EMIT changed();
 }
 
 void WarmScreens::preview(int strength)

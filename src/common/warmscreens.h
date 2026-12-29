@@ -16,6 +16,10 @@ public:
     static WarmScreens *instance();
     void refresh(); // after a change of the settings
     void preview(int strength); // for a moment, while somebody moves the slider in the Settings app
+    bool isOn() const { return m_on; }
+
+Q_SIGNALS:
+    void changed(); // on or off
 
 private:
     struct Lamp {
@@ -30,5 +34,5 @@ private:
     QHash<QScreen *, Lamp *> m_lamps;
     QTimer m_wait, m_preview, m_fade;
     double m_shown = 0, m_goal = 0, m_step = 0; // strengths
-    bool m_first = true;
+    bool m_on = false, m_first = true;
 };

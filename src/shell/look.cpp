@@ -722,9 +722,8 @@ void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QStrin
     p.drawPixmap(r.x() + 4, r.y() + 8, Labw10::symbol(symbol, 16, ink, p.device()->devicePixelRatio()));
     QFont f = Labw10::uiFont();
     f.setPixelSize(12);
-    p.setFont(f);
     p.setPen(ink);
-    text(p, QRect(r.x() + 4, r.y() + 45, r.width() - 8, 15), Qt::AlignLeft, name);
+    paragraph(&p, f, QRect(r.x() + 4, r.y() + 28, r.width() - 5, 32), name, 2, Qt::AlignBottom);
 }
 
 QPixmap filled(QPixmap picture, const QColor &color)

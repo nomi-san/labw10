@@ -112,7 +112,7 @@ struct Slider {
     void tell(QPainter &p, int percent) const; // the value in a box above the thumb
 };
 
-// A switch such as "Wi-Fi": blue when on, and pale when the computer has no such device.
+// A switch such as "Wi-Fi": blue when on, and pale when it cannot be switched now, or the computer has no such device.
 constexpr int switchWidth = 85, switchHeight = 64;
 void switchTile(QPainter &p, const QRect &r, const QString &symbol, const QString &name, bool available, bool on, const QPoint &mouse);
 
