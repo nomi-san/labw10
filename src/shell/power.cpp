@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "power.h"
 #include "common/data.h"
+#include "sniptool.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -60,6 +61,7 @@ private Q_SLOTS:
             return hold();
         if (!Labw10::settings().value(QStringLiteral("power/lockOnSleep"), true).toBool())
             return letGo();
+        SnipTool::instance()->cancel();
         auto *p = new QProcess(this);
         connect(p, &QProcess::finished, this, [this, p] { p->deleteLater(); letGo(); });
         connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
@@ -90,7 +92,11 @@ private:
 
 namespace Power {
 
-void lock() { QProcess::startDetached(locker, QStringList()); }
+void lock()
+{
+    SnipTool::instance()->cancel();
+    QProcess::startDetached(locker, QStringList());
+}
 
 void watchSleep() { static auto *watcher = new SleepLock; Q_UNUSED(watcher) }
 

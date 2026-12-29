@@ -200,8 +200,7 @@ struct Piece {
 };
 } // namespace
 
-// The pixels that an area touches
-static QRect pixels(const QRectF &r, double scale)
+QRect Capture::pixels(const QRectF &r, double scale)
 {
     const auto down = [scale](double v) { return int(std::floor(v * scale + 1e-6)); };
     const auto up = [scale](double v) { return int(std::ceil(v * scale - 1e-6)); };
@@ -210,6 +209,7 @@ static QRect pixels(const QRectF &r, double scale)
 
 static Piece pieceOf(const QList<Capture::Screen> &screens, QRectF area)
 {
+    using Capture::pixels;
     QList<const Capture::Screen *> on;
     QRectF there;
     double scale = 0;

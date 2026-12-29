@@ -98,7 +98,7 @@
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="A-Space"><action name="ShowMenu" menu="client-menu" atCursor="no"/></keybind>
     <!-- a plain press of the Windows key opens the start menu; combinations with it do not -->
-    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="labw10-shell start"/></keybind>
+    <keybind key="Super_L" onRelease="yes" allowInMenu="yes"><action name="Execute" command="labw10-shell start"/></keybind>
     <keybind key="C-Escape"><action name="Execute" command="labw10-shell start"/></keybind>
     <keybind key="W-s"><action name="Execute" command="labw10-shell search"/></keybind>
     <keybind key="W-a"><action name="Execute" command="labw10-shell notifications"/></keybind>
@@ -116,7 +116,11 @@
     <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
     <keybind key="W-S-Left"><action name="MoveToOutput" direction="left" wrap="yes"/></keybind>
     <keybind key="W-S-Right"><action name="MoveToOutput" direction="right" wrap="yes"/></keybind>
-    <keybind key="Print"><action name="Execute" command="labw10-shell screenshot"/></keybind>
+    <!-- allowInMenu: also while the menu of a title bar is open, which is then in the picture (patch 0039) -->
+    <keybind key="W-S-s" allowInMenu="yes"><action name="Execute" command="labw10-shell snip"/></keybind>
+    <keybind key="Print" allowInMenu="yes"><action name="Execute" command="labw10-shell snip screens"/></keybind>
+    <keybind key="A-Print" allowInMenu="yes"><action name="Execute" command="labw10-shell snip window"/></keybind>
+    <keybind key="W-Print" allowInMenu="yes"><action name="Execute" command="labw10-shell screenshot"/></keybind>
     <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-up"/></keybind>
     <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-down"/></keybind>
     <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-mute"/></keybind>

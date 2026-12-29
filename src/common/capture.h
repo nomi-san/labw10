@@ -32,5 +32,6 @@ void screens(std::function<void(const QList<Screen> &)> done);
 QImage cut(const QList<Screen> &screens, const QRectF &area);
 QImage cut(const QList<Screen> &screens, const QPainterPath &shape);
 QRect around(const QList<Screen> &screens); // all of them
+QRect pixels(const QRectF &area, double scale); // those that an area touches
 
 } // namespace Capture

@@ -44,6 +44,7 @@ add_executable(labw10-shell
 	search.cpp search.h searchbox.cpp searchbox.h
 	shell.cpp shell.h
 	snips.cpp snips.h
+	sniptool.cpp sniptool.h
 	standby.cpp standby.h
 	start.cpp start.h
 	startup.cpp startup.h

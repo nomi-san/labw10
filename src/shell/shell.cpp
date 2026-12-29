@@ -31,6 +31,7 @@
 #include "preview.h"
 #include "project.h"
 #include "search.h"
+#include "sniptool.h"
 #include "standby.h"
 #include "start.h"
 #include "startup.h"
@@ -478,11 +479,11 @@ bool Shell::Run(const QString &c)
                 names << QByteArray::fromPercentEncoding(n);
         if (FileClip::fileOf(c.section(u' ', 1, 1).toLatin1()) == QFile::encodeName(DeskItems::folder()))
             DesktopIcons::instance()->arrived(names);
-    } else if (c == u"screenshot") {
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
-        QDir().mkpath(dir);
-        QProcess::startDetached(QStringLiteral("grim"), {dir + QDateTime::currentDateTime().toString(QStringLiteral("'/Screenshot 'yyyy-MM-dd HHmmss'.png'"))});
-    } else
+    } else if (c == u"snip" || c.startsWith(u"snip "))
+        return SnipTool::instance()->run(c.section(u' ', 1));
+    else if (c == u"screenshot")
+        SnipTool::instance()->saveScreens();
+    else
         return false;
     return true;
 }
