@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "pages.h"
 #include "common/battery.h"
+#include "common/nightlight.h"
 
 #include <QCoreApplication>
 
@@ -25,6 +26,9 @@ const QList<PageInfo> &pages()
           tr("Display resolution|screen size pixels"), tr("Display orientation|rotate turn portrait landscape"),
           tr("Multiple displays|second screen monitor extend duplicate projector"), tr("Rearrange your displays|second screen monitor arrange order")}, newDisplayPage,
          {QStringLiteral("powersleep"), QStringLiteral("effects")}, {{tr("Fixing screen brightness"), QStringLiteral("Backlight")}, {tr("Making blurry programs sharp"), QStringLiteral("HiDPI")}}},
+        {QStringLiteral("nightlight"), {}, QStringLiteral("display"), tr("Night light settings"),
+         {tr("Strength|blue light warm color temperature eyes sleep"), tr("Schedule night light|blue light warm color temperature sunset sunrise hours")}, newNightLightPage, {}, {},
+         [] { return NightLight::available(); }},
         {QStringLiteral("display-advanced"), {}, QStringLiteral("display"), tr("Advanced display settings"),
          {tr("Refresh rate|hertz hz monitor")}, newAdvancedDisplayPage},
         {QStringLiteral("display-graphics"), {}, QStringLiteral("display"), tr("Graphics settings"),

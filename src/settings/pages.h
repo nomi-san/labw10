@@ -35,6 +35,7 @@ Page *newColorsPage();
 Page *newFontsPage();
 Page *newGraphicsPage();
 Page *newLockScreenPage();
+Page *newNightLightPage();
 Page *newPowerPage();
 Page *newStartMenuPage();
 Page *newStartFoldersPage();

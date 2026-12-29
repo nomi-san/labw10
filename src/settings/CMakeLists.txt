@@ -29,6 +29,7 @@ add_executable(labw10-settings
 	fonts.cpp
 	graphics.cpp
 	lockscreen.cpp
+	nightlight.cpp nightlight.h
 	search.cpp search.h
 	startmenu.cpp
 	startpage.cpp startpage.h
@@ -42,6 +43,6 @@ if(LABW10_TESTS)
 	target_compile_definitions(labw10-settings PRIVATE LABW10_TESTS)
 endif()
 target_include_directories(labw10-settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-settings PRIVATE controls screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
+target_link_libraries(labw10-settings PRIVATE controls nightlight screens Qt6::DBus Qt6::GuiPrivate Qt6::WaylandClientPrivate LayerShellQt::Interface)
 install(TARGETS labw10-settings DESTINATION bin)
 install(FILES data/labw10-settings.desktop DESTINATION share/applications)

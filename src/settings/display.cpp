@@ -6,6 +6,7 @@
 #include "common/screens.h"
 #include "dialog.h"
 #include "displayfacts.h"
+#include "nightlight.h"
 #include "page.h"
 #include "pages.h"
 #include "store.h"
@@ -253,11 +254,13 @@ public:
         });
 
         Backlight *light = Backlight::instance();
+        const bool tint = NightLight::available();
+        if (light->available() || tint)
+            m_lightHead = heading(light->available() ? tr("Brightness and color") : tr("Color"), 1);
         if (light->available()) {
             auto *look = new QTimer(this); // a laptop's own keys change it too
             connect(look, &QTimer::timeout, light, &Backlight::refresh);
             look->start(1000);
-            m_lightHead = heading(tr("Brightness and color"), 1);
             m_light = add(new Slider(tr("Change brightness for the built-in display")), 20);
             connect(m_light, &QSlider::valueChanged, light, &Backlight::setPercent);
             const auto show = [this, light] {
@@ -270,7 +273,20 @@ public:
             light->refresh();
             show();
         }
-        m_scaleHead = heading(tr("Scale and layout"), m_light ? 31 : 1);
+        if (tint) {
+            auto *night = add(new Toggle({}), m_light ? 25 : 20);
+            night->setAccessibleName(tr("Night light"));
+            connect(night, &QCheckBox::clicked, this, [](bool on) {
+                NightLight::setOn(on);
+                Q_EMIT Store::instance()->changed();
+            });
+            followNightLight(this, [night](const NightLight::Plan &, bool on, const QDateTime &until) {
+                night->setText(!until.isValid() ? tr("Night light") : (on ? tr("Night light (on until %1)") : tr("Night light (off until %1)")).arg(timeText(until)));
+                night->setChecked(on);
+            });
+            link(tr("Night light settings"), QStringLiteral("nightlight"), 10);
+        }
+        m_scaleHead = heading(tr("Scale and layout"), tint ? 39 : m_light ? 31 : 1);
         m_scale = add(new Combo(tr("Change the size of text, apps, and other items")), 20);
         m_size = add(new Combo(tr("Display resolution")), 12);
         m_turn = add(new Combo(tr("Display orientation")), 12);
@@ -346,7 +362,7 @@ private:
             c->setEnabled(s && s->now.on);
         for (QWidget *w : std::as_const(m_several))
             w->setVisible(all.size() > 1);
-        setAbove(m_light ? m_lightHead : m_scaleHead, all.size() > 1 ? 48 : 1);
+        setAbove(m_lightHead ? m_lightHead : m_scaleHead, all.size() > 1 ? 48 : 1);
         if (!s)
             return;
         if (all.size() > 1)
