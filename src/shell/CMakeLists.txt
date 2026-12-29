@@ -19,6 +19,7 @@ add_executable(labw10-shell
 	calendar.cpp calendar.h
 	clipboard.cpp clipboard.h copy.h
 	cliphistory.cpp cliphistory.h
+	pasting.cpp pasting.h
 	beside.h canvas.cpp canvas.h
 	daily.cpp daily.h
 	deskactions.cpp deskactions.h
@@ -58,6 +59,8 @@ add_executable(labw10-shell
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(labw10-shell PRIVATE idle nightlight question screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
-use_protocols(labw10-shell ${PROTOCOLS}/staging/ext-data-control/ext-data-control-v1.xml)
+use_protocols(labw10-shell ${PROTOCOLS}/staging/ext-data-control/ext-data-control-v1.xml
+	${PROJECT_SOURCE_DIR}/../protocols/labw10-text-cursor-v1.xml
+	${PROJECT_SOURCE_DIR}/../protocols/virtual-keyboard-unstable-v1.xml)
 install(TARGETS labw10-shell DESTINATION bin)
 install(FILES data/labw10-snip.desktop DESTINATION share/applications)

@@ -27,6 +27,7 @@
 #include "look.h"
 #include "network.h"
 #include "notifications.h"
+#include "pasting.h"
 #include "power.h"
 #include "powercare.h"
 #include "preview.h"
@@ -85,6 +86,7 @@ void Shell::start()
     m_effects = effectsElsewhere();
     Toplevels::instance();
     connect(Clipboard::instance(), &Clipboard::copied, ClipHistory::instance(), &ClipHistory::add);
+    Pasting::instance();
     m_screensLater.setSingleShot(true);
     m_screensLater.setInterval(50); // several things change at once
     connect(&m_screensLater, &QTimer::timeout, this, &Shell::updateScreens);

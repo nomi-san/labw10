@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="labw10_text_cursor_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <description summary="where text is being entered">
+    Programs tell only input methods where their text cursor is. A panel that
+    offers something to paste wants to open there as well.
+  </description>
+
+  <interface name="labw10_text_cursor_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="the object is no longer needed"/>
+    </request>
+
+    <request name="get">
+      <description summary="ask for the place of the text cursor">
+        The program in use is asked for it, so ask before taking the keyboard.
+        The answer is either a place or an unknown event. It comes after 50
+        milliseconds at the latest.
+      </description>
+    </request>
+
+    <event name="place">
+      <description summary="the place of the text cursor">
+        In the layout of all screens.
+      </description>
+      <arg name="x" type="int" summary="left edge"/>
+      <arg name="y" type="int" summary="top edge"/>
+      <arg name="width" type="int" summary="width"/>
+      <arg name="height" type="int" summary="height"/>
+    </event>
+
+    <event name="unknown">
+      <description summary="no text is being entered, or the program does not tell"/>
+    </event>
+  </interface>
+</protocol>
