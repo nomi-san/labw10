@@ -5,25 +5,31 @@
 #include "common/apps.h"
 #include "common/controls.h"
 #include "common/data.h"
+#include "common/dialog.h"
 #include "common/fileclip.h"
 #include "common/fileops.h"
 #include "common/filemanager.h"
 #include "common/filetype.h"
 #include "common/mimeapps.h"
+#include "common/pipes.h"
 #include "common/ui.h"
 #include "common/undo.h"
+#include "editor.h"
+#include "save.h"
+#include "snips.h"
 #include "turn.h"
 #include "view.h"
 
 #include <QAction>
 #include <QApplication>
-#include <QBuffer>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
-#include <QImageWriter>
+#include <QDateTime>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QMenu>
@@ -52,13 +58,16 @@ QAction *Window::action(const QString &name, const QList<QKeySequence> &keys, au
     auto *a = new QAction(name, this);
     a->setShortcuts(keys);
     a->setShortcutVisibleInContextMenu(true);
-    connect(a, &QAction::triggered, this, run);
+    connect(a, &QAction::triggered, this, [this, run] {
+        if (!m_asking && !m_saving)
+            run();
+    });
     addAction(a);
     return a;
 }
 
 Window::Window()
-    : m_view(new View(this)), m_bar(new LowerBar(this)), m_before(new OverButton(QStringLiteral("chevron-left"), tr("Previous (Left arrow)"), this)),
+    : m_view(new View(this)), m_bar(new LowerBar(this)), m_editor(new Editor(m_view, this)), m_before(new OverButton(QStringLiteral("chevron-left"), tr("Previous (Left arrow)"), this)),
       m_after(new OverButton(QStringLiteral("chevron-right"), tr("Next (Right arrow)"), this)), m_small(new OverButton(QStringLiteral("fullscreen-end"), tr("Exit full screen (F11)"), this, 16)),
       m_album(new Album(this)), m_reader(new Reader(this))
 {
@@ -74,13 +83,14 @@ Window::Window()
     connect(m_album, &Album::changed, this, [this] {
         if (!m_awaited.isEmpty() && !access(m_awaited.constData(), F_OK))
             return go(std::exchange(m_awaited, {}));
-        const bool others = !m_album->at(1).isEmpty();
-        m_before->setOffered(others);
-        m_after->setOffered(others);
+        offerOthers();
         if (!m_picture.file.isEmpty())
             m_reader->prepare(m_album->at(m_step));
     });
-    connect(m_album, &Album::gone, this, [this] { go(m_album->at(1)); });
+    connect(m_album, &Album::gone, this, [this] {
+        if (!isEditing()) // Then it can still be saved.
+            go(m_album->at(1));
+    });
     connect(m_album, &Album::written, this, &Window::written);
 
     connect(m_view, &View::zoomed, this, [this] { m_bar->setZoom(m_view->picture().isNull() ? 0 : m_view->zoom(), m_view->least(), m_view->most(), m_view->isFitted()); });
@@ -90,6 +100,14 @@ Window::Window()
         m_still.start();
     });
     connect(m_bar, &LowerBar::zoomChosen, m_view, &View::setZoom);
+    connect(m_editor, &Editor::changed, this, &Window::changed);
+    connect(m_editor, &Editor::shapeChanged, this, [this] {
+        layOut();
+        offerOthers();
+    });
+    connect(m_editor, &Editor::copied, this, [this] { m_copy->trigger(); });
+    connect(m_editor, &Editor::saved, this, [this] { m_save->trigger(); });
+    connect(m_editor, &Editor::left, this, [this] { safely([this] { endEditing(); }); });
     connect(m_before, &QPushButton::clicked, this, [this] { go(-1); });
     connect(m_after, &QPushButton::clicked, this, [this] { go(1); });
     connect(m_bar->fit, &QPushButton::clicked, this, [this] { m_view->toggle(m_view->middle()); });
@@ -103,7 +121,11 @@ Window::Window()
     m_delete = action(tr("&Delete"), keys({Qt::Key_Delete}), [this] { remove(false); });
     m_properties = action(tr("P&roperties"), keys({Qt::ALT | Qt::Key_Enter, Qt::ALT | Qt::Key_Return}), [this] { FileManager::properties({m_picture.file}); });
     action({}, keys({Qt::SHIFT | Qt::Key_Delete}), [this] { remove(true); });
-    action({}, keys({Qt::CTRL | Qt::Key_Z}), [this] { undo(); });
+    m_edit = action(tr("&Edit"), keys({Qt::CTRL | Qt::Key_E}), [this] { edit(); });
+    m_save = action(tr("&Save"), keys({Qt::CTRL | Qt::Key_S}), [this] { save(); });
+    m_saveAs = action(tr("Save &as..."), keys({Qt::CTRL | Qt::SHIFT | Qt::Key_S}), [this] { saveAs(); });
+    action({}, keys({Qt::CTRL | Qt::Key_Z}), [this] { isEditing() ? m_editor->undo() : undo(); });
+    action({}, keys({Qt::CTRL | Qt::Key_Y, Qt::CTRL | Qt::SHIFT | Qt::Key_Z}), [this] { m_editor->redo(); });
     action({}, keys({Qt::CTRL | Qt::Key_0}), [this] { m_view->fit(); });
     action({}, keys({Qt::CTRL | Qt::ALT | Qt::Key_0, Qt::CTRL | Qt::Key_1}), [this] { m_view->setZoom(1); });
     action({}, keys({Qt::CTRL | Qt::Key_Plus, Qt::CTRL | Qt::Key_Equal, Qt::Key_Plus}), [this] { m_view->step(1, m_view->middle()); });
@@ -113,6 +135,7 @@ Window::Window()
     connect(m_small, &QPushButton::clicked, full, &QAction::trigger);
     connect(m_bar->right, &QPushButton::clicked, m_rightTurn, &QAction::trigger);
     connect(m_bar->left, &QPushButton::clicked, m_leftTurn, &QAction::trigger);
+    connect(m_bar->edit, &QPushButton::clicked, m_edit, &QAction::trigger);
     connect(m_bar->remove, &QPushButton::clicked, m_delete, &QAction::trigger);
 
     m_slow.setSingleShot(true);
@@ -135,29 +158,43 @@ Window::Window()
 
 void Window::layOut()
 {
-    const bool full = isFullScreen();
-    const int below = full ? 0 : LowerBar::height;
+    const bool full = isFullScreen(), editing = isEditing() && !full;
+    const int above = editing ? m_editor->heightFor(width()) : 0, below = full ? 0 : LowerBar::height;
     m_view->setGeometry(rect());
-    m_view->setRoom({0, 0, width(), height() - below}, full ? QColor(Qt::black) : ground);
+    m_view->setRoom({0, above, width(), height() - above - below}, full ? QColor(Qt::black) : editing ? m_editor->ground() : ground, editing ? m_editor->margin() : 0);
+    m_editor->setGeometry(0, 0, width(), above);
+    m_editor->setVisible(editing);
     m_bar->setGeometry(0, height() - below, width(), LowerBar::height);
     m_bar->setVisible(!full);
-    const int y = (height() - below - m_before->height()) / 2;
+    m_bar->setPlain(isEditing());
+    const int y = above + (height() - above - below - m_before->height()) / 2;
     m_before->move(8, y);
     m_after->move(width() - 8 - m_after->width(), y);
     m_small->move(width() - 8 - m_small->width(), height() - 8 - m_small->height());
     m_small->setOffered(full);
-    m_reader->setRoom(m_view->room());
+    if (!isEditing())
+        m_reader->setRoom(m_view->room());
 }
 
 void Window::changeEvent(QEvent *e)
 {
-    if (e->type() == QEvent::WindowStateChange)
+    if (e->type() == QEvent::WindowStateChange) {
+        m_editor->rest(isFullScreen());
         layOut();
+    }
     QWidget::changeEvent(e);
 }
 
 void Window::closeEvent(QCloseEvent *e)
 {
+    if (m_asking || m_saving) {
+        m_closing = m_saving;
+        return e->ignore();
+    }
+    if (!m_snip && m_sheet && m_sheet->isChanged()) {
+        e->ignore();
+        return safely([this] { close(); });
+    }
     if (!isFullScreen()) {
         state().setValue(QStringLiteral("window/maximized"), isMaximized());
         if (!isMaximized())
@@ -165,6 +202,8 @@ void Window::closeEvent(QCloseEvent *e)
     }
     QWidget::closeEvent(e);
     m_closed = true;
+    putAway();
+    m_kept.clear();
     leave();
 }
 
@@ -189,7 +228,19 @@ void Window::Open(const QStringList &addresses)
         if (const QByteArray file = FileClip::fileOf(a.toLatin1()); !file.isEmpty())
             files << file;
     m_closed = false;
-    open(files);
+    safely([this, files] { open(files); });
+    raise();
+}
+
+void Window::OpenSnip(uint number)
+{
+    m_closed = false;
+    safely([this, number] { openSnip(number); });
+    raise();
+}
+
+void Window::raise()
+{
     if (!isVisible())
         show();
     // Only the taskbar may bring windows to the front.
@@ -204,13 +255,45 @@ void Window::open(const QByteArrayList &files)
     if (files.isEmpty())
         return;
     m_step = 1;
+    putAway();
     m_reader->forget(files.first());
     go(files.first());
     m_album->open(files);
 }
 
+void Window::openSnip(uint number)
+{
+    if (number == m_snip && m_sheet)
+        return;
+    ++m_film;
+    m_album->open({});
+    m_reader->want({});
+    m_reader->prepare({});
+    m_picture = {};
+    showSnip(number);
+}
+
+// The arrows at the edges of the picture
+void Window::offerOthers()
+{
+    const bool others = m_snip ? !m_editor->isCropping() && Snips::numbers().size() > 1 : !isEditing() && !m_album->at(1).isEmpty();
+    m_before->setOffered(others);
+    m_after->setOffered(others);
+}
+
 void Window::go(int step)
 {
+    if (m_asking || m_saving || m_editor->isCropping())
+        return;
+    if (m_snip) {
+        const QList<uint> all = Snips::numbers();
+        const qsizetype n = all.indexOf(m_snip), size = all.size();
+        if (n < 0 ? size > 0 : size > 1)
+            showSnip(n < 0 ? all.last() : all[(n + step + size) % size]);
+        return;
+    }
+    if (isEditing())
+        return;
     m_step = step;
     if (const QByteArray file = m_album->at(step); !file.isEmpty())
         go(file);
@@ -278,26 +361,259 @@ void Window::play()
 
 void Window::tellFacts()
 {
-    QString facts;
-    if (const QSize s = m_picture.image.size(); !s.isEmpty())
-        facts = QStringLiteral("%1 × %2     %3").arg(s.width()).arg(s.height()).arg(Labw10::inBytes(m_picture.bytes));
-    if (m_turned)
-        facts += QStringLiteral("     ") + (m_note.isEmpty() ? tr("Not saved") : m_note);
-    m_bar->setFacts(facts);
-    m_bar->remove->setEnabled(!m_picture.file.isEmpty());
-    for (QAction *a : {m_rightTurn, m_leftTurn, m_copy})
-        a->setEnabled(!m_picture.image.isNull());
-    for (QAction *a : {m_delete, m_properties})
-        a->setEnabled(!m_picture.file.isEmpty());
+    const QSize s = m_view->picture().size();
+    const bool there = !s.isEmpty(), changed = m_sheet && (m_snip || m_sheet->isChanged()), photo = !m_picture.file.isEmpty();
+    QStringList facts;
+    if (there)
+        facts << QStringLiteral("%1 × %2").arg(s.width()).arg(s.height());
+    if (there && !changed)
+        facts << Labw10::inBytes(m_picture.bytes);
+    if (m_saving)
+        facts << tr("Saving...");
+    else if (changed)
+        facts << (m_snip && !m_sheet->isChanged() && !m_note.isEmpty() ? m_note : tr("Not saved"));
+    else if (m_turned)
+        facts << (m_note.isEmpty() ? tr("Not saved") : m_note);
+    m_bar->setFacts(facts.join(QStringLiteral("     ")));
+    m_bar->remove->setEnabled(photo);
+    m_bar->edit->setEnabled(there && !isEditing());
+    for (QAction *a : {m_rightTurn, m_leftTurn, m_copy, m_save, m_saveAs})
+        a->setEnabled(there);
+    m_edit->setEnabled(there && !isEditing());
+    m_properties->setEnabled(photo);
+    m_delete->setEnabled(photo && !isEditing());
+    m_editor->setSaving(canSave() ? tr("Save (Ctrl+S)") : tr("Save as (Ctrl+S)"));
 }
 
 // Another program has saved it, or we have.
 void Window::written()
 {
-    if (m_picture.file.isEmpty() || Picture::stateOf(m_picture.file) == std::pair(m_picture.bytes, m_picture.changed))
+    if (isEditing() || m_picture.file.isEmpty() || Picture::stateOf(m_picture.file) == std::pair(m_picture.bytes, m_picture.changed))
         return;
     m_reader->forget(m_picture.file);
     go(QByteArray(m_picture.file));
+}
+
+// --- snips ---
+
+void Window::showSnip(uint number)
+{
+    putAway();
+    m_snip = number;
+    m_note.clear();
+    m_turned = false;
+    setWindowTitle(tr("%1 - Photo Viewer").arg(tr("Snip")));
+    m_slow.start();
+    QThreadPool::globalInstance()->start([this, number, known = m_kept.value(number).png] {
+        const QByteArray png = known.isEmpty() ? Snips::read(number) : known;
+        const QImage i = Reader::forScreen(QImage::fromData(png, "png"));
+        QMetaObject::invokeMethod(this, [this, number, png, i] { takeSnip(number, png, i); });
+    });
+}
+
+void Window::takeSnip(uint number, const QByteArray &png, const QImage &picture)
+{
+    if (m_snip != number || m_sheet) // Another one was opened meanwhile.
+        return;
+    m_slow.stop();
+    if (picture.isNull()) {
+        m_view->setText(tr("This snip is no longer there."));
+        tellFacts();
+        return offerOthers();
+    }
+    Kept &k = m_kept[number];
+    if (k.sheet)
+        k.sheet->takeOut(picture);
+    else
+        k = {png, std::make_shared<Sheet>(picture)};
+    m_sheet = k.sheet;
+    layOut();
+    m_view->setPicture(m_sheet->picture());
+    m_editor->begin(m_sheet.get(), false);
+    m_view->setFocus();
+    tellFacts();
+}
+
+// The snip in the window makes room for something else. What was done with it can still be taken back later.
+void Window::putAway()
+{
+    if (m_snip && m_sheet) {
+        if (m_sheet->canUndo() || m_sheet->canRedo())
+            m_sheet->putAway();
+        else
+            m_kept.remove(m_snip);
+    }
+    m_snip = 0;
+    if (!m_sheet)
+        return;
+    m_sheet.reset();
+    m_editor->end();
+}
+
+void Window::changed()
+{
+    if (m_snip)
+        Snips::change(m_snip, [picture = m_sheet->picture()] { return Pipes::png(picture); });
+    tellFacts();
+}
+
+// --- editing and saving ---
+
+void Window::edit()
+{
+    if (isEditing() || m_view->picture().isNull() || isFullScreen())
+        return;
+    ++m_film; // It stops at this picture.
+    m_sheet = std::make_shared<Sheet>(m_view->picture());
+    layOut();
+    m_view->revise(m_sheet->picture());
+    m_editor->begin(m_sheet.get(), true);
+    m_view->setFocus();
+    tellFacts();
+}
+
+void Window::endEditing()
+{
+    if (!m_sheet || m_snip)
+        return;
+    m_sheet.reset();
+    m_editor->end();
+    m_view->setPicture(m_picture.image, m_picture.copy);
+    if (m_picture.film)
+        play();
+    tellFacts();
+    written(); // Somebody else may have changed it meanwhile.
+}
+
+bool Window::canSave() const
+{
+    const QByteArray &f = m_picture.file;
+    return !f.isEmpty() && !m_picture.film && Save::canWrite(m_picture.format) && !access(f.constData(), W_OK) && !access(f.left(f.lastIndexOf('/') + 1).constData(), W_OK);
+}
+
+void Window::tell(const QString &title, const QString &text)
+{
+    m_asking = true;
+    new Dialog(this, title, new Text(text), {tr("OK")}, [this](int) { m_asking = false; });
+}
+
+void Window::safely(const std::function<void()> &then)
+{
+    if (m_asking || m_saving)
+        return;
+    if (m_snip || !m_sheet || !m_sheet->isChanged())
+        return then();
+    m_asking = true;
+    new Dialog(this, tr("Save changes?"), new Text(tr("Do you want to save your changes to %1?").arg(FileType::nameOf(m_picture.file))), {tr("Save"), tr("Don't save"), tr("Cancel")}, [this, then](int button) {
+        m_asking = false;
+        if (button == 0)
+            return save(then);
+        if (button == 1) {
+            endEditing();
+            then();
+        }
+    });
+}
+
+// In the background. done gets whether it worked.
+void Window::write(const QByteArray &file, const QByteArray &format, const std::function<void(bool)> &done)
+{
+    m_saving = true;
+    tellFacts();
+    const int turns = m_sheet && file == m_picture.file ? m_sheet->onlyTurned() : 0;
+    m_writer.start([this, file, format, done, turns, picture = m_view->picture(), from = m_picture.file] {
+        // A photo that was only turned keeps its quality.
+        int error = turns ? Turn::turn(file, turns) : Turn::Cannot;
+        if (error == Turn::Cannot)
+            error = Save::write(picture, file, format, from);
+        QMetaObject::invokeMethod(this, [this, done, error] {
+            m_saving = false;
+            tellFacts();
+            const bool closing = std::exchange(m_closing, false);
+            if (error)
+                tell(tr("The picture could not be saved"), tr("Make sure that the file is not write-protected and that there is enough space on the drive.")
+                     + (error > 0 ? QStringLiteral("\n\n") + QString::fromLocal8Bit(std::strerror(error)) : QString()));
+            done(!error);
+            if (closing && !error)
+                close();
+        });
+    });
+}
+
+void Window::save(const std::function<void()> &then)
+{
+    if (m_view->picture().isNull())
+        return;
+    if (!isEditing() || !canSave())
+        return saveAs(then);
+    m_editor->escape(); // A part that is only chosen so far does not count.
+    if (!m_sheet->isChanged())
+        return then ? then() : endEditing();
+    const QByteArray file = m_picture.file;
+    write(file, m_picture.format, [this, file, then](bool ok) {
+        if (!ok)
+            return;
+        m_sheet.reset();
+        m_editor->end();
+        m_reader->forget(file);
+        if (then)
+            then();
+        else
+            go(file);
+    });
+}
+
+void Window::saveAs(const std::function<void()> &then)
+{
+    if (m_view->picture().isNull())
+        return;
+    m_editor->escape();
+    const QStringList filters = Save::filters();
+    const Save::Format *format = m_snip ? &Save::formats().first() : Save::formatOf(QString::fromUtf8(m_picture.file));
+    QString chosen = filters.value(format ? format - &Save::formats().first() : 1), name;
+    if (m_snip) {
+        const QString folder = state().value(QStringLiteral("folder")).toString();
+        name = (QFileInfo(folder).isDir() ? folder : QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)) + QDateTime::currentDateTime().toString(QStringLiteral("'/Annotation 'yyyy-MM-dd HHmmss'.png'"));
+    } else {
+        name = QString::fromUtf8(m_picture.file);
+        if (!format)
+            name = name.left(name.size() - QFileInfo(name).suffix().size()) + QStringLiteral("jpg");
+    }
+    m_asking = true;
+    for (bool again = true; again;) {
+        name = QFileDialog::getSaveFileName(this, tr("Save As"), name, filters.join(QStringLiteral(";;")), &chosen);
+        again = !name.isEmpty() && !(format = Save::formatOf(name));
+        if (!again)
+            break;
+        // A name without an ending gets the one of the chosen format. If there is such a file already, the question comes again.
+        name += u'.' + Save::formats()[qMax<qsizetype>(0, filters.indexOf(chosen))].endings.first();
+        format = Save::formatOf(name);
+        again = QFileInfo::exists(name);
+    }
+    m_asking = false;
+    if (name.isEmpty())
+        return;
+    const QByteArray file = QFile::encodeName(name);
+    if (m_snip)
+        state().setValue(QStringLiteral("folder"), QFileInfo(name).path());
+    write(file, format->name, [this, file, then](bool ok) {
+        if (!ok)
+            return;
+        if (m_snip) {
+            m_sheet->setSaved();
+            m_note = tr("Saved");
+        } else if (isEditing()) { // The new one is shown from now on.
+            m_sheet.reset();
+            m_editor->end();
+            if (!then)
+                open({file});
+        } else {
+            m_turned = m_turned && file != m_picture.file;
+        }
+        tellFacts();
+        if (then)
+            then();
+    });
 }
 
 // --- what can be done with it ---
@@ -305,6 +621,8 @@ void Window::written()
 // It turns in the window at once, and in the file in the background, if nothing gets lost there.
 void Window::turn(int steps)
 {
+    if (isEditing())
+        return m_editor->turn(steps);
     if (m_picture.image.isNull())
         return;
     const QByteArray file = m_picture.file;
@@ -341,7 +659,7 @@ void Window::turn(int steps)
 void Window::remove(bool forGood)
 {
     const QByteArray file = m_picture.file;
-    if (file.isEmpty())
+    if (file.isEmpty() || isEditing())
         return;
     if (forGood)
         return inFiles(QStringLiteral("delete"), file); // It asks first.
@@ -376,14 +694,7 @@ public:
         }
         const auto done = std::make_shared<std::promise<QByteArray>>();
         m_png = done->get_future().share();
-        QThreadPool::globalInstance()->start([done, picture] {
-            QBuffer b;
-            b.open(QIODevice::WriteOnly);
-            QImageWriter w(&b, "png");
-            w.setCompression(20);
-            w.write(picture);
-            done->set_value(b.data());
-        });
+        QThreadPool::globalInstance()->start([done, picture] { done->set_value(Pipes::png(picture)); });
     }
     QStringList formats() const override { return QMimeData::formats() << QStringLiteral("image/png"); }
     bool hasFormat(const QString &f) const override { return f == u"image/png" || QMimeData::hasFormat(f); }
@@ -397,8 +708,11 @@ private:
 
 void Window::copy()
 {
-    if (!m_view->picture().isNull())
-        QGuiApplication::clipboard()->setMimeData(new PictureData(m_picture.file, m_view->picture()));
+    if (m_view->picture().isNull())
+        return;
+    if (m_snip) // It is there already, unless something else was copied meanwhile.
+        return Snips::change(m_snip, [picture = m_sheet->picture()] { return Pipes::png(picture); });
+    QGuiApplication::clipboard()->setMimeData(new PictureData(m_sheet && m_sheet->isChanged() ? QByteArray() : m_picture.file, m_view->picture()));
 }
 
 void Window::setAs(bool lockScreen)
@@ -414,14 +728,21 @@ void Window::setAs(bool lockScreen)
 
 void Window::keyPressEvent(QKeyEvent *e)
 {
+    if (m_asking || m_saving)
+        return;
     switch (e->key()) {
     case Qt::Key_Left:
     case Qt::Key_PageUp: return go(-1);
     case Qt::Key_Right:
     case Qt::Key_PageDown: return go(1);
+    case Qt::Key_Return:
+    case Qt::Key_Enter: return m_editor->apply();
     case Qt::Key_Escape:
         if (isFullScreen())
             return setWindowState(windowState() & ~Qt::WindowFullScreen);
+        if (!m_editor->escape() && isEditing() && !m_snip)
+            safely([this] { endEditing(); });
+        return;
     }
     QWidget::keyPressEvent(e);
 }
@@ -442,21 +763,40 @@ void Window::addPrograms(QMenu *menu)
 
 void Window::contextMenuEvent(QContextMenuEvent *e)
 {
-    if (m_picture.file.isEmpty() || (!isFullScreen() && e->pos().y() >= m_bar->y()))
+    const QRect bars[] = {m_bar->geometry(), m_editor->geometry()};
+    if (m_asking || m_saving || m_editor->isCropping() || (!isFullScreen() && (bars[0].contains(e->pos()) || (isEditing() && bars[1].contains(e->pos())))))
         return;
     QMenu m(this);
-    addPrograms(m.addMenu(tr("Open wit&h")));
-    m.addAction(tr("Open f&ile location"), this, [this] { FileManager::show({m_picture.file}); });
-    m.addSeparator();
-    m.addActions({m_rightTurn, m_leftTurn});
-    m.addSeparator();
-    QMenu *as = m.addMenu(tr("&Set as"));
-    as->addAction(tr("Desktop &background"), this, [this] { setAs(false); });
-    as->addAction(tr("&Lock screen"), this, [this] { setAs(true); });
-    as->setEnabled(!m_picture.image.isNull());
-    m.addSeparator();
-    m.addAction(m_copy);
-    m.addSeparator();
-    m.addActions({m_delete, m_properties});
-    m.exec(e->globalPos());
+    // Ctrl+S saves the changes to a photo. Everywhere else it asks for a name.
+    const bool over = isEditing() && canSave();
+    QAction *as = over ? m_saveAs : m_save;
+    const QString text = as->text();
+    as->setText(tr("Save &as..."));
+    if (isEditing() || m_snip) {
+        if (m_view->picture().isNull())
+            return;
+        m.addAction(m_copy);
+        if (over)
+            m.addAction(m_save);
+        m.addAction(as);
+    } else if (!m_picture.file.isEmpty()) {
+        m.addAction(m_edit);
+        m.addSeparator();
+        addPrograms(m.addMenu(tr("Open wit&h")));
+        m.addAction(tr("Open f&ile location"), this, [this] { FileManager::show({m_picture.file}); });
+        m.addSeparator();
+        m.addActions({m_rightTurn, m_leftTurn});
+        m.addSeparator();
+        QMenu *set = m.addMenu(tr("Set &as"));
+        set->addAction(tr("Desktop &background"), this, [this] { setAs(false); });
+        set->addAction(tr("&Lock screen"), this, [this] { setAs(true); });
+        set->setEnabled(!m_picture.image.isNull());
+        m.addSeparator();
+        m.addActions({m_copy, as});
+        m.addSeparator();
+        m.addActions({m_delete, m_properties});
+    }
+    if (!m.isEmpty())
+        m.exec(e->globalPos());
+    as->setText(text);
 }

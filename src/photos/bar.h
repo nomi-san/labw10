@@ -16,6 +16,8 @@ public:
     BarButton(const QString &symbol, const QString &name, QWidget *parent, int size = 16);
     void setSymbol(const QString &symbol, const QString &name);
     void setMirrored() { m_mirrored = true; }
+    void setChosen(bool on); // with a line below it
+    bool isChosen() const { return m_chosen; }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -24,7 +26,7 @@ protected:
 private:
     QString m_symbol;
     const int m_size;
-    bool m_mirrored = false;
+    bool m_mirrored = false, m_chosen = false;
 };
 
 // A white one over the picture. It comes when the mouse moves, and goes when it rests.
@@ -56,7 +58,8 @@ public:
     explicit LowerBar(QWidget *parent);
     void setFacts(const QString &text);
     void setZoom(double zoom, double least, double most, bool fitted); // zoom 0: there is no picture
-    BarButton *const left, *const right, *const remove, *const fit, *const smaller, *const larger, *const full;
+    void setPlain(bool on); // without the buttons for photos, because there is a bar with tools above
+    BarButton *const left, *const right, *const edit, *const remove, *const fit, *const smaller, *const larger, *const full;
 
 Q_SIGNALS:
     void zoomChosen(double zoom);
@@ -69,5 +72,7 @@ private:
     void layOut();
     Slider *m_slider;
     QString m_facts, m_percent;
+    bool m_plain = false;
     double m_least = 1, m_most = 8;
+    int m_end = 0; // of the room for the facts
 };

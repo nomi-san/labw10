@@ -36,6 +36,7 @@ struct Picture {
     QImage image;    // upright, and with the colours that screens have (sRGB)
     QImage copy;     // the same in the size that it has in the window, if that is smaller
     QString trouble; // why there is no image
+    QByteArray format; // "jpeg", "png" and so on
     qint64 bytes = 0, changed = 0; // of the file: how large it is, and when it was written, in ns
     std::shared_ptr<Film> film;    // if it moves
 
@@ -59,6 +60,7 @@ public:
     void wait(const QByteArray &file, const std::shared_future<void> &work) { m_work.insert(file, work); }
 
     static Picture read(const QByteArray &file, const QSize &room); // Can take a while.
+    static QImage forScreen(QImage picture); // with 8 bits for each colour, in those that screens have
 
 Q_SIGNALS:
     void ready(const Picture &picture);

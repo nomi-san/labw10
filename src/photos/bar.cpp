@@ -43,6 +43,14 @@ void BarButton::draw(QPainter &p)
         p.scale(-1, 1);
     }
     p.drawPixmap((width() - m_size) / 2, (height() - m_size) / 2, s);
+    if (m_chosen)
+        p.fillRect(0, height() - 2, width(), 2, Ui::accent());
+}
+
+void BarButton::setChosen(bool on)
+{
+    if (std::exchange(m_chosen, on) != on)
+        update();
 }
 
 OverButton::OverButton(const QString &symbol, const QString &name, QWidget *parent, int size) : BarButton(symbol, name, parent, size)
@@ -100,7 +108,7 @@ void OverButton::paintEvent(QPaintEvent *)
 
 LowerBar::LowerBar(QWidget *parent)
     : QWidget(parent), left(new BarButton(QStringLiteral("rotate"), tr("Rotate left (Ctrl+,)"), this)), right(new BarButton(QStringLiteral("rotate"), tr("Rotate right (Ctrl+.)"), this)),
-      remove(new BarButton(QStringLiteral("delete"), tr("Delete (Del)"), this)), fit(new BarButton(QStringLiteral("fit"), {}, this)),
+      edit(new BarButton(QStringLiteral("edit"), tr("Edit (Ctrl+E)"), this)), remove(new BarButton(QStringLiteral("delete"), tr("Delete (Del)"), this)), fit(new BarButton(QStringLiteral("fit"), {}, this)),
       smaller(new BarButton(QStringLiteral("minus"), tr("Zoom out (Ctrl+-)"), this, 12)), larger(new BarButton(QStringLiteral("add"), tr("Zoom in (Ctrl++)"), this, 12)),
       full(new BarButton(QStringLiteral("fullscreen"), tr("Full screen (F11)"), this)), m_slider(new Slider({}, 130, this))
 {
@@ -132,7 +140,7 @@ void LowerBar::setZoom(double zoom, double least, double most, bool fitted)
         const QSignalBlocker quiet(m_slider);
         m_slider->setValue(there ? qRound(1000 * std::log(zoom / least) / std::log(most / least)) : 0);
     }
-    for (QWidget *w : std::initializer_list<QWidget *>{left, right, m_slider})
+    for (QWidget *w : std::initializer_list<QWidget *>{left, right, edit, m_slider})
         w->setEnabled(there);
     smaller->setEnabled(there && !fitted);
     larger->setEnabled(there && zoom < most);
@@ -145,8 +153,8 @@ void LowerBar::setZoom(double zoom, double least, double most, bool fitted)
 void LowerBar::layOut()
 {
     const int y = (height - side) / 2, facts = m_facts.isEmpty() ? 0 : 16 + Ui::widthOf(Ui::font(Ui::small), m_facts) + 16;
-    const QList<BarButton *> middle{left, right, remove};
-    const int wide = int(middle.size()) * side;
+    const QList<BarButton *> middle{left, right, edit, remove};
+    const int wide = m_plain ? 0 : int(middle.size()) * side;
     const bool slider = width() >= facts + wide + 340;
     int x = width() - 6 - side;
     full->move(x, y);
@@ -165,9 +173,17 @@ void LowerBar::layOut()
         at = qMax(at, facts);
     for (BarButton *b : middle) {
         b->move(at, y);
+        b->setVisible(!m_plain);
         at += side;
     }
+    m_end = m_plain ? x : left->x();
     update();
+}
+
+void LowerBar::setPlain(bool on)
+{
+    if (std::exchange(m_plain, on) != on)
+        layOut();
 }
 
 void LowerBar::paintEvent(QPaintEvent *)
@@ -175,7 +191,7 @@ void LowerBar::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.fillRect(rect(), Qt::white);
     p.setFont(Ui::font(Ui::small));
-    if (16 + Ui::widthOf(p.font(), m_facts) + 4 <= left->x()) {
+    if (16 + Ui::widthOf(p.font(), m_facts) + 4 <= m_end) {
         p.setPen(Ui::ink(60));
         Ui::line(p, QPointF(16, 16), m_facts);
     }

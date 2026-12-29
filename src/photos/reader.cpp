@@ -27,8 +27,7 @@ static std::unique_ptr<QFile> opened(const QByteArray &file)
     return f;
 }
 
-// 8 bits for each colour, in those of the screen
-static QImage forScreen(QImage i)
+QImage Reader::forScreen(QImage i)
 {
     const QImage::Format wanted = i.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32;
     const QColorSpace own = i.colorSpace();
@@ -74,7 +73,7 @@ Film::Frame Film::next()
         return {};
     // Very short times mean that nobody has thought about it. Browsers show such pictures for a tenth of a second.
     const int time = m_reader->nextImageDelay();
-    i = forScreen(i);
+    i = Reader::forScreen(i);
     if (const int t = turns & 3)
         i = i.transformed(QTransform().rotate(90 * t));
     return {i, time <= 10 ? 100 : time};
@@ -126,6 +125,7 @@ Picture Reader::read(const QByteArray &file, const QSize &room)
         return p;
     }
     const bool known = r.canRead();
+    p.format = r.format();
     const bool moving = r.supportsAnimation();
     QImage i = r.read();
     if (i.isNull()) {

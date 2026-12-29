@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
@@ -91,10 +92,40 @@ void View::setText(const QString &text)
     settle();
 }
 
-void View::setRoom(const QRect &room, const QColor &ground)
+void View::revise(const QImage &picture, const std::function<void(QPainter &)> &same)
 {
-    if (m_room == room && m_ground == ground)
+    m_way.stop();
+    if (same && picture.size() == m_picture.size() && m_copy.size() == place().size()) {
+        QPainter p(&m_copy);
+        p.scale(double(m_copy.width()) / picture.width(), double(m_copy.height()) / picture.height());
+        same(p);
+    } else {
+        m_copy = {};
+    }
+    m_picture = picture;
+    // A picture of a usual size is prepared at once, so that it does not look coarse for a moment.
+    if (m_fitted && m_copy.isNull() && qint64(picture.width()) * picture.height() < 9'000'000)
+        m_copy = copyFor(picture, room());
+    settle();
+}
+
+void View::setTool(Tool *tool)
+{
+    m_tool = tool;
+    m_drawing = false;
+    point();
+    update();
+}
+
+QPointF View::toPicture(const QPointF &at) const { return (at * devicePixelRatioF() - place().topLeft()) / m_zoom; }
+QPointF View::toWindow(const QPointF &point) const { return (point * m_zoom + place().topLeft()) / devicePixelRatioF(); }
+
+void View::setRoom(const QRect &all, const QColor &ground, int margin)
+{
+    const QRect room = all.adjusted(margin, margin, -margin, -margin);
+    if (m_all == all && m_room == room && m_ground == ground)
         return;
+    m_all = all;
     m_room = room;
     m_ground = ground;
     m_way.stop();
@@ -197,17 +228,27 @@ void View::paintEvent(QPaintEvent *e)
         return;
     }
     const double d = devicePixelRatioF();
-    p.setClipRect(m_room);
+    p.setClipRect(m_all);
+    p.save();
     p.scale(1 / d, 1 / d);
+    paintPicture(p);
+    p.restore();
+    if (m_tool)
+        m_tool->paint(p);
+}
+
+void View::paintPicture(QPainter &p)
+{
     const QRect r = place();
     if (m_copy.size() == r.size())
         return p.drawImage(r.topLeft(), m_copy);
     if (m_picture.size() == r.size())
         return p.drawImage(r.topLeft(), m_picture);
     // Only what can be seen, and with whole pixels of the picture around it
+    const double d = devicePixelRatioF();
     const QImage &from = m_copy.width() > r.width() && m_copy.height() > r.height() ? m_copy : m_picture;
     const double x = double(r.width()) / from.width(), y = double(r.height()) / from.height();
-    const QRect seen = pixels() & r;
+    const QRect seen = QRectF(m_all.x() * d, m_all.y() * d, m_all.width() * d, m_all.height() * d).toAlignedRect() & r;
     const QRect part = QRectF((seen.x() - r.x()) / x, (seen.y() - r.y()) / y, seen.width() / x, seen.height() / y).toAlignedRect().adjusted(-2, -2, 2, 2) & from.rect();
     p.setRenderHint(QPainter::SmoothPixmapTransform, m_zoom < 3); // Above that, one looks at the pixels.
     p.drawImage(QRectF(r.x() + part.x() * x, r.y() + part.y() * y, part.width() * x, part.height() * y), from, part);
@@ -217,6 +258,8 @@ void View::paintEvent(QPaintEvent *e)
 
 void View::point()
 {
+    if (m_tool && !m_hidden && !m_held && !m_hand)
+        return setCursor(m_tool->cursor(mapFromGlobal(QCursor::pos())));
     const Qt::CursorShape shape = m_hidden ? Qt::BlankCursor : m_held ? Qt::ClosedHandCursor : canMove() ? Qt::OpenHandCursor : Qt::ArrowCursor;
     if (cursor().shape() != shape)
         setCursor(shape);
@@ -230,7 +273,11 @@ void View::hidePointer()
 
 void View::mousePressEvent(QMouseEvent *e)
 {
-    if ((e->button() != Qt::LeftButton && e->button() != Qt::MiddleButton) || !canMove())
+    if (m_tool && !m_hand && !m_held && e->button() == Qt::LeftButton && !m_picture.isNull()) {
+        m_drawing = true;
+        return m_tool->press(e->position(), e->modifiers());
+    }
+    if ((e->button() != Qt::LeftButton && e->button() != Qt::MiddleButton) || !canMove() || m_drawing)
         return e->ignore();
     m_held = true;
     m_grab = e->position();
@@ -242,6 +289,8 @@ void View::mouseMoveEvent(QMouseEvent *e)
     m_hidden = false;
     point();
     Q_EMIT pointed();
+    if (m_drawing)
+        m_tool->move(e->position(), e->modifiers());
     if (!m_held)
         return;
     m_way.stop();
@@ -255,14 +304,39 @@ void View::mouseReleaseEvent(QMouseEvent *e)
 {
     if (e->button() != Qt::LeftButton && e->button() != Qt::MiddleButton)
         return e->ignore();
+    if (std::exchange(m_drawing, false))
+        m_tool->release();
     m_held = false;
     point();
 }
 
 void View::mouseDoubleClickEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton)
+    if (m_tool && !m_hand)
+        mousePressEvent(e); // two short lines
+    else if (e->button() == Qt::LeftButton)
         toggle(e->position());
+}
+
+// While the space bar is held down, the picture can be moved although there is a tool.
+void View::setHand(bool on)
+{
+    m_hand = on;
+    point();
+}
+void View::keyPressEvent(QKeyEvent *e)
+{
+    if (e->key() != Qt::Key_Space || !m_tool)
+        return e->ignore();
+    if (!e->isAutoRepeat() && !m_drawing)
+        setHand(true);
+}
+void View::keyReleaseEvent(QKeyEvent *e)
+{
+    if (e->key() != Qt::Key_Space || !m_hand)
+        return e->ignore();
+    if (!e->isAutoRepeat())
+        setHand(false);
 }
 
 void View::wheelEvent(QWheelEvent *e)
