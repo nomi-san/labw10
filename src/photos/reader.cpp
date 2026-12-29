@@ -100,6 +100,46 @@ static QString troubleOf(int error)
     return tr("Photo Viewer can't open this picture.") + QStringLiteral("\n\n") + QString::fromLocal8Bit(std::strerror(error));
 }
 
+// The package that is missing for this kind of file, from its first bytes. Nothing if it is another problem.
+static QString missingFor(const QByteArray &begin, bool known)
+{
+    enum { None, WebpTiff, Avif, Jxl, Heic } kind = None;
+    if (begin.mid(4, 4) == "ftyp") {
+        for (qsizetype i = 8; i + 4 <= begin.size() && kind != Avif; i += 4) // the main brand, a number, and other brands
+            if (const QByteArray brand = begin.mid(i, 4); brand.startsWith("avi"))
+                kind = Avif;
+            else if (brand.startsWith("he") || brand == "mif1" || brand == "msf1")
+                kind = Heic;
+    } else if ((begin.startsWith("RIFF") && begin.mid(8, 4) == "WEBP") || begin.startsWith(QByteArrayView("II*\0", 4)) || begin.startsWith(QByteArrayView("MM\0*", 4))) {
+        kind = WebpTiff;
+    } else if (begin.startsWith("\xff\x0a") || begin.mid(4, 4) == "JXL ") {
+        kind = Jxl;
+    }
+    if (kind == None || (known && kind != Heic))
+        return {};
+    QFile release(QStringLiteral("/etc/os-release"));
+    QByteArray system; // such as "cachyos arch"
+    if (release.open(QIODevice::ReadOnly))
+        for (const QByteArray &line : release.readAll().split('\n'))
+            if (line.startsWith("ID=") || line.startsWith("ID_LIKE="))
+                system += line.mid(line.indexOf('=') + 1).replace('"', "") + ' ';
+    if (system.contains("debian"))
+        return kind == WebpTiff ? QStringLiteral("qt6-image-formats-plugins") : known ? QString() : QStringLiteral("kimageformat6-plugins");
+    if (system.contains("arch"))
+        return kind == WebpTiff ? QStringLiteral("qt6-imageformats") : kind == Avif ? QStringLiteral("libavif") : kind == Jxl ? QStringLiteral("libjxl") : QStringLiteral("libheif");
+    const bool fedora = system.contains("fedora");
+    if (!fedora && !system.contains("suse"))
+        return {};
+    if (kind == WebpTiff)
+        return fedora ? QStringLiteral("qt6-qtimageformats") : QStringLiteral("qt6-imageformats");
+    if (kind != Heic)
+        return QStringLiteral("kf6-kimageformats");
+    // These systems do not have the decoder for iPhone photos, but others offer it for them.
+    if (known && (QFile::exists(QStringLiteral("/usr/lib64/libheif/libheif-libde265.so")) || QFile::exists(QStringLiteral("/usr/libexec/libheif/libheif-libde265.so"))))
+        return {};
+    return fedora ? QStringLiteral("libheif-freeworld (RPM Fusion)") : QStringLiteral("libheif-HEIF (Packman)");
+}
+
 Picture Reader::read(const QByteArray &file, const QSize &room)
 {
     Picture p;
@@ -114,7 +154,7 @@ Picture Reader::read(const QByteArray &file, const QSize &room)
         p.trouble = tr("Photo Viewer can't open this picture because the file is empty.");
         return p;
     }
-    const QByteArray begin = f->peek(12);
+    const QByteArray begin = f->peek(64);
     QImageReader r(f.get());
     r.setDecideFormatFromContent(true); // Many files have the ending of another format.
     const bool jpeg = begin.startsWith("\xff\xd8\xff");
@@ -129,7 +169,10 @@ Picture Reader::read(const QByteArray &file, const QSize &room)
     const bool moving = r.supportsAnimation();
     QImage i = r.read();
     if (i.isNull()) {
-        p.trouble = known ? tr("Photo Viewer can't open this picture because the file appears to be damaged, corrupted, or is too large.")
+        if (const QString package = missingFor(begin, known); !package.isEmpty())
+            p.trouble = tr("Photo Viewer can't open this picture because the code for its format is not installed. This package brings it: %1").arg(package);
+        else
+            p.trouble = known ? tr("Photo Viewer can't open this picture because the file appears to be damaged, corrupted, or is too large.")
                           : tr("Photo Viewer can't open this picture because it doesn't support this file format.");
         return p;
     }
