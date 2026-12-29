@@ -42,6 +42,7 @@ struct Head {
     QList<Mode *> modes;
     Mode *current = nullptr;
     bool varying = false, gone = false;
+    bool placed = false; // it got a place by name, see OutputsPrivate::apply()
 };
 } // namespace
 
@@ -55,7 +56,7 @@ struct OutputsPrivate {
     struct Request {
         QHash<QString, ScreenState> wanted;
         std::function<void(bool)> done;
-        int tries = 3;
+        int tries = 5;
         bool open = false;
         QString varying; // only asks whether this screen could vary its refresh rate
         bool steady = false; // no screen varies it any more
@@ -82,6 +83,12 @@ struct OutputsPrivate {
             }
             q->m_screens << s;
         }
+        // The numbers of the displays follow this order, so it is the same in every program. labwc begins with the newest one, but only
+        // for programs that start later.
+        std::sort(q->m_screens.begin(), q->m_screens.end(), [](const ScreenInfo &a, const ScreenInfo &b) {
+            const auto rank = [](const ScreenInfo &s) { return s.isVirtual() ? 2 : s.isBuiltIn() ? 0 : 1; };
+            return rank(a) != rank(b) ? rank(a) < rank(b) : a.name < b.name;
+        });
         Q_EMIT q->changed();
     }
 
@@ -107,7 +114,11 @@ static const zwlr_output_head_v1_listener headListener = {
         as<Head>(d)->modes << mode;
         zwlr_output_mode_v1_add_listener(m, &modeListener, mode);
     },
-    .enabled = [](void *d, zwlr_output_head_v1 *, int32_t on) { as<Head>(d)->info.now.on = on; },
+    .enabled = [](void *d, zwlr_output_head_v1 *, int32_t on) {
+        as<Head>(d)->info.now.on = on;
+        if (!on)
+            as<Head>(d)->placed = false;
+    },
     .current_mode = [](void *d, zwlr_output_head_v1 *, zwlr_output_mode_v1 *m) {
         auto *h = as<Head>(d);
         h->current = nullptr;
@@ -202,7 +213,21 @@ void OutputsPrivate::apply(Request *r)
         ++open;
     zwlr_output_configuration_v1 *c = zwlr_output_manager_v1_create_configuration(manager, serial);
     zwlr_output_configuration_v1_add_listener(c, &resultListener, r);
-    for (const Head *h : std::as_const(heads)) {
+
+    // labwc changes one screen after the other, and the mouse pointer goes to the closest one whenever its own is gone. It has to end up
+    // where somebody sees it. So those that stay come first and virtual displays last, and labwc begins at the end of a request. As soon
+    // as a screen gets a place by name, labwc also pushes those aside that never got one, and for labwc only a new place counts. So the
+    // first request moves them by a point, and the next one puts them back.
+    const auto moves = [r](const Head *h) {
+        const auto it = r->wanted.constFind(h->info.name);
+        return it != r->wanted.cend() && it->on && (!h->info.now.on || it->at != h->info.now.at);
+    };
+    const auto rank = [&moves](const Head *h) { return h->info.isVirtual() ? 0 : moves(h) ? 1 : 2; };
+    const bool any = std::any_of(heads.cbegin(), heads.cend(), moves);
+    int aside = 0;
+    QList<Head *> all = heads;
+    std::stable_sort(all.begin(), all.end(), [&rank](const Head *a, const Head *b) { return rank(a) < rank(b); });
+    for (Head *h : std::as_const(all)) {
         if (h->gone)
             continue;
         const auto it = r->wanted.constFind(h->info.name);
@@ -211,14 +236,19 @@ void OutputsPrivate::apply(Request *r)
             s.size = h->current->info.size, s.refresh = h->current->info.refresh;
         if (it != r->wanted.cend())
             s = *it;
+        if (any && s.on && rank(h) == 2 && !h->placed) {
+            r->wanted.insert(h->info.name, s);
+            s.at.rx() += ++aside;
+        }
+        h->placed |= s.on && s.at != h->info.now.at;
         if (!s.on) {
             zwlr_output_configuration_v1_disable_head(c, h->handle);
             continue;
         }
         zwlr_output_configuration_head_v1 *e = zwlr_output_configuration_v1_enable_head(c, h->handle);
         const Mode *mode = nullptr;
-        for (const Mode *m : h->modes)
-            if (!m->gone && m->info.size == s.size && (!mode || qAbs(m->info.refresh - s.refresh) < qAbs(mode->info.refresh - s.refresh)))
+        for (const Mode *m : h->modes) // the only one of a virtual display is the one that it has now
+            if (!m->gone && m->info.size == s.size && (m->info.refresh == s.refresh || !h->info.isVirtual()) && (!mode || qAbs(m->info.refresh - s.refresh) < qAbs(mode->info.refresh - s.refresh)))
                 mode = m;
         if (mode)
             zwlr_output_configuration_head_v1_set_mode(e, mode->handle);
