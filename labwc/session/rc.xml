@@ -112,6 +112,8 @@
     <keybind key="W-Down"><action name="Iconify"/></keybind>
     <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
     <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
+    <keybind key="W-S-Left"><action name="MoveToOutput" direction="left" wrap="yes"/></keybind>
+    <keybind key="W-S-Right"><action name="MoveToOutput" direction="right" wrap="yes"/></keybind>
     <keybind key="Print"><action name="Execute" command="labw10-shell screenshot"/></keybind>
     <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-up"/></keybind>
     <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="labw10-shell volume-down"/></keybind>
