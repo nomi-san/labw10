@@ -88,8 +88,9 @@ step_packages() {
 			qt5-base # for the style of Qt 5 programs
 			# to run them
 			qt5-wayland qt5-svg
-			fontconfig ttf-opensans polkit swaylock grim xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
+			fontconfig ttf-opensans polkit swaylock xdg-utils xdg-user-dirs glib2 gsettings-desktop-schemas dconf ca-certificates
 			networkmanager upower file
+			qt6-imageformats kimageformats libavif libheif libjxl # for the pictures of phones and of the web
 			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			"${apps[@]}"
 		)
@@ -111,8 +112,9 @@ step_packages() {
 			qt5-qtbase-private-devel qt5-qtbase-static # for the style of Qt 5 programs
 			# to run them
 			qt5-qtwayland qt5-qtsvg
-			mesa-dri-drivers fontconfig open-sans-fonts polkit swaylock grim xdg-utils xdg-user-dirs dbus-tools glib2 gsettings-desktop-schemas dconf
+			mesa-dri-drivers fontconfig open-sans-fonts polkit swaylock xdg-utils xdg-user-dirs dbus-tools glib2 gsettings-desktop-schemas dconf
 			ca-certificates NetworkManager-wifi wpa_supplicant upower file
+			qt6-qtimageformats kf6-kimageformats # for the pictures of phones and of the web
 			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			libdnf5-plugin-actions # tells labw10 about updates, see step_shell
 			"${apps[@]}"
@@ -126,8 +128,9 @@ step_packages() {
 			libqt5-qtbase-private-headers-devel libQt5PlatformSupport-devel-static # for the style of Qt 5 programs
 			# to run them
 			libqt5-qtwayland libQt5Svg5
-			Mesa-dri Mesa-libEGL1 fontconfig google-opensans-fonts polkit pkexec swaylock grim xdg-utils xdg-user-dirs dbus-1-tools glib2-tools
+			Mesa-dri Mesa-libEGL1 fontconfig google-opensans-fonts polkit pkexec swaylock xdg-utils xdg-user-dirs dbus-1-tools glib2-tools
 			gsettings-desktop-schemas dconf ca-certificates NetworkManager wpa_supplicant upower file
+			qt6-imageformats kf6-kimageformats # for the pictures of phones and of the web
 			xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 			gnome-tour-data # has the chameleon for the Start button
 			"${apps[@]/#gvfs/gvfs-backends}" # the trash is in this part
@@ -151,10 +154,11 @@ step_packages() {
 		qt6-wayland-private-dev qt6-svg-dev liblayershellqtinterface-dev libkf6networkmanagerqt-dev libkf6pulseaudioqt-dev
 		libdbusmenu-lxqt-dev libpam0g-dev libpolkit-agent-1-dev libsystemd-dev wayland-protocols libxcb1-dev
 		# to run them
-		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd pkexec dbus-user-session swaylock grim
+		qt6-wayland qt6-svg-plugins layer-shell-qt fontconfig fonts-open-sans polkitd pkexec dbus-user-session swaylock
 		qtwayland5 libqt5svg5 # Qt 5 programs that are installed later would not bring these any more
 		xdg-utils xdg-user-dirs libglib2.0-bin ca-certificates
 		pipewire pipewire-pulse pipewire-alsa wireplumber rtkit network-manager wpasupplicant upower file
+		qt6-image-formats-plugins kimageformat6-plugins # for the pictures of phones and of the web
 		xdg-desktop-portal-gtk # GTK 4 programs get the font, the icons and the pointer from it, newer ones from nowhere else
 		"${apps[@]}"
 	)
