@@ -31,6 +31,7 @@
 #include "preview.h"
 #include "project.h"
 #include "search.h"
+#include "snips.h"
 #include "sniptool.h"
 #include "standby.h"
 #include "start.h"
@@ -55,6 +56,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
+#include <fcntl.h>
 
 Shell *Shell::instance()
 {
@@ -437,6 +439,21 @@ void Shell::openSettings(const QString &page)
 
 QString Shell::Picture() { return Background::instance()->scene().file; }
 QVariantList Shell::TrayIcons(int size) { return Tray::instance()->list(size); }
+
+// The pipe belongs to the message, so this needs one of its own.
+static int copyOf(const QDBusUnixFileDescriptor &pipe) { return fcntl(pipe.fileDescriptor(), F_DUPFD_CLOEXEC, 3); }
+
+QList<uint> Shell::Snips() { return ::Snips::instance()->numbers(); }
+void Shell::SnipPicture(uint number, const QDBusUnixFileDescriptor &pipe)
+{
+    if (const int fd = copyOf(pipe); fd >= 0)
+        ::Snips::instance()->write(number, fd);
+}
+void Shell::SetSnip(uint number, const QDBusUnixFileDescriptor &pipe)
+{
+    if (const int fd = copyOf(pipe); fd >= 0)
+        ::Snips::instance()->change(number, fd);
+}
 
 bool Shell::Run(const QString &c)
 {

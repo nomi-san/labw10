@@ -3,6 +3,7 @@
 // that key bindings send with "labw10-shell <command>".
 #pragma once
 #include <QDBusContext>
+#include <QDBusUnixFileDescriptor>
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -51,6 +52,10 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool Run(const QString &command);
     Q_SCRIPTABLE QString Picture(); // the desktop picture that is shown now
     Q_SCRIPTABLE QVariantList TrayIcons(int size); // see Tray::list()
+    // The last snips: their numbers with the newest one last, the picture of one of them as PNG into a pipe, and a new state of it from one.
+    Q_SCRIPTABLE QList<uint> Snips();
+    Q_SCRIPTABLE void SnipPicture(uint number, const QDBusUnixFileDescriptor &pipe);
+    Q_SCRIPTABLE void SetSnip(uint number, const QDBusUnixFileDescriptor &pipe);
 
 Q_SIGNALS:
     Q_SCRIPTABLE void pictureChanged(const QString &file);

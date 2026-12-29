@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "snips.h"
 #include "clipboard.h"
+#include "common/apps.h"
+#include "common/pipes.h"
 #include "notifications.h"
 
-#include <QBuffer>
 #include <QGuiApplication>
-#include <QImageWriter>
 #include <QThreadPool>
 #include <algorithm>
 #include <memory>
@@ -16,49 +16,55 @@ Snips *Snips::instance()
     return s;
 }
 
-static QByteArray packed(const QImage &picture)
+// In a thread. Those that wait for a pipe do not hold up the others.
+static Snips::Png made(const std::function<QByteArray()> &make)
 {
-    QByteArray png;
-    QBuffer buffer(&png);
-    buffer.open(QIODevice::WriteOnly);
-    QImageWriter writer(&buffer, "png");
-    writer.setCompression(20); // the best compression takes ten times as long for a tenth less
-    writer.write(picture);
-    return png;
-}
-
-std::shared_future<QByteArray> Snips::pack(const QImage &picture)
-{
+    static QThreadPool pool;
+    pool.setMaxThreadCount(4);
     const auto result = std::make_shared<std::promise<QByteArray>>();
-    QThreadPool::globalInstance()->start([result, picture] { result->set_value(packed(picture)); }, 1); // before thumbnails and the like
+    pool.start([result, make] { result->set_value(make()); });
     return result->get_future().share();
 }
 
-const Snips::Snip *Snips::find(uint number) const
+QList<uint> Snips::numbers() const
 {
-    const auto it = std::find_if(m_snips.cbegin(), m_snips.cend(), [number](const Snip &s) { return s.number == number; });
-    return it == m_snips.cend() ? nullptr : &*it;
+    QList<uint> all;
+    for (const Snip &s : m_snips)
+        all << s.number;
+    return all;
 }
 
-void Snips::copy(const Snip &snip)
+void Snips::write(uint number, int pipe) const
 {
-    const auto png = [png = snip.png] { return png.get(); };
-    if (std::exchange(m_copied, snip.number) == snip.number)
-        Clipboard::instance()->change(png);
+    const auto it = std::find_if(m_snips.begin(), m_snips.end(), [number](const Snip &s) { return s.number == number; });
+    made([pipe, png = it == m_snips.end() ? (number == m_copied ? m_copy : Png()) : it->png] {
+        Pipes::write(pipe, png.valid() ? png.get() : QByteArray());
+        return QByteArray();
+    });
+}
+
+void Snips::copy(uint number, const Png &png)
+{
+    m_copy = png;
+    const auto give = [png] { return png.get(); };
+    if (std::exchange(m_copied, number) == number)
+        Clipboard::instance()->change(give);
     else
-        Clipboard::instance()->offer(png);
+        Clipboard::instance()->offer(give);
 }
 
 // The upper part of a snip, as large as a notification shows it
-static QByteArray reduced(const QImage &picture, double scale)
+static QByteArray reduced(const QImage &picture, double own, double scale)
 {
+    if (picture.isNull())
+        return {};
     static constexpr int wide = 362, high = 180; // as in Windows 10, at 100%
-    const double width = qMin<double>(wide, picture.width() / picture.devicePixelRatio()) * scale, factor = width / picture.width();
+    const double width = qMin<double>(wide, picture.width() / own) * scale, factor = width / picture.width();
     QImage part = picture.copy(0, 0, picture.width(), qMin(picture.height(), int(high * scale / factor) + 1));
     part.setDevicePixelRatio(1);
     if (qRound(width) != part.width())
         part = part.scaled(qRound(width), qMax(1, qRound(part.height() * factor)), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    return packed(part);
+    return Pipes::png(part);
 }
 
 Snips::Snips()
@@ -74,29 +80,38 @@ void Snips::add(const QImage &picture)
         Notifications::instance()->remove(m_snips.constFirst().note, Notifications::Closed);
     if (m_snips.size() == most) // its notification has not come yet
         m_snips.removeFirst();
-    m_snips.append({++m_last, 0, pack(picture)});
-    copy(m_snips.constLast());
-    show(m_last, picture);
+    m_snips.append({++m_last, 0, picture.devicePixelRatio(), made([picture] { return Pipes::png(picture); })});
+    copy(m_last, m_snips.constLast().png);
+    show(m_last, [picture] { return picture; }, picture.devicePixelRatio());
 }
 
-bool Snips::change(uint number, const QImage &picture)
+void Snips::change(uint number, int pipe)
 {
     const auto it = std::find_if(m_snips.begin(), m_snips.end(), [number](const Snip &s) { return s.number == number; });
-    if (it == m_snips.end() || picture.isNull())
-        return false;
-    it->png = pack(picture);
-    copy(*it);
-    show(number, picture);
-    return true;
+    const bool there = it != m_snips.end();
+    const Png before = there ? it->png : number == m_copied ? m_copy : Png();
+    const Png now = made([pipe, before] {
+        const QByteArray png = Pipes::read(pipe);
+        return Pipes::isWhole(png) ? png : before.valid() ? before.get() : QByteArray(); // The viewer has ended, or knows a newer one.
+    });
+    copy(number, now);
+    if (!there)
+        return;
+    it->png = now;
+    show(number, [now] { return QImage::fromData(now.get(), "png"); }, it->scale);
 }
 
 // Its notification, or the new state in the one that is there
-void Snips::show(uint number, const QImage &picture)
+void Snips::show(uint number, const std::function<QImage()> &picture, double scale)
 {
-    QThreadPool::globalInstance()->start([this, number, picture, scale = qGuiApp->devicePixelRatio()] {
-        QMetaObject::invokeMethod(this, [this, number, png = reduced(picture, scale)] {
+    const int run = ++m_shown[number];
+    made([this, number, run, picture, scale, dpr = qGuiApp->devicePixelRatio()] {
+        const QByteArray png = reduced(picture(), scale, dpr);
+        QMetaObject::invokeMethod(this, [this, number, run, png] {
             const auto it = std::find_if(m_snips.begin(), m_snips.end(), [number](const Snip &s) { return s.number == number; });
             if (it == m_snips.end())
+                return void(m_shown.remove(number));
+            if (run != m_shown.value(number) && it->note) // A newer state comes.
                 return;
             if (it->note)
                 return Notifications::instance()->setPicture(it->note, png);
@@ -105,7 +120,9 @@ void Snips::show(uint number, const QImage &picture)
             n.title = tr("Snip saved to clipboard");
             n.body = tr("Select here to mark up the image");
             n.picture = png;
+            n.click = [number] { Apps::start({QStringLiteral("labw10-photos"), QStringLiteral("--snip"), QString::number(number)}); };
             it->note = Notifications::instance()->post(n);
         });
-    }, 1);
+        return QByteArray();
+    });
 }

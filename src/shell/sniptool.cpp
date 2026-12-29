@@ -4,6 +4,7 @@
 #include "common/data.h"
 #include "common/effects.h"
 #include "common/frames.h"
+#include "common/pipes.h"
 #include "flyout.h"
 #include "look.h"
 #include "preview.h"
@@ -305,11 +306,11 @@ void SnipTool::saveScreens()
     if (isHeld())
         return;
     Capture::screens([](const QList<Capture::Screen> &all) {
-        QThreadPool::globalInstance()->start([png = Snips::pack(Capture::cut(all, Capture::around(all)))] {
+        QThreadPool::globalInstance()->start([picture = Capture::cut(all, Capture::around(all))] {
             const QString folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
             QDir().mkpath(folder);
             QSaveFile file(folder + QDateTime::currentDateTime().toString(QStringLiteral("'/Screenshot 'yyyy-MM-dd HHmmss'.png'")));
-            if (!file.open(QIODevice::WriteOnly) || file.write(png.get()) < 0 || !file.commit())
+            if (!file.open(QIODevice::WriteOnly) || file.write(Pipes::png(picture)) < 0 || !file.commit())
                 qWarning("cannot save the picture of the screens: %s", qPrintable(file.errorString()));
         });
     });
