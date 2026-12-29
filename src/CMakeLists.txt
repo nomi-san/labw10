@@ -64,7 +64,7 @@ use_protocols(idle
 target_link_libraries(idle PUBLIC common PRIVATE screens Qt6::DBus)
 
 # The open windows. Used by the taskbar and by Task Manager.
-add_library(toplevels STATIC common/toplevels.cpp common/toplevels.h)
+add_library(toplevels STATIC common/capture.cpp common/capture.h common/toplevels.cpp common/toplevels.h)
 use_protocols(toplevels
 	${PROJECT_SOURCE_DIR}/../protocols/labw10-show-desktop-v1.xml
 	${PROJECT_SOURCE_DIR}/../protocols/labw10-window-process-v1.xml
@@ -96,6 +96,8 @@ if(LABW10_TESTS)
 	add_executable(test-arrange ../tests/arrange.cpp common/arrange.cpp)
 	add_executable(test-backdrop ../tests/backdrop.cpp)
 	add_executable(test-bins ../tests/bins.cpp)
+	add_executable(test-capture ../tests/capture.cpp)
+	target_link_libraries(test-capture PRIVATE toplevels)
 	add_executable(test-desktop ../tests/desktop.cpp shell/deskgrid.cpp shell/deskplaces.cpp)
 	add_executable(test-fileclip ../tests/fileclip.cpp)
 	add_executable(test-files ../tests/files.cpp)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "toplevels.h"
+#include "capture.h"
 
 #include <QGuiApplication>
 #include <QHash>
@@ -10,13 +11,10 @@
 #include <qscreen_platform.h>
 
 #include <cstring>
-#include <sys/mman.h>
-#include <unistd.h>
 
 extern "C" {
 #include "ext-foreign-toplevel-list-v1.h"
 #include "ext-image-capture-source-v1.h"
-#include "ext-image-copy-capture-v1.h"
 #include "labw10-show-desktop-v1.h"
 #include "labw10-window-process-v1.h"
 #include "wlr-foreign-toplevel-management-unstable-v1.h"
@@ -31,11 +29,9 @@ struct CaptureHandle {
 struct ToplevelsPrivate {
     Toplevels *q;
     wl_seat *seat = nullptr;
-    wl_shm *shm = nullptr;
     zwlr_foreign_toplevel_manager_v1 *manager = nullptr;
     ext_foreign_toplevel_list_v1 *list = nullptr;
     ext_foreign_toplevel_image_capture_source_manager_v1 *sources = nullptr;
-    ext_image_copy_capture_manager_v1 *copier = nullptr;
     labw10_window_process_v1 *processes = nullptr;
     labw10_show_desktop_v1 *desktop = nullptr;
     bool desktopShown = false; // as labwc tells it
@@ -215,8 +211,6 @@ static const wl_registry_listener registryListener = {
         const auto bind = [&](const wl_interface &i, uint32_t max) { return wl_registry_bind(r, name, &i, qMin(version, max)); };
         if (is(wl_seat_interface) && !d->seat)
             d->seat = static_cast<wl_seat *>(bind(wl_seat_interface, 1));
-        else if (is(wl_shm_interface))
-            d->shm = static_cast<wl_shm *>(bind(wl_shm_interface, 1));
         else if (is(zwlr_foreign_toplevel_manager_v1_interface)) {
             d->manager = static_cast<zwlr_foreign_toplevel_manager_v1 *>(bind(zwlr_foreign_toplevel_manager_v1_interface, 3));
             zwlr_foreign_toplevel_manager_v1_add_listener(d->manager, &managerListener, d);
@@ -231,8 +225,7 @@ static const wl_registry_listener registryListener = {
         } else if (is(labw10_show_desktop_v1_interface)) {
             d->desktop = static_cast<labw10_show_desktop_v1 *>(bind(labw10_show_desktop_v1_interface, 1));
             labw10_show_desktop_v1_add_listener(d->desktop, &desktopListener, d);
-        } else if (is(ext_image_copy_capture_manager_v1_interface))
-            d->copier = static_cast<ext_image_copy_capture_manager_v1 *>(bind(ext_image_copy_capture_manager_v1_interface, 1));
+        }
     },
     .global_remove = [](void *, wl_registry *, uint32_t) {},
 };
@@ -265,6 +258,7 @@ Toplevels::Toplevels() : d(new ToplevelsPrivate{this})
         return;
     wl_registry *registry = wl_display_get_registry(app->display());
     wl_registry_add_listener(registry, &registryListener, d);
+    Capture::prepare();
 }
 
 const QList<Toplevel *> &Toplevels::windows() const { return d->listed; }
@@ -335,101 +329,7 @@ void Toplevels::toggleShowDesktop()
 
 // --- capture ------------------------------------------------------------------------------------
 
-namespace {
-struct Shot {
-    wl_shm *shm;
-    ext_image_capture_source_v1 *source = nullptr;
-    ext_image_copy_capture_session_v1 *session = nullptr;
-    ext_image_copy_capture_frame_v1 *frame = nullptr;
-    wl_buffer *buffer = nullptr;
-    void *memory = MAP_FAILED;
-    size_t bytes = 0;
-    int width = 0, height = 0;
-    QImage::Format format = QImage::Format_Invalid;
-    uint32_t wlFormat = 0;
-    QSize fit;
-    std::function<void(const QImage &)> done;
-
-    void finish(bool ok)
-    {
-        QImage img;
-        if (ok) {
-            const QImage full(static_cast<const uchar *>(memory), width, height, width * 4, format);
-            img = full.scaled(full.size().boundedTo(fit) == full.size() ? full.size() : full.size().scaled(fit, Qt::KeepAspectRatio),
-                              Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        }
-        auto callback = std::move(done);
-        if (frame) ext_image_copy_capture_frame_v1_destroy(frame);
-        if (session) ext_image_copy_capture_session_v1_destroy(session);
-        if (source) ext_image_capture_source_v1_destroy(source);
-        if (buffer) wl_buffer_destroy(buffer);
-        if (memory != MAP_FAILED) munmap(memory, bytes);
-        delete this;
-        callback(img);
-    }
-
-    bool allocate()
-    {
-        bytes = size_t(width) * height * 4;
-        const int fd = memfd_create("labw10-preview", MFD_CLOEXEC);
-        if (fd < 0)
-            return false;
-        if (ftruncate(fd, bytes) == 0)
-            memory = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        if (memory != MAP_FAILED) {
-            wl_shm_pool *pool = wl_shm_create_pool(shm, fd, bytes);
-            buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, wlFormat);
-            wl_shm_pool_destroy(pool);
-        }
-        ::close(fd);
-        return buffer;
-    }
-};
-
-const ext_image_copy_capture_frame_v1_listener frameListener = {
-    .transform = [](void *, auto *, uint32_t) {},
-    .damage = [](void *, auto *, int32_t, int32_t, int32_t, int32_t) {},
-    .presentation_time = [](void *, auto *, uint32_t, uint32_t, uint32_t) {},
-    .ready = [](void *s, auto *) { static_cast<Shot *>(s)->finish(true); },
-    .failed = [](void *s, auto *, uint32_t) { static_cast<Shot *>(s)->finish(false); },
-};
-
-const ext_image_copy_capture_session_v1_listener sessionListener = {
-    .buffer_size = [](void *s, auto *, uint32_t w, uint32_t h) { static_cast<Shot *>(s)->width = w; static_cast<Shot *>(s)->height = h; },
-    .shm_format = [](void *p, auto *, uint32_t f) {
-        auto *s = static_cast<Shot *>(p);
-        QImage::Format q = QImage::Format_Invalid;
-        switch (f) {
-        case WL_SHM_FORMAT_ARGB8888: q = QImage::Format_ARGB32_Premultiplied; break;
-        case WL_SHM_FORMAT_XRGB8888: q = QImage::Format_RGB32; break;
-        case WL_SHM_FORMAT_ABGR8888: q = QImage::Format_RGBA8888_Premultiplied; break;
-        case WL_SHM_FORMAT_XBGR8888: q = QImage::Format_RGBX8888; break;
-        default: return;
-        }
-        if (s->format == QImage::Format_Invalid || f == WL_SHM_FORMAT_ARGB8888) {
-            s->format = q;
-            s->wlFormat = f;
-        }
-    },
-    .dmabuf_device = [](void *, auto *, wl_array *) {},
-    .dmabuf_format = [](void *, auto *, uint32_t, wl_array *) {},
-    .done = [](void *p, auto *session) {
-        auto *s = static_cast<Shot *>(p);
-        if (s->frame) // the window was resized while waiting; the first size is good enough
-            return;
-        if (s->format == QImage::Format_Invalid || s->width <= 0 || s->height <= 0 || !s->allocate())
-            return s->finish(false);
-        s->frame = ext_image_copy_capture_session_v1_create_frame(session);
-        ext_image_copy_capture_frame_v1_add_listener(s->frame, &frameListener, s);
-        ext_image_copy_capture_frame_v1_attach_buffer(s->frame, s->buffer);
-        ext_image_copy_capture_frame_v1_damage_buffer(s->frame, 0, 0, s->width, s->height);
-        ext_image_copy_capture_frame_v1_capture(s->frame);
-    },
-    .stopped = [](void *s, auto *) { static_cast<Shot *>(s)->finish(false); },
-};
-} // namespace
-
-bool Toplevels::canCapture() const { return d->list && d->sources && d->copier && d->shm; }
+bool Toplevels::canCapture() const { return d->list && d->sources && Capture::isPossible(); }
 
 void Toplevels::capture(Toplevel *window, const QSize &fitInto, std::function<void(const QImage &)> done)
 {
@@ -451,10 +351,8 @@ void Toplevels::capture(Toplevel *window, const QSize &fitInto, std::function<vo
         QTimer::singleShot(0, this, [done] { done({}); });
         return;
     }
-    auto *s = new Shot{d->shm};
-    s->fit = fitInto;
-    s->done = std::move(done);
-    s->source = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(d->sources, match->handle);
-    s->session = ext_image_copy_capture_manager_v1_create_session(d->copier, s->source, 0);
-    ext_image_copy_capture_session_v1_add_listener(s->session, &sessionListener, s);
+    Capture::take(ext_foreign_toplevel_image_capture_source_manager_v1_create_source(d->sources, match->handle), [fitInto, done = std::move(done)](const QImage &full) {
+        const QSize size = full.size().boundedTo(fitInto) == full.size() ? full.size() : full.size().scaled(fitInto, Qt::KeepAspectRatio);
+        done(full.isNull() ? QImage() : full.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied));
+    });
 }
