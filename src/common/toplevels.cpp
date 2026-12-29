@@ -16,6 +16,7 @@ extern "C" {
 #include "ext-foreign-toplevel-list-v1.h"
 #include "ext-image-capture-source-v1.h"
 #include "labw10-show-desktop-v1.h"
+#include "labw10-window-places-v1.h"
 #include "labw10-window-process-v1.h"
 #include "wlr-foreign-toplevel-management-unstable-v1.h"
 }
@@ -34,6 +35,9 @@ struct ToplevelsPrivate {
     ext_foreign_toplevel_image_capture_source_manager_v1 *sources = nullptr;
     labw10_window_process_v1 *processes = nullptr;
     labw10_show_desktop_v1 *desktop = nullptr;
+    labw10_window_places_v1 *placer = nullptr;
+    QList<Toplevels::Place> places; // of the answer that is just coming in
+    QList<std::function<void(const QList<Toplevels::Place> &)>> waiting; // for one answer each
     bool desktopShown = false; // as labwc tells it
     QHash<uint32_t, Toplevel *> asked; // for the process of a window
     uint32_t lastAsked = 0;
@@ -179,6 +183,14 @@ static const labw10_show_desktop_v1_listener desktopListener = {
     .state = [](void *d, auto *, uint32_t shown) { ToplevelsPrivate::self(d)->desktopShown = shown; },
 };
 
+static const labw10_window_places_v1_listener placesListener = {
+    .window = [](void *d, auto *, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t active) { ToplevelsPrivate::self(d)->places.append({QRect(x, y, w, h), active != 0}); },
+    .done = [](void *data, auto *) {
+        auto *d = ToplevelsPrivate::self(data);
+        d->waiting.takeFirst()(std::exchange(d->places, {}));
+    },
+};
+
 static const ext_foreign_toplevel_handle_v1_listener captureHandleListener = {
     .closed = [](void *d, auto *h) {
         auto &l = ToplevelsPrivate::self(d)->captures;
@@ -225,6 +237,9 @@ static const wl_registry_listener registryListener = {
         } else if (is(labw10_show_desktop_v1_interface)) {
             d->desktop = static_cast<labw10_show_desktop_v1 *>(bind(labw10_show_desktop_v1_interface, 1));
             labw10_show_desktop_v1_add_listener(d->desktop, &desktopListener, d);
+        } else if (is(labw10_window_places_v1_interface)) {
+            d->placer = static_cast<labw10_window_places_v1 *>(bind(labw10_window_places_v1_interface, 1));
+            labw10_window_places_v1_add_listener(d->placer, &placesListener, d);
         }
     },
     .global_remove = [](void *, wl_registry *, uint32_t) {},
@@ -325,6 +340,18 @@ void Toplevels::toggleShowDesktop()
             t->minimize();
         }
     }
+}
+
+bool Toplevels::knowsPlaces() const { return d->placer; }
+
+void Toplevels::places(std::function<void(const QList<Place> &)> answer)
+{
+    if (!d->placer) {
+        QTimer::singleShot(0, this, [answer] { answer({}); });
+        return;
+    }
+    d->waiting.append(std::move(answer));
+    labw10_window_places_v1_get(d->placer);
 }
 
 // --- capture ------------------------------------------------------------------------------------

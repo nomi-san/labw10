@@ -67,6 +67,7 @@ target_link_libraries(idle PUBLIC common PRIVATE screens Qt6::DBus)
 add_library(toplevels STATIC common/capture.cpp common/capture.h common/toplevels.cpp common/toplevels.h)
 use_protocols(toplevels
 	${PROJECT_SOURCE_DIR}/../protocols/labw10-show-desktop-v1.xml
+	${PROJECT_SOURCE_DIR}/../protocols/labw10-window-places-v1.xml
 	${PROJECT_SOURCE_DIR}/../protocols/labw10-window-process-v1.xml
 	${PROJECT_SOURCE_DIR}/../protocols/wlr-foreign-toplevel-management-unstable-v1.xml
 	${PROTOCOLS}/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml

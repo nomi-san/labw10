@@ -62,6 +62,12 @@ public:
     // Calls back once, with a null image if the window cannot be captured.
     void capture(Toplevel *window, const QSize &fitInto, std::function<void(const QImage &)> done);
 
+    // Where the windows are, the topmost one first, with title bar and border. Minimized ones are not among them, dialogs are.
+    // With patch 0038 for labwc. Without it, the answer is an empty list.
+    struct Place { QRect frame; bool active; };
+    bool knowsPlaces() const;
+    void places(std::function<void(const QList<Place> &)> answer);
+
 Q_SIGNALS:
     void added(Toplevel *window);
     void changed(Toplevel *window);

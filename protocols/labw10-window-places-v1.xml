@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="labw10_window_places_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <description summary="where the windows are">
+    The protocols that list the open windows do not tell where they are. A
+    program that cuts one window out of a picture of the screen needs that.
+  </description>
+
+  <interface name="labw10_window_places_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="the object is no longer needed"/>
+    </request>
+
+    <request name="get">
+      <description summary="ask for the places of the windows">
+        The answer is a window event for each window that is not minimized,
+        the topmost one first, and a done event after the last one.
+      </description>
+    </request>
+
+    <event name="window">
+      <description summary="the place of a window">
+        In the layout of all screens, with title bar and border, but without
+        shadow. Parts of it can be off the screen or behind other windows.
+      </description>
+      <arg name="x" type="int" summary="left edge"/>
+      <arg name="y" type="int" summary="top edge"/>
+      <arg name="width" type="int" summary="width"/>
+      <arg name="height" type="int" summary="height"/>
+      <arg name="active" type="uint" summary="1 for the window in use, otherwise 0"/>
+    </event>
+
+    <event name="done">
+      <description summary="there are no more windows"/>
+    </event>
+  </interface>
+</protocol>
