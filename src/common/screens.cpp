@@ -106,7 +106,7 @@ void Labw10::setUpScreens()
     if (others && !placed && screens.size() > 1) { // side by side: the one of the laptop, then the others in the order they came
         QList<ScreenInfo> row = screens;
         std::stable_sort(row.begin(), row.end(), [](const ScreenInfo &a, const ScreenInfo &b) {
-            return a.isBuiltIn() != b.isBuiltIn() ? a.isBuiltIn() : a.now.at.x() > b.now.at.x(); // labwc has put every new one to the left
+            return a.isBuiltIn() != b.isBuiltIn() ? a.isBuiltIn() : a.now.at.x() < b.now.at.x(); // labwc has put every new one to the right
         });
         int x = 0;
         for (const ScreenInfo &s : std::as_const(row)) {
