@@ -11,12 +11,17 @@ another output came or went, the windows there belonged to no output any more.
 
 Now an output remembers that it is only asleep. The scene_output alone does not
 tell that: an output whose first commit has failed has one too, but no size.
+
+An output that is asleep has no swapchain and draws no frames. So the animation
+of a new window, the previews of the window switcher and adaptive sync for full
+screen still ask for one that is lit.
 ---
- include/output.h |  5 +++++
- src/animation.c  |  3 ++-
- src/layers.c     |  9 +--------
- src/output.c     | 17 ++++++++++++++---
- 4 files changed, 22 insertions(+), 12 deletions(-)
+ include/output.h  |  5 +++++
+ src/animation.c   |  3 ++-
+ src/cycle/cycle.c |  4 +++-
+ src/layers.c      |  9 +--------
+ src/output.c      | 17 ++++++++++++++---
+ 5 files changed, 25 insertions(+), 13 deletions(-)
 
 diff --git a/include/output.h b/include/output.h
 index 6e975cf..3659309 100644
@@ -48,6 +53,21 @@ index 9030bc5..bfeceba 100644
  		/* The rest is decided when the window has got its size */
  		animation = create_animation(view);
  		int duration_ms = was_minimized ? 175 : 250;
+diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
+index cd39594..4120617 100644
+--- a/src/cycle/cycle.c
++++ b/src/cycle/cycle.c
+@@ -441,7 +441,9 @@ init_cycle(struct cycle_filter filter)
+ 			if (!(osd_outputs & output->id_bit)) {
+ 				continue;
+ 			}
+-			if (!output_is_usable(output)) {
++			/* The previews are made for a screen that is lit */
++			if (!output_is_usable(output)
++					|| !output->wlr_output->enabled) {
+ 				continue;
+ 			}
+ 
 diff --git a/src/layers.c b/src/layers.c
 index 474764b..593fbee 100644
 --- a/src/layers.c
