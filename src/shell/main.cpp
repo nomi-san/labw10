@@ -3,6 +3,7 @@
 #include "common/data.h"
 #include "common/frames.h"
 #include "common/screens.h"
+#include "common/warmscreens.h"
 #include "loginshare.h"
 #include "shell.h"
 
@@ -59,6 +60,7 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "labw10-shell is already running\n");
         return 0;
     }
+    WarmScreens::instance()->refresh(); // before anything else, so that nobody sees a white screen at night
     Labw10::setUpScreens();
     Labw10::awaitScreens();
     bus.registerObject(QStringLiteral("/Shell"), Shell::instance(), QDBusConnection::ExportScriptableContents);

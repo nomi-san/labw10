@@ -16,6 +16,7 @@
 #include "common/screens.h"
 #include "common/spotlight.h"
 #include "common/toplevels.h"
+#include "common/warmscreens.h"
 #include "deskitems.h"
 #include "desktopicons.h"
 #include "deskview.h"
@@ -117,6 +118,7 @@ void Shell::start()
         DesktopIcons::instance()->applySettings();
         applyLook();
         Labw10::setUpScreens();
+        WarmScreens::instance()->refresh();
         Graphics::share();
     });
     // The settings file lists everything that can be set, also what the Settings app does not show.
@@ -166,6 +168,12 @@ void Shell::start()
         {"lock/source", Spotlight::source(Spotlight::Lock)}, // as for the desktop
         {"lock/wallpaper", QString()}, // the same for the lock screen
         {"lock/pictureOnSignIn", true}, // or a plain colour while the password is typed
+        {"nightlight/on", false}, // warmer colours, where the display hardware can mix them
+        {"nightlight/strength", 48}, // 0 to 100
+        {"nightlight/scheduled", false},
+        {"nightlight/sunset", true}, // from sunset to sunrise in the city of the time zone, or at these hours
+        {"nightlight/from", QStringLiteral("21:00")},
+        {"nightlight/to", QStringLiteral("7:00")},
         {"power/lockOnSleep", true},
         {"power/mode", QString()}, // power-saver, balanced or performance: when plugged in, and also without a battery
         {"power/modeOnBattery", QString()},
@@ -433,6 +441,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"volume-mute") Audio::instance()->setMuted(!Audio::instance()->muted());
     else if (c == u"brightness-up") Backlight::instance()->setPercent(Backlight::instance()->percent() + 10);
     else if (c == u"brightness-down") Backlight::instance()->setPercent(Backlight::instance()->percent() - 10);
+    else if (c.startsWith(u"night-light-preview ")) WarmScreens::instance()->preview(c.section(u' ', 1).toInt());
     else if (c == u"desktop") Toplevels::instance()->toggleShowDesktop();
     else if (c == u"settings") openSettings();
     else if (c == u"files") Apps::start({QStringLiteral("pcmanfm-qt")});

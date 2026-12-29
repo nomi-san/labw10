@@ -50,6 +50,6 @@ add_executable(labw10-shell
 	tray.cpp tray.h
 	../common/users.cpp ../common/users.h)
 target_include_directories(labw10-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(labw10-shell PRIVATE idle screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
+target_link_libraries(labw10-shell PRIVATE idle nightlight screens toplevels Qt6::DBus Qt6::GuiPrivate Qt6::Svg LayerShellQt::Interface
 	KF6::NetworkManagerQt KF6::PulseAudioQt dbusmenu-lxqt PkgConfig::WAYLAND)
 install(TARGETS labw10-shell DESTINATION bin)
