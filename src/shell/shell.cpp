@@ -457,7 +457,7 @@ bool Shell::Run(const QString &c)
             setDelayedReply(true);
             done = [m = message()](bool ok) { QDBusConnection::sessionBus().send(ok ? m.createReply(true) : m.createErrorReply(QDBusError::Failed, tr("labwc did not do it."))); };
         }
-        Idle::lightScreens(true); // labwc would move the windows away from dark ones
+        Idle::lightScreens(true); // labwc would tell every program that dark ones are off
         m_standby->refresh(true);
         (word == u"add-display" ? VirtualDisplays::add : VirtualDisplays::remove)(c.section(u' ', 1), done);
     }

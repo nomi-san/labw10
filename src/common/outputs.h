@@ -51,8 +51,8 @@ public:
     // Screens without an entry stay as they are. Calls back with false if the computer cannot do it.
     void apply(const QHash<QString, ScreenState> &wanted, std::function<void(bool)> done = {});
 
-    // Dark screens are lit again. If others came or went meanwhile, labwc has moved the windows away from them, and it brings them back only
-    // when something changes.
+    // Dark screens are lit again. If others came or went meanwhile, labwc has told every program that the dark ones are off, and it corrects
+    // that only when something changes.
     void awake();
 
     // A variable refresh rate: the screen waits for each picture of a program instead of showing them at fixed times.
