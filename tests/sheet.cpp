@@ -31,7 +31,8 @@ static QImage turned(const QImage &i, int turns) { return i.transformed(QTransfo
 
 int main(int argc, char **argv)
 {
-    QGuiApplication app(argc, argv);
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    const QGuiApplication app(argc, argv);
     QRandomGenerator r(3);
     for (int run = 0; run < 300; ++run) {
         const QImage first = noise(r.bounded(20, 90), r.bounded(20, 90), uint(run));
