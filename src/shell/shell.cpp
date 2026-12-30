@@ -521,6 +521,7 @@ bool Shell::Run(const QString &c)
     else if (c == u"volume") toggle(Volume, m_main);
     else if (c == u"network") toggle(NetworkList, m_main);
     else if (c == u"bluetooth") toggle(BluetoothList, m_main);
+    else if (c == u"battery") toggle(BatteryInfo, m_main);
     else if (c == u"project") isOpen(Project) ? static_cast<ProjectPanel *>(m_popups[Project]->content())->next() : toggle(Project, m_main);
     else if (c == u"clipboard") showClipboard();
     else if (c == u"clear-clipboard") {
