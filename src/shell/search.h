@@ -20,6 +20,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
+    bool event(QEvent *) override;
     void leaveEvent(QEvent *) override { m_hover = -1; update(); }
     bool eventFilter(QObject *o, QEvent *e) override;
 
@@ -29,9 +30,10 @@ private:
     void select(int i);
     void run(int entry);
     QRect resultRect(int i) const;
+    QRect arrowRect(int i) const; // at the end of a result. It shows the details without starting the program.
     QRect entryRect(int i) const;
     int top() const; // where the results begin
-    int at(const QPoint &p) const; // results from 0, entries of the right side from 1000
+    int at(const QPoint &p) const; // results from 0, their arrows from 500, entries of the right side from 1000
 
     QLineEdit *m_input;
     SearchBox *m_box;

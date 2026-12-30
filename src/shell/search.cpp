@@ -12,8 +12,9 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPainter>
+#include <QToolTip>
 
-static constexpr int fullWidth = 640, fullHeight = 520, boxHeight = 40, leftWidth = 300, headerHeight = 34, bestHeight = 58, rowHeight = 36;
+static constexpr int fullWidth = 640, fullHeight = 520, boxHeight = 40, leftWidth = 300, headerHeight = 34, bestHeight = 58, rowHeight = 36, arrowWidth = 49;
 
 SearchPanel::SearchPanel() : m_input(new QLineEdit(this)), m_box(new SearchBox({fullWidth, boxHeight}, this))
 {
@@ -89,13 +90,14 @@ QRect SearchPanel::resultRect(int i) const
                   : QRect(0, top() + headerHeight * 2 + bestHeight + 12 + (i - 1) * rowHeight, leftWidth, rowHeight);
 }
 
+QRect SearchPanel::arrowRect(int i) const { return resultRect(i).adjusted(leftWidth - 1 - arrowWidth, 1, -1, -1); }
 QRect SearchPanel::entryRect(int i) const { return {leftWidth, top() + 206 + i * rowHeight, width() - leftWidth, rowHeight}; }
 
 int SearchPanel::at(const QPoint &p) const
 {
     for (int i = 0; i < m_results.size(); ++i)
         if (resultRect(i).contains(p))
-            return i;
+            return i != m_selected && p.x() >= arrowRect(i).x() ? 500 + i : i;
     for (int i = 0; i < m_entries.size(); ++i)
         if (entryRect(i).contains(p))
             return 1000 + i;
@@ -128,14 +130,24 @@ void SearchPanel::paintEvent(QPaintEvent *)
         const QRect r = resultRect(i);
         if (r.bottom() > top + fullHeight)
             break;
-        if (i == m_selected || i == m_hover)
-            p.fillRect(r, Look::over(Look::searchPanel, i == m_selected ? 0x30 : 0x1c));
+        // As in Windows, the part under the pointer is lighter than the rest, with a line between them. The chosen one has no arrow.
+        const bool chosen = i == m_selected, onArrow = m_hover == 500 + i, hovered = !chosen && (onArrow || m_hover == i);
+        const QRect arrow = arrowRect(i);
+        const QColor light(0xff, 0xff, 0xff, 0x33);
+        if (chosen || hovered)
+            p.fillRect(r, light);
+        if (hovered) {
+            p.fillRect(onArrow ? arrow : arrow.adjusted(1 - arrow.x(), 0, -arrowWidth, 0), light);
+            p.fillRect(arrow.x(), arrow.y(), 1, arrow.height(), Qt::black);
+        }
+        if (!chosen)
+            p.drawPixmap(arrow.x() + 19, r.y() + (r.height() - 12) / 2, Labw10::symbol(QStringLiteral("chevron-right-bold"), 12, QColor(0xff, 0xff, 0xff, 0xcc), dpr));
         const bool best = searching && i == 0;
         const int size = best ? 32 : 24;
         p.drawPixmap(16, r.y() + (r.height() - size) / 2, Look::pixmap(Look::appIcon(a->icon), size, dpr));
         p.setPen(Qt::white);
         p.setFont(best ? bold : normal);
-        const QRect text = r.adjusted(size + 28, best ? -18 : -1, -8, -1);
+        const QRect text = r.adjusted(size + 28, best ? -18 : -1, -arrowWidth - 9, -1);
         Look::text(p, text, Qt::AlignLeft, p.fontMetrics().elidedText(a->name, Qt::ElideRight, text.width()));
         if (best) {
             p.setFont(normal);
@@ -180,13 +192,27 @@ void SearchPanel::mousePressEvent(QMouseEvent *e)
     const int i = at(e->position().toPoint());
     if (e->button() == Qt::RightButton) {
         if (i >= 0 && i < 1000) // look at it first
-            select(i);
+            select(i % 500);
     } else if (i >= 1000) {
         run(i - 1000);
+    } else if (i >= 500) {
+        select(i - 500);
     } else if (i >= 0) {
         select(i);
         run(0); // "Open"
     }
+}
+
+bool SearchPanel::event(QEvent *e)
+{
+    if (e->type() != QEvent::ToolTip)
+        return QWidget::event(e);
+    const auto *h = static_cast<QHelpEvent *>(e);
+    if (const int i = at(h->pos()) - 500; i >= 0 && i < m_results.size())
+        QToolTip::showText(h->globalPos(), tr("See more information"), this, arrowRect(i));
+    else
+        QToolTip::hideText();
+    return true;
 }
 
 bool SearchPanel::eventFilter(QObject *o, QEvent *e)
