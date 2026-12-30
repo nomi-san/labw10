@@ -218,6 +218,7 @@ void Shell::start()
         {"taskbar/position", QStringLiteral("bottom")}, // bottom, left, top, right
         {"taskbar/smallButtons", false},
         {"taskbar/autoHide", false},
+        {"taskbar/hidden", false}, // on every screen, because another program is the taskbar
         {"taskbar/screen", QString()}, // the screen with the tray, such as DP-1. Empty: the one at the top left
         {"taskbar/everyScreen", true}, // or only that one
         {"taskbar/buttons", QStringLiteral("all")}, // all, mainAndOpen, open: whether other taskbars show only the windows of their screen
@@ -363,6 +364,8 @@ void Shell::removeScreen(QScreen *s)
     delete d.watermark;
 }
 
+static bool barHidden() { return Labw10::settings().value(QStringLiteral("taskbar/hidden")).toBool(); }
+
 // The main taskbar goes to the screen named in the settings, or else to the one at the top left of the layout.
 void Shell::pickMain()
 {
@@ -378,7 +381,7 @@ void Shell::pickMain()
             m_main = s;
     const bool everywhere = Labw10::settings().value(QStringLiteral("taskbar/everyScreen"), true).toBool();
     for (auto it = m_desks.begin(); it != m_desks.end(); ++it) {
-        const bool main = it.key() == m_main, wanted = main || everywhere;
+        const bool main = it.key() == m_main, wanted = (main || everywhere) && !barHidden();
         if (it->bar && it->bar->isMain() == main && wanted)
             continue;
         delete std::exchange(it->bar, wanted ? new Taskbar(it.key(), main) : nullptr);
@@ -388,8 +391,8 @@ void Shell::pickMain()
     DesktopIcons::instance()->arrange();
 }
 
-// A taskbar that hides itself leaves the whole screen.
-QRect Shell::deskArea(QScreen *s) const { return m_desks.value(s).bar && !Look::dock.autoHide ? Look::dock.beside(s->geometry()) : s->geometry(); }
+// A taskbar that hides itself leaves the whole screen. That of another program lies where ours would be.
+QRect Shell::deskArea(QScreen *s) const { return (m_desks.value(s).bar || barHidden()) && !Look::dock.autoHide ? Look::dock.beside(s->geometry()) : s->geometry(); }
 
 // All popups are built at the start, so that they open without delay.
 void Shell::createPopups()
