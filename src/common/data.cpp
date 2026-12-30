@@ -144,7 +144,7 @@ static QImage standIn(const QString &name, int size)
         {QStringLiteral("user"), QStringLiteral("user")}, {QStringLiteral("download"), QStringLiteral("download")},
         {QStringLiteral("explorer"), QStringLiteral("folder-symbolic")}, {QStringLiteral("chevron-up"), QStringLiteral("arrow-up")},
         {QStringLiteral("chevron-down"), QStringLiteral("arrow-down")}, {QStringLiteral("chevron-left"), QStringLiteral("arrow-left")},
-        {QStringLiteral("chevron-right"), QStringLiteral("arrow-right")}, {QStringLiteral("close"), QStringLiteral("window-close-symbolic")},
+        {QStringLiteral("chevron-right"), QStringLiteral("arrow-right")}, {QStringLiteral("chevron-right-bold"), QStringLiteral("arrow-right")}, {QStringLiteral("close"), QStringLiteral("window-close-symbolic")},
         {QStringLiteral("cancel"), QStringLiteral("window-close-symbolic")}, {QStringLiteral("check"), QStringLiteral("checkmark")},
         {QStringLiteral("gear"), QStringLiteral("configure")}, {QStringLiteral("accept"), QStringLiteral("checkmark")},
         {QStringLiteral("pin"), QStringLiteral("window-pin")}, {QStringLiteral("unpin"), QStringLiteral("window-unpin")},
