@@ -19,9 +19,14 @@ struct ScreenState {
     QSize size; // in pixels, as if the screen was not turned
     int refresh = 0;
     double scale = 1;
-    enum Turn { Landscape, Portrait, LandscapeFlipped, PortraitFlipped } turn = Landscape;
+    enum Turn { Landscape, Portrait, LandscapeFlipped, PortraitFlipped } turn = Landscape; // in quarters, from how the screen is built
     QPoint at;
 
+    // How the picture stands. The screens of many tablets are built upright, so there the quarters are counted from Portrait.
+    bool isUpright() const { return size.height() > size.width(); }
+    Turn shown() const { return Turn((turn + isUpright()) & 3); }
+    void show(Turn t) { turn = Turn((t - isUpright()) & 3); }
+    QSize turned(const QSize &s) const { return turn & 1 ? s.transposed() : s; } // this size as one sees it, and back
     QSize room() const; // turned and scaled: what the desktop has on this screen
     bool operator==(const ScreenState &) const = default;
 };

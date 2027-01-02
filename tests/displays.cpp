@@ -41,6 +41,24 @@ int main()
     check(allowedRate(144), 120, "144 Hz");
     check(allowedRate(0), 60, "none");
     check(allowedRate(-5), 60, "nonsense");
+
+    for (const QSize &built : {QSize(2560, 1600), QSize(1600, 2560)}) {
+        ScreenState s;
+        s.size = built;
+        for (int i = 0; i < 4; ++i) {
+            s.turn = ScreenState::Turn(i);
+            const QSize seen = s.turned(built);
+            const ScreenState::Turn shown = s.shown();
+            check(shown & 1, seen.height() > seen.width(), "upright pictures are called Portrait");
+            s.show(shown);
+            check(s.turn, i, "the name leads back to the same turn");
+        }
+    }
+    ScreenState tablet;
+    tablet.size = {1600, 2560};
+    check(tablet.shown(), ScreenState::Portrait, "a tablet that is not turned");
+    tablet.show(ScreenState::Landscape);
+    check(tablet.turn, ScreenState::PortraitFlipped, "a tablet that lies with its upper end on the left");
     printf("displays: %d failed\n", failed);
     return failed;
 }

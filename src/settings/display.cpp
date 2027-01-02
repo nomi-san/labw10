@@ -172,11 +172,11 @@ public:
         connect(m_size, &Combo::chosen, this, [this](int i) {
             if (i < m_sizes.size())
                 return setScreenSize(m_sizes[i]);
-            askForSize(window(), state().size, [this](const QSize &size) { size.isValid() ? setScreenSize(size) : refresh(false); });
+            askForSize(window(), state().turned(state().size), [this](const QSize &size) { size.isValid() ? setScreenSize(state().turned(size)) : refresh(false); });
         });
         connect(m_turn, &Combo::chosen, this, [this](int i) {
             ScreenState s = state();
-            s.turn = ScreenState::Turn(i);
+            s.show(ScreenState::Turn(i));
             change(this, Displays::with(m_screen, s), m_screen, !isFree(), [this] { refresh(); });
         });
         connect(Outputs::instance(), &Outputs::changed, this, [this] { refresh(); });
@@ -316,11 +316,11 @@ private:
         std::sort(m_sizes.begin(), m_sizes.end(), [](const QSize &a, const QSize &b) { return a.width() != b.width() ? a.width() > b.width() : a.height() > b.height(); });
         texts.clear();
         for (const QSize &z : std::as_const(m_sizes))
-            texts << (best && z == best->size ? tr("%1 (Recommended)") : QStringLiteral("%1")).arg(DisplayFacts::sizeText(z));
+            texts << (best && z == best->size ? tr("%1 (Recommended)") : QStringLiteral("%1")).arg(DisplayFacts::sizeText(s->now.turned(z)));
         if (free)
             texts << tr("Custom size…");
         m_size->setItems(texts, int(m_sizes.indexOf(s->now.size)));
-        m_turn->setItems({tr("Landscape"), tr("Portrait"), tr("Landscape (flipped)"), tr("Portrait (flipped)")}, s->now.turn);
+        m_turn->setItems({tr("Landscape"), tr("Portrait"), tr("Landscape (flipped)"), tr("Portrait (flipped)")}, s->now.shown());
     }
 
     void showSeveral(bool places)
