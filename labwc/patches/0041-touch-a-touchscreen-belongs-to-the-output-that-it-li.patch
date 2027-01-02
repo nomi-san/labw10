@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 2 Jan 2027 20:31:08 +0700
+Subject: [PATCH] touch: a touchscreen belongs to the output that it lies on
+
+Most touchscreens do not say which one that is. Their coordinates spanned
+all outputs, and they did not turn with the picture. So on a tablet, a
+touch landed somewhere else as soon as the picture was turned.
+
+A touchscreen now belongs to the output of the same size, or else to the
+built-in or the only one. <touch mapToOutput=""> still decides if it is set.
+---
+ docs/labwc-config.5.scd |  9 +++++---
+ src/seat.c              | 50 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+), 3 deletions(-)
+
+diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
+index e8fa2b8..4feb533 100644
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -1052,7 +1052,8 @@ overrideInhibition=""><action>*
+ 
+ This section relates to touchscreens and *not* touchpads.
+ 
+-Note: To rotate touch events with output rotation, use the libinput
++Touch events turn with the output that the touchscreen is mapped to. If the
++touchscreen itself is mounted at another angle, use the libinput
+ *calibrationMatrix* setting.
+ 
+ ```
+@@ -1067,8 +1068,10 @@ Note: To rotate touch events with output rotation, use the libinput
+ 	See the libinput device section for obtaining the device names.
+ 
+ *<touch mapToOutput="" />*
+-	Direct cursor movement to a specified output. If the compositor is
+-	running in nested mode, this does not take effect.
++	Direct cursor movement to a specified output. By default, this is the
++	output with the same physical size as the touchscreen, or else the
++	built-in or the only output. If the compositor is running in nested
++	mode, this does not take effect.
+ 
+ *<touch mouseEmulation="" />*
+ 	If mouseEmulation is enabled, all touch up/down/motion events are
+diff --git a/src/seat.c b/src/seat.c
+index ead354e..83be6bf 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include <assert.h>
++#include <math.h>
+ #include <stdbool.h>
++#include <string.h>
+ #include <strings.h>
+ #include <wlr/config.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -501,6 +503,51 @@ new_keyboard(struct seat *seat, struct wlr_input_device *device, bool is_virtual
+ 	return (struct input *)keyboard;
+ }
+ 
++static bool
++is_built_in(const struct wlr_output *output)
++{
++	return !strncmp(output->name, "eDP", 3)
++		|| !strncmp(output->name, "LVDS", 4)
++		|| !strncmp(output->name, "DSI", 3);
++}
++
++static bool
++has_size_of(const struct wlr_touch *touch, const struct wlr_output *output)
++{
++	/* Both are in millimeters and rarely exactly the same */
++	return touch->width_mm > 0 && touch->height_mm > 0
++		&& fabs(touch->width_mm - output->phys_width)
++			<= output->phys_width * 0.05
++		&& fabs(touch->height_mm - output->phys_height)
++			<= output->phys_height * 0.05;
++}
++
++/*
++ * Most touchscreens do not say on which output they lie. Without one, their
++ * coordinates span all outputs and do not turn with the picture. So take the
++ * output that has the same size, or else the built-in or the only one.
++ */
++static char *
++guess_touch_output(const struct wlr_touch *touch)
++{
++	char *guess = NULL;
++	int best = 0, nr_outputs = 0;
++	struct output *output;
++	wl_list_for_each(output, &server.outputs, link) {
++		if (!output_is_usable(output)) {
++			continue;
++		}
++		nr_outputs++;
++		int score = 2 * has_size_of(touch, output->wlr_output)
++			+ is_built_in(output->wlr_output);
++		if (!guess || score > best) {
++			guess = output->wlr_output->name;
++			best = score;
++		}
++	}
++	return best > 0 || nr_outputs == 1 ? guess : NULL;
++}
++
+ static void
+ map_touch_to_output(struct seat *seat, struct wlr_input_device *dev)
+ {
+@@ -514,6 +561,9 @@ map_touch_to_output(struct seat *seat, struct wlr_input_device *dev)
+ 	}
+ 
+ 	char *output_name = touch->output_name ? touch->output_name : touch_config_output_name;
++	if (!output_name) {
++		output_name = guess_touch_output(touch);
++	}
+ 	wlr_log(WLR_INFO, "map touch to output %s", output_name ? output_name : "unknown");
+ 	map_input_to_output(seat, dev, output_name);
+ }
