@@ -17,6 +17,10 @@ class Labw10Theme : public QGenericUnixTheme
 public:
     const QFont *font(Font type) const override { return type == SystemFont ? &m_font : QGenericUnixTheme::font(type); }
     const QPalette *palette(Palette type) const override { return type == SystemPalette ? &m_palette : QGenericUnixTheme::palette(type); }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // These colours are always light. Without this answer Qt says "unknown", and some programs then draw themselves dark.
+    Qt::ColorScheme colorScheme() const override { return Qt::ColorScheme::Light; }
+#endif
 
     QVariant themeHint(ThemeHint hint) const override
     {
