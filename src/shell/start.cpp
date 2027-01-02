@@ -107,6 +107,10 @@ static void drag(QWidget *from, const QString &id)
     drag->exec(Qt::CopyAction | Qt::LinkAction); // Wayland does not know shortcuts, and a drag without any other action would fail.
 }
 
+// A finger arrives as a mouse whose button is down. Two of them scroll, which a drag would end, so a finger drags nothing. It does not hover either.
+// Only the kind of device tells: to Qt, every mouse on Wayland is a touchpad, and that has a finger as its pointer too.
+static bool isFinger(const QMouseEvent *e) { return e->device()->type() == QInputDevice::DeviceType::TouchScreen; }
+
 // --- app list ------------------------------------------------------------------------------------
 
 static constexpr int rowHeight = 36;
@@ -210,8 +214,10 @@ void AppList::mouseMoveEvent(QMouseEvent *e)
         const App *a = m_rows[std::exchange(m_down, -1)].app;
         m_hover = -1;
         update();
-        return drag(this, a->id);
+        return isFinger(e) ? void() : drag(this, a->id);
     }
+    if (isFinger(e) && e->type() == QEvent::MouseMove)
+        return;
     const int i = (int(e->position().y()) - 10) / rowHeight;
     const int h = i >= 0 && i < m_rows.size() && m_rows[i].app ? i : -1;
     if (std::exchange(m_hover, h) != h)
@@ -240,6 +246,13 @@ void AppList::mouseReleaseEvent(QMouseEvent *e)
     update();
     if (e->button() == Qt::LeftButton && i >= 0 && i == m_hover)
         go(m_rows[i].app);
+}
+
+// It scrolls, so what was pressed is no longer meant.
+void AppList::moveEvent(QMoveEvent *)
+{
+    if (m_hover >= 0 || m_down >= 0)
+        leaveEvent(nullptr);
 }
 
 // --- tiles ---------------------------------------------------------------------------------------
@@ -520,8 +533,10 @@ void TileArea::mouseMoveEvent(QMouseEvent *e)
         const Spot s = std::exchange(m_down, Spot{});
         m_hover = {};
         update();
-        return drag(this, m_groups[s.group].tiles[s.tile].id);
+        return isFinger(e) ? void() : drag(this, m_groups[s.group].tiles[s.tile].id);
     }
+    if (isFinger(e))
+        return;
     const Spot s = at(p);
     const int header = headerAt(p);
     if (!(s == m_hover) || header != m_headerHover) {
@@ -670,6 +685,13 @@ void TileArea::leaveEvent(QEvent *)
     m_hover = m_down = {};
     m_headerHover = -1;
     update();
+}
+
+void TileArea::moveEvent(QMoveEvent *)
+{
+    m_press = {-1, -1};
+    if (m_hover.group >= 0 || m_down.group >= 0 || m_headerHover >= 0)
+        leaveEvent(nullptr);
 }
 
 void TileArea::rename(int g)

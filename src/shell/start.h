@@ -24,6 +24,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override { m_hover = m_down = -1; update(); }
+    void moveEvent(QMoveEvent *) override;
 
 private:
     struct Row { QString heading; const App *app = nullptr; bool isNew = false; };
@@ -60,6 +61,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void leaveEvent(QEvent *) override;
+    void moveEvent(QMoveEvent *) override;
     void hideEvent(QHideEvent *) override { putBack(); endRename(true); }
     void dragEnterEvent(QDragEnterEvent *) override;
     void dragMoveEvent(QDragMoveEvent *) override;
