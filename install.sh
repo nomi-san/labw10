@@ -418,7 +418,7 @@ step_uninstall() {
 	sudo rm -f /usr/share/glib-2.0/schemas/90_labw10.gschema.override /etc/chromium.d/labw10 /etc/pacman.d/hooks/labw10.hook /etc/dnf/libdnf5-plugins/actions.d/labw10.actions
 	[ ! -e /usr/share/glib-2.0/schemas/gschemas.compiled ] || sudo glib-compile-schemas /usr/share/glib-2.0/schemas
 	sudo rm -rf /var/lib/labw10 /var/cache/labw10 /var/lib/greetd/.local/state/labw10
-	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build"
+	rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/labw10-build" "${XDG_CONFIG_HOME:-$HOME/.config}/CachyOS/cachyos-pi/labw10"
 	find "$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox" -maxdepth 3 -name userChrome.css -lname "$PREFIX/*" -delete 2>/dev/null || true
 	echo "Your settings in ~/.config/labw10 were kept."
 }

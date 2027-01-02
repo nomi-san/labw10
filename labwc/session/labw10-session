@@ -144,8 +144,7 @@ case $terminal in '' | *[![:alnum:]_./-]*) terminal=qterminal ;; esac
 theme=labw10
 case $accent in *[!0-9a-fA-F]*) accent= ;; esac
 [ ${#accent} = 6 ] || accent=0078d7
-if is accentOnTitles=true; then
-	ink=000000
+wants_white() {
 	echo "$accent" | awk '{
 		s = tolower($0); d = "0123456789abcdef"
 		for (i = 0; i < 3; i++) {
@@ -153,7 +152,11 @@ if is accentOnTitles=true; then
 			c[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4
 		}
 		exit !(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 0.3)
-	}' && ink=ffffff theme=labw10-white
+	}'
+}
+if is accentOnTitles=true; then
+	ink=000000
+	wants_white && ink=ffffff theme=labw10-white
 fi
 
 # whether buttons and so on move, also in programs that are not made for labw10
@@ -236,6 +239,41 @@ if [ -d "$XDG_RUNTIME_DIR" ]; then
 	mkdir -p "$run/xdg/pcmanfm-qt/default"
 	printf '[System]\nTerminal=%s\n' "$terminal" >"$run/xdg/pcmanfm-qt/default/settings.conf"
 	export XDG_CONFIG_DIRS="$run/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
+fi
+
+# CachyOS Package Installer is laid out like a modern Windows app and takes its colors from a file. So it can have those of our Settings
+# app (Ui::theme in src/common/ui.h), with the accent color. The user chooses them there: Settings > Colors > Windows 10.
+if command -v cachyos-pi >/dev/null; then
+	colors=${XDG_CONFIG_HOME:-$HOME/.config}/CachyOS/cachyos-pi/labw10 b=0x${accent#????} g=${accent#??}
+	r=0x${accent%????} g=0x${g%??}
+	mix() { # <percent of the accent color> <0: with black, 255: with white>
+		printf '#%02x%02x%02x' $((($r * $1 + $2 * (100 - $1)) / 100)) $((($g * $1 + $2 * (100 - $1)) / 100)) \
+			$((($b * $1 + $2 * (100 - $1)) / 100))
+	}
+	on=#000000
+	wants_white && on=#ffffff
+	mkdir -p "$colors" && cat >"$colors/theme.json" <<-END
+		{
+			"name": "Windows 10", "hint": "Like the Settings app of labw10", "extends": "classic",
+			"light": {
+				"window": "#ffffff", "sidebar": "#e6e6e6", "surface": "#f2f2f2", "surfaceHover": "#e6e6e6", "surfaceAlt": "#cccccc",
+				"border": "#b8b8b8", "text": "#000000", "textMuted": "#666666",
+				"accent": "#$accent", "accentHover": "$(mix 74 255)", "accentSoft": "$(mix 20 255)", "onAccent": "$on",
+				"arch": "$(mix 75 0)", "archSoft": "$(mix 20 255)",
+				"danger": "#c50500", "dangerSoft": "#f7dcdb", "warning": "#9d5d00", "warningSoft": "#fff4ce"
+			},
+			"dark": {
+				"window": "#000000", "sidebar": "#1f1f1f", "surface": "#2b2b2b", "surfaceHover": "#383838", "surfaceAlt": "#4d4d4d",
+				"border": "#666666", "text": "#ffffff", "textMuted": "#aaaaaa",
+				"accent": "#$accent", "accentHover": "$(mix 74 255)", "accentSoft": "$(mix 40 0)", "onAccent": "$on",
+				"arch": "$(mix 50 255)", "archSoft": "$(mix 40 0)"
+			},
+			"hero": {
+				"stops": ["$(mix 75 0)", "#$accent", "#$accent"], "text": "$on", "sub": "$on",
+				"button": "#ffffff", "buttonHover": "#e6e6e6", "ink": "#000000"
+			}
+		}
+	END
 fi
 
 # GTK programs ask here for their font and whether things move. Their other settings for labw10 are in the file labw10.gschema.override.
