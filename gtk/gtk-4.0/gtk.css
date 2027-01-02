@@ -970,3 +970,30 @@ avatar.color7 { background-color: #744da9; }
 avatar.color8 { background-color: #515c6b; }
 avatar.color9 { background-color: #847545; }
 avatar.image { background: none; }
+
+/* --- Shelly ---------------------------------------------------------------------------------- */
+
+/* It is laid out like a modern Windows app, so it gets the colours of our Settings app (Ui::theme in src/common/ui.h). Its own sheets win
+   over this file. But they take colours and sizes from variables, and set these for the window only. So everything inside of it can have
+   other ones. The dark look that can be chosen in Shelly stays as it is, but the text of its lists must not be black. */
+
+.pearl-shelly:not(.pearl-dark) * {
+	--pearl-radius-surface: 0px; --pearl-radius-control: 0px; --pearl-radius-field: 0px; --pearl-radius-small: 0px;
+	--pearl-surface: #ffffff; --pearl-low: #e6e6e6; --pearl-container: #f2f2f2; --pearl-high: #cccccc;
+	--pearl-text: #000000; --pearl-secondary: #666666; --pearl-outline: #999999; --pearl-control-outline: #999999;
+	--pearl-primary: #0078d7; --pearl-on-primary: #ffffff; --pearl-primary-container: #cce4f7; --pearl-on-container: #000000;
+	--shelly-hover: rgba(0, 0, 0, 0.1); --shelly-tint: rgba(0, 0, 0, 0.1); --shelly-hairline: rgba(0, 0, 0, 0.1);
+	--shelly-ring: transparent; --shelly-ring-hover: transparent; --shelly-selected-ring: transparent;
+	font-family: initial; /* the one that is chosen in our Settings app */
+}
+.pearl-shelly:not(.pearl-dark) > * { background-color: #ffffff; }
+/* the chosen entry of the side menu: a bar in the accent colour */
+.pearl-shelly:not(.pearl-dark) button.nav-selected {
+	--bar: linear-gradient(#0078d7, #0078d7) no-repeat left center / 4px 24px;
+	--pearl-primary-container: var(--bar);
+}
+.pearl-shelly:not(.pearl-dark) button.nav-selected:hover { --pearl-primary-container: var(--bar), linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.1)); }
+/* Buttons get an outline under the pointer. Fields have a thick one. */
+.pearl-shelly:not(.pearl-dark) button:not(:hover) { --pearl-control-outline: transparent; }
+.pearl-shelly:not(.pearl-dark) entry { box-shadow: inset 0 0 0 1px #999999; }
+.pearl-shelly.pearl-dark * { color: inherit; }
