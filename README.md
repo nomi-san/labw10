@@ -377,6 +377,16 @@ from the first start on. You can change that under Display.
 To change key bindings or window behaviour, copy `/opt/labw10/share/labw10/labwc` to `~/.config/labw10/labwc` and edit
 the copy. There you can also turn around the direction of scrolling on a touchpad (`naturalScroll` in `rc.xml`).
 
+### Programs that look like modern Windows apps
+
+Most programs look like the classic ones of Windows. These two are laid out like the Settings app, so they get its look
+instead:
+
+| Program | What to do |
+| --- | --- |
+| CachyOS Package Installer | choose **Windows 10** under Settings > Colors |
+| Shelly | nothing; Settings > Look & Feel > **Use System Title Bar** also gives it the title bar of labw10 |
+
 ### Programs that draw their own title bar
 
 Some programs draw their window buttons themselves. This gives them the ones of labw10:
