@@ -3,6 +3,7 @@
 // XDG_CURRENT_DESKTOP. The rest, such as the icons in the tray, comes from Qt's theme for unknown desktops.
 #include "common/data.h"
 
+#include <QCoreApplication>
 #include <QFont>
 #include <QPalette>
 #include <qpa/qplatformthemeplugin.h>
@@ -44,7 +45,15 @@ class Labw10ThemePlugin : public QPlatformThemePlugin
 public:
     QPlatformTheme *create(const QString &key, const QStringList &) override
     {
-        return key.compare(QStringLiteral("labw10"), Qt::CaseInsensitive) ? nullptr : new Labw10Theme;
+        if (key.compare(QStringLiteral("labw10"), Qt::CaseInsensitive))
+            return nullptr;
+#ifdef HAS_QUICK
+        // This program is written in QML and draws all of its controls itself. labw10quick.cpp gives it square corners. This must not be set
+        // for the whole desktop: web pages in Qt programs are drawn without the graphics card then.
+        if (QCoreApplication::applicationName() == QLatin1String("cachyos-pi") && qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND"))
+            qputenv("QT_QUICK_BACKEND", "labw10");
+#endif
+        return new Labw10Theme;
     }
 };
 
