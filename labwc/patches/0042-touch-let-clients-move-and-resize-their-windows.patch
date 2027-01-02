@@ -1,0 +1,167 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: labw10 <labw10@localhost>
+Date: Sat, 2 Jan 2027 20:31:08 +0700
+Subject: [PATCH] touch: let clients move and resize their windows
+
+interactive_begin() only accepts the view that was pressed, and only the
+mouse told it which one that was. So a window that draws its title bar by
+itself could not be moved with a finger.
+
+Once the client has asked for it, the finger belongs to labwc, and the
+client gets a cancel. When the touchscreen itself takes a touch back, such as
+that of a palm, this ends as well. Until now labwc did not notice that and
+counted one finger too many from then on.
+---
+ include/labwc.h   |  1 +
+ src/input/touch.c | 75 ++++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 75 insertions(+), 1 deletion(-)
+
+diff --git a/include/labwc.h b/include/labwc.h
+index e9da143..25c6c10 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -133,6 +133,7 @@ struct seat {
+ 	struct wl_listener touch_down;
+ 	struct wl_listener touch_up;
+ 	struct wl_listener touch_motion;
++	struct wl_listener touch_cancel;
+ 	struct wl_listener touch_frame;
+ 
+ 	struct wl_listener tablet_tool_proximity;
+diff --git a/src/input/touch.c b/src/input/touch.c
+index 7d6e20f..b0d7437 100644
+--- a/src/input/touch.c
++++ b/src/input/touch.c
+@@ -26,6 +26,8 @@ struct touch_point {
+ 	double x_offset;
+ 	double y_offset;
+ 	struct wlr_surface *surface;
++	/* Whether the client may move or resize its window with this finger */
++	bool can_grab;
+ 	struct wl_list link; /* seat.touch_points */
+ };
+ 
+@@ -85,6 +87,33 @@ touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
+ 	return surface;
+ }
+ 
++/*
++ * As with a button of the mouse, the client may ask for an interactive move or
++ * resize from now on, see interactive_begin().
++ */
++static bool
++set_grab_context(void)
++{
++	struct cursor_context ctx = get_cursor_context();
++	if (!ctx.view || server.grabbed_view
++			|| server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
++		return false;
++	}
++	interactive_set_grab_context(&ctx);
++	return true;
++}
++
++static void
++cancel_for_client(struct seat *seat, struct touch_point *touch_point)
++{
++	struct wlr_touch_point *point =
++		wlr_seat_touch_get_point(seat->wlr_seat, touch_point->touch_id);
++	if (point) {
++		wlr_seat_touch_notify_cancel(seat->wlr_seat, point->client);
++	}
++	touch_point->surface = NULL;
++}
++
+ static void
+ handle_touch_motion(struct wl_listener *listener, void *data)
+ {
+@@ -99,6 +128,12 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+ 	struct touch_point *touch_point;
+ 	wl_list_for_each(touch_point, &seat->touch_points, link) {
+ 		if (touch_point->touch_id == event->touch_id) {
++			if (touch_point->surface && touch_point->can_grab
++					&& (server.input_mode == LAB_INPUT_STATE_MOVE
++					|| server.input_mode == LAB_INPUT_STATE_RESIZE)) {
++				/* The client has asked for it, so the finger is ours now */
++				cancel_for_client(seat, touch_point);
++			}
+ 			if (touch_point->surface) {
+ 				/* Convert coordinates: first [0, 1] => layout */
+ 				double lx, ly;
+@@ -185,6 +220,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+ 		if (touch_point_count == 1) {
+ 			wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
+ 				event->x, event->y);
++			touch_point->can_grab = set_grab_context();
+ 		}
+ 		wlr_seat_touch_notify_down(seat->wlr_seat, touch_point->surface,
+ 			event->time_msec, event->touch_id, sx, sy);
+@@ -213,11 +249,15 @@ handle_touch_up(struct wl_listener *listener, void *data)
+ 			if (touch_point->surface) {
+ 				wlr_seat_touch_notify_up(seat->wlr_seat, event->time_msec,
+ 					event->touch_id);
+-			} else {
++			} else if (!touch_point->can_grab) {
+ 				cursor_emulate_button(seat, BTN_LEFT,
+ 					WL_POINTER_BUTTON_STATE_RELEASED, event->time_msec);
+ 				ssd_update_hovered_button(NULL);
+ 			}
++			if (touch_point->can_grab) {
++				/* Ends the move or resize, if there was one */
++				cursor_finish_button_release(seat, BTN_LEFT);
++			}
+ 			wl_list_remove(&touch_point->link);
+ 			zfree(touch_point);
+ 			break;
+@@ -225,12 +265,44 @@ handle_touch_up(struct wl_listener *listener, void *data)
+ 	}
+ }
+ 
++/* It was the palm of a hand, for example, and so nothing is clicked */
++static void
++handle_touch_cancel(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, touch_cancel);
++	struct wlr_touch_cancel_event *event = data;
++
++	struct touch_point *touch_point, *tmp;
++	wl_list_for_each_safe(touch_point, tmp, &seat->touch_points, link) {
++		if (touch_point->touch_id != event->touch_id) {
++			continue;
++		}
++		bool emulated = !touch_point->surface && !touch_point->can_grab;
++		if (touch_point->surface) {
++			cancel_for_client(seat, touch_point);
++		}
++		if (emulated || touch_point->can_grab) {
++			/* Forgets the press, and ends a move or resize */
++			cursor_finish_button_release(seat, BTN_LEFT);
++		}
++		if (emulated && server.input_mode != LAB_INPUT_STATE_MENU) {
++			cursor_emulate_button(seat, BTN_LEFT,
++				WL_POINTER_BUTTON_STATE_RELEASED, event->time_msec);
++			ssd_update_hovered_button(NULL);
++		}
++		wl_list_remove(&touch_point->link);
++		zfree(touch_point);
++		break;
++	}
++}
++
+ void
+ touch_init(struct seat *seat)
+ {
+ 	CONNECT_SIGNAL(seat->cursor, seat, touch_down);
+ 	CONNECT_SIGNAL(seat->cursor, seat, touch_up);
+ 	CONNECT_SIGNAL(seat->cursor, seat, touch_motion);
++	CONNECT_SIGNAL(seat->cursor, seat, touch_cancel);
+ 	CONNECT_SIGNAL(seat->cursor, seat, touch_frame);
+ }
+ 
+@@ -240,5 +312,6 @@ touch_finish(struct seat *seat)
+ 	wl_list_remove(&seat->touch_down.link);
+ 	wl_list_remove(&seat->touch_up.link);
+ 	wl_list_remove(&seat->touch_motion.link);
++	wl_list_remove(&seat->touch_cancel.link);
+ 	wl_list_remove(&seat->touch_frame.link);
+ }
